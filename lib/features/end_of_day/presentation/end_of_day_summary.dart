@@ -1,0 +1,149 @@
+import '../../customers/domain/customer.dart';
+import '../../expenses/domain/entities/expense.dart';
+import '../../sales/domain/entities/sale_transaction.dart';
+import '../../sales/presentation/dashboard_summary.dart';
+import '../data/day_book.dart';
+
+/// The selling side of one day: totals, payment methods and profit.
+class EndOfDaySummary {
+  final double netSales;
+  final int orders;
+  final int itemsSold;
+  final double discounts;
+
+  /// Cash, Mobile money, Card and Bank transfer always (even at zero),
+  /// then anything else that was used.
+  final List<PaymentSplit> payments;
+
+  /// Profit on the items whose cost is known, or null when none is.
+  final double? profit;
+
+  /// Units sold without a cost price, left out of [profit].
+  final int unitsWithoutCost;
+
+  /// Money customers paid back towards credit that day, by method.
+  final Map<String, double> debtPaid;
+
+  /// Expenses paid with cash from the drawer that day.
+  final double drawerExpenses;
+  final int drawerExpenseCount;
+
+  const EndOfDaySummary({
+    required this.netSales,
+    required this.orders,
+    required this.itemsSold,
+    required this.discounts,
+    required this.payments,
+    required this.profit,
+    required this.unitsWithoutCost,
+    this.debtPaid = const {},
+    this.drawerExpenses = 0,
+    this.drawerExpenseCount = 0,
+  });
+
+  static const methods = [
+    PaymentSplit.cash,
+    PaymentSplit.mobileMoney,
+    'Card',
+    'Bank transfer',
+    SaleTransaction.payLater,
+  ];
+
+  double get cashSales => payments
+      .firstWhere((p) => p.method == PaymentSplit.cash,
+          orElse: () => const PaymentSplit(PaymentSplit.cash, 0, 0))
+      .amount;
+
+  /// Sold on credit (Pay later): counted in [netSales] but not collected.
+  double get onCredit => payments
+      .firstWhere((p) => p.method == SaleTransaction.payLater,
+          orElse: () => const PaymentSplit(SaleTransaction.payLater, 0, 0))
+      .amount;
+
+  double get debtPaidTotal => debtPaid.values.fold(0, (sum, v) => sum + v);
+
+  /// Credit paid back in cash; it goes into the drawer.
+  double get debtPaidCash => debtPaid[PaymentSplit.cash] ?? 0;
+
+  /// Cash that should be in the drawer for [record].
+  double expectedCash(DayRecord record) =>
+      record.openingFloat +
+      cashSales +
+      debtPaidCash +
+      record.cashIn -
+      record.cashOut -
+      drawerExpenses;
+
+  factory EndOfDaySummary.compute(
+    List<SaleTransaction> sales,
+    DateTime day, {
+    List<DebtPayment> debtPayments = const [],
+    List<Expense> expenses = const [],
+  }) {
+    bool sameDay(DateTime d) =>
+        d.year == day.year && d.month == day.month && d.day == day.day;
+    final debtPaid = <String, double>{};
+    for (final p in debtPayments) {
+      if (!sameDay(p.time)) continue;
+      final method = PaymentSplit.normalize(p.method);
+      debtPaid[method] = (debtPaid[method] ?? 0) + p.amount;
+    }
+    var drawerExpenses = 0.0;
+    var drawerExpenseCount = 0;
+    for (final e in expenses) {
+      if (!e.fromDrawer || !sameDay(e.dateTime)) continue;
+      drawerExpenses += e.amount;
+      drawerExpenseCount++;
+    }
+
+    var net = 0.0, discounts = 0.0, profit = 0.0;
+    var orders = 0, items = 0, missing = 0;
+    var anyCost = false;
+    final amounts = <String, double>{};
+    final counts = <String, int>{};
+
+    for (final sale in sales) {
+      final d = sale.dateTime;
+      if (d.year != day.year || d.month != day.month || d.day != day.day) {
+        continue;
+      }
+      net += sale.totalAmount;
+      discounts += sale.discountAmount;
+      orders++;
+      final method = PaymentSplit.normalize(sale.paymentMethod);
+      amounts[method] = (amounts[method] ?? 0) + sale.totalAmount;
+      counts[method] = (counts[method] ?? 0) + 1;
+
+      // Line totals are before the discount; scale them to what was paid.
+      final lines = sale.items.fold<double>(0, (sum, i) => sum + i.total);
+      final paidRatio = lines > 0 ? sale.totalAmount / lines : 1.0;
+      for (final item in sale.items) {
+        items += item.quantity;
+        if (item.costPrice > 0) {
+          anyCost = true;
+          profit += item.total * paidRatio - item.costPrice * item.quantity;
+        } else {
+          missing += item.quantity;
+        }
+      }
+    }
+
+    final others = amounts.keys.where((m) => !methods.contains(m)).toList()
+      ..sort((a, b) => amounts[b]!.compareTo(amounts[a]!));
+    return EndOfDaySummary(
+      netSales: net,
+      orders: orders,
+      itemsSold: items,
+      discounts: discounts,
+      payments: [
+        for (final m in [...methods, ...others])
+          PaymentSplit(m, amounts[m] ?? 0, counts[m] ?? 0),
+      ],
+      profit: anyCost ? profit : null,
+      unitsWithoutCost: missing,
+      debtPaid: debtPaid,
+      drawerExpenses: drawerExpenses,
+      drawerExpenseCount: drawerExpenseCount,
+    );
+  }
+}

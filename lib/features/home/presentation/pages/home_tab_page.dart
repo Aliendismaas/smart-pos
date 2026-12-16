@@ -1,0 +1,723 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../product/domain/entities/product.dart';
+import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../sales/domain/entities/sale_transaction.dart';
+import '../../../sales/presentation/bloc/sales_bloc.dart';
+import '../../../sales/presentation/dashboard_summary.dart';
+import '../../../staff/staff.dart';
+import '../../../onboarding/onboarding.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
+
+/// First tab: today's numbers, stock alerts, shortcuts and recent sales.
+class HomeTabPage extends StatelessWidget {
+  /// Fixed "now" for tests; the real clock otherwise.
+  final DateTime? now;
+
+  const HomeTabPage({super.key, this.now});
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: BlocBuilder<ShopBloc, ShopState>(
+                builder: (context, state) {
+                  final name =
+                      state is ShopLoaded ? state.shop.name.trim() : '';
+                  return TabHeader(
+                    title: 'Home',
+                    leading: _ShopBadge(name: name),
+                    actions: [
+                      if (StaffSession.instance.enabled)
+                        HeaderAction(
+                          icon: Icons.lock_outline_rounded,
+                          tooltip: 'Lock and switch person',
+                          onPressed: StaffSession.instance.lock,
+                        ),
+                      BlocBuilder<ProductBloc, ProductState>(
+                        buildWhen: (p, c) => p.products != c.products,
+                        builder: (context, state) => HeaderAction(
+                          icon: Icons.notifications_none_rounded,
+                          tooltip: 'Stock alerts',
+                          badge: _needsRestock(state.products).length,
+                          onPressed: () => context.go(
+                              _needsRestock(state.products).isEmpty
+                                  ? '/products'
+                                  : '/products?filter=restock'),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                  AppSpacing.page, 4, AppSpacing.page, bottom + 24),
+              sliver: SliverList.list(
+                children: [
+                  if (StaffSession.instance.can(Permission.manageShop))
+                    const _SetupCard(),
+                  BlocBuilder<ProductBloc, ProductState>(
+                    buildWhen: (p, c) => p.products != c.products,
+                    builder: (context, state) => _StockBanner(
+                        needRestock: _needsRestock(state.products)),
+                  ),
+                  const SizedBox(height: 16),
+                  BlocBuilder<SalesBloc, SalesState>(
+                    buildWhen: (p, c) => p.allSales != c.allSales,
+                    builder: (context, state) => _TodayCard(
+                      sales: _salesOn(state.allSales, now ?? DateTime.now()),
+                      now: now ?? DateTime.now(),
+                    ),
+                  ),
+                  const SectionTitle('Quick actions'),
+                  const _QuickActions(),
+                  SectionTitle(
+                    'Recent sales',
+                    actionLabel: 'View all',
+                    onAction: () => context.go('/sales'),
+                  ),
+                  BlocBuilder<SalesBloc, SalesState>(
+                    buildWhen: (p, c) => p.allSales != c.allSales,
+                    builder: (context, state) => _RecentSales(
+                      sales: state.allSales,
+                      now: now ?? DateTime.now(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static List<Product> _needsRestock(List<Product> products) =>
+      products.where((p) => p.isLowStock || p.isOutOfStock).toList();
+
+  static List<SaleTransaction> _salesOn(
+      List<SaleTransaction> sales, DateTime day) {
+    return sales
+        .where((s) =>
+            s.dateTime.year == day.year &&
+            s.dateTime.month == day.month &&
+            s.dateTime.day == day.day)
+        .toList();
+  }
+}
+
+/// Shop initial in an indigo square, then the shop name.
+class _ShopBadge extends StatelessWidget {
+  final String name;
+
+  const _ShopBadge({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: AppTheme.primaryColor,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(Icons.storefront_rounded,
+              color: Colors.white, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name.isEmpty ? 'My shop' : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: colors.textPrimary,
+                ),
+              ),
+              Text(
+                'Smart POS',
+                maxLines: 1,
+                style: TextStyle(fontSize: 13, color: colors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Green "all good" or amber "N need restock" strip.
+class _StockBanner extends StatelessWidget {
+  final List<Product> needRestock;
+
+  const _StockBanner({required this.needRestock});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final ok = needRestock.isEmpty;
+    final out = needRestock.where((p) => p.isOutOfStock).length;
+    final title = ok
+        ? 'You\'re all caught up'
+        : needRestock.length == 1
+            ? '1 product needs restocking'
+            : '${needRestock.length} products need restocking';
+    final subtitle = ok
+        ? 'Stock levels look healthy'
+        : out > 0
+            ? '$out out of stock · tap to see them'
+            : 'Running low · tap to see them';
+
+    return SectionCard(
+      color: ok ? colors.successSoft : colors.warningSoft,
+      radius: AppRadius.field + 2,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: () =>
+          context.go(ok ? '/products' : '/products?filter=restock'),
+      child: Row(
+        children: [
+          Icon(
+            ok
+                ? Icons.check_circle_outline_rounded
+                : Icons.warning_amber_rounded,
+            color: ok ? colors.success : colors.warning,
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: colors.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+class _TodayCard extends StatelessWidget {
+  final List<SaleTransaction> sales;
+  final DateTime now;
+
+  const _TodayCard({required this.sales, required this.now});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
+    final units = sales.fold<int>(
+        0, (sum, s) => sum + s.items.fold<int>(0, (n, i) => n + i.quantity));
+    final average = sales.isEmpty ? null : total / sales.length;
+
+    return HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Today',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                ),
+              ),
+              HeroPill(label: DateFormat('EEE, d MMM').format(now)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Total sales',
+            style: TextStyle(
+                fontSize: 14, color: Colors.white.withValues(alpha: 0.8)),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: AnimatedAmount(
+              value: total,
+              format: formatTzs,
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
+            ),
+          ),
+          if (sales.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'No sales yet today',
+                style: TextStyle(
+                    fontSize: 13, color: Colors.white.withValues(alpha: 0.75)),
+              ),
+            ),
+          const SizedBox(height: 16),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: HeroStatTile(
+                    icon: Icons.receipt_long_outlined,
+                    value: '${sales.length}',
+                    label: sales.length == 1 ? 'order' : 'orders',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: HeroStatTile(
+                    icon: Icons.inventory_2_outlined,
+                    value: '$units',
+                    label: units == 1 ? 'item' : 'items',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: HeroStatTile(
+                    icon: Icons.trending_up_rounded,
+                    value: average == null ? '—' : formatAmount(average),
+                    label: 'avg. sale',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final actions = [
+      (
+        Icons.qr_code_scanner_rounded,
+        'New sale',
+        '/scan',
+        colors.accent,
+        colors.accentSoft
+      ),
+      (
+        Icons.add_box_outlined,
+        'Add product',
+        '/products/add',
+        colors.success,
+        colors.successSoft
+      ),
+      (
+        Icons.account_balance_wallet_outlined,
+        'Expense',
+        '/expenses/add',
+        colors.coral,
+        colors.coralSoft
+      ),
+      (
+        Icons.point_of_sale_rounded,
+        'End of day',
+        '/end-of-day',
+        colors.warning,
+        colors.warningSoft
+      ),
+    ];
+    // People who can't open a screen get other shortcuts instead.
+    final staff = StaffSession.instance;
+    actions.removeWhere((a) {
+      final need = permissionFor(a.$3);
+      return need != null && !staff.can(need);
+    });
+    for (final extra in [
+      (
+        Icons.people_alt_outlined,
+        'Customers',
+        '/customers',
+        colors.warning,
+        colors.warningSoft
+      ),
+      (
+        Icons.inventory_2_outlined,
+        'Products',
+        '/products',
+        colors.success,
+        colors.successSoft
+      ),
+      (
+        Icons.receipt_long_rounded,
+        'Sales',
+        '/sales',
+        colors.coral,
+        colors.coralSoft
+      ),
+    ]) {
+      if (actions.length >= 4) break;
+      actions.add(extra);
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(
+              child: SectionCard(
+                radius: AppRadius.field + 2,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+                onTap: () => const {'/products', '/sales'}
+                        .contains(actions[i].$3)
+                    ? context.go(actions[i].$3)
+                    : context.push(actions[i].$3),
+                child: Column(
+                  children: [
+                    IconChip(
+                      icon: actions[i].$1,
+                      color: actions[i].$4,
+                      background: actions[i].$5,
+                      size: 44,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      actions[i].$2,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentSales extends StatelessWidget {
+  final List<SaleTransaction> sales;
+  final DateTime now;
+
+  const _RecentSales({required this.sales, required this.now});
+
+  @override
+  Widget build(BuildContext context) {
+    if (sales.isEmpty) {
+      return SectionCard(
+        child: EmptyState(
+          icon: Icons.receipt_long_rounded,
+          title: 'No sales yet',
+          message: 'Scan a product or search by name to make your first sale.',
+          action: AppButton(
+            label: 'New sale',
+            icon: Icons.add_rounded,
+            expand: false,
+            height: 44,
+            onPressed: () => context.push('/scan'),
+          ),
+        ),
+      );
+    }
+    final recent = [...sales]..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    return MenuGroup(
+      children: [
+        for (final sale in recent.take(5))
+          _RecentSaleTile(sale: sale, now: now),
+      ],
+    );
+  }
+}
+
+class _RecentSaleTile extends StatelessWidget {
+  final SaleTransaction sale;
+  final DateTime now;
+
+  const _RecentSaleTile({required this.sale, required this.now});
+
+  String _when() {
+    final diff = now.difference(sale.dateTime);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    final sameDay = now.year == sale.dateTime.year &&
+        now.month == sale.dateTime.month &&
+        now.day == sale.dateTime.day;
+    if (sameDay) return DateFormat('HH:mm').format(sale.dateTime);
+    return DateFormat('d MMM, HH:mm').format(sale.dateTime);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final method = PaymentSplit.normalize(sale.paymentMethod);
+    final (IconData icon, Color fg, Color bg) = switch (method) {
+      PaymentSplit.cash => (
+          Icons.payments_outlined,
+          colors.success,
+          colors.successSoft
+        ),
+      PaymentSplit.mobileMoney => (
+          Icons.phone_android_rounded,
+          colors.accent,
+          colors.accentSoft
+        ),
+      _ => (Icons.receipt_outlined, colors.warning, colors.warningSoft),
+    };
+    final units = sale.items.fold<int>(0, (n, i) => n + i.quantity);
+
+    return InkWell(
+      onTap: () => context.push('/sales/receipt/${sale.id}', extra: sale),
+      child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          IconChip(icon: icon, color: fg, background: bg),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '#${sale.receiptNumber}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$units ${units == 1 ? 'item' : 'items'} · ${_when()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    formatTzs(sale.totalAmount),
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  method,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+    );
+  }
+}
+
+/// First steps for a new shop. Gone once they're all done or hidden.
+class _SetupCard extends StatefulWidget {
+  const _SetupCard();
+
+  @override
+  State<_SetupCard> createState() => _SetupCardState();
+}
+
+class _SetupCardState extends State<_SetupCard> {
+  bool _hidden = Onboarding.checklistHidden;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hidden) return const SizedBox.shrink();
+    final colors = PosColors.of(context);
+    final shop = context.select((ShopBloc b) => b.state);
+    final products = context.select((ProductBloc b) => b.state.products);
+    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final name = shop is ShopLoaded ? shop.shop.name.trim() : '';
+    final steps = [
+      (
+        'Add your shop details',
+        name.isNotEmpty && name != 'My Shop',
+        Icons.storefront_outlined,
+        '/shop',
+      ),
+      (
+        'Add your first product',
+        products.isNotEmpty,
+        Icons.inventory_2_outlined,
+        '/products/add',
+      ),
+      (
+        'Make your first sale',
+        sales.isNotEmpty,
+        Icons.point_of_sale_rounded,
+        '/scan',
+      ),
+    ];
+    final done = steps.where((s) => s.$2).length;
+    if (done == steps.length) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SectionCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Get set up',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        '$done of ${steps.length} done',
+                        style: TextStyle(
+                            fontSize: 13, color: colors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Hide set-up steps',
+                  onPressed: () {
+                    Onboarding.hideChecklist();
+                    setState(() => _hidden = true);
+                  },
+                  icon: Icon(Icons.close_rounded, color: colors.textSecondary),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 8, 8, 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: LinearProgressIndicator(
+                  value: done / steps.length,
+                  minHeight: 6,
+                  color: colors.success,
+                  backgroundColor: colors.stepperBg,
+                ),
+              ),
+            ),
+            for (final (title, ok, icon, route) in steps)
+              InkWell(
+                onTap: ok ? null : () => context.push(route),
+                borderRadius: BorderRadius.circular(AppRadius.tile),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      ok
+                          ? IconChip(
+                              icon: Icons.check_rounded,
+                              color: colors.success,
+                              background: colors.successSoft,
+                            )
+                          : IconChip(icon: icon),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: ok ? colors.textSecondary : colors.textPrimary,
+                            decoration: ok ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ),
+                      if (!ok)
+                        Icon(Icons.chevron_right_rounded,
+                            color: colors.textMuted),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

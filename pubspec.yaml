@@ -1,0 +1,115 @@
+name: billing_app
+description: A new Flutter project.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.1.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_native_splash: ^2.4.0
+  http: ^1.2.0
+  
+  # State Management & DI
+  flutter_bloc: ^8.1.5
+  get_it: ^7.6.7
+  equatable: ^2.0.5
+  
+  # Functional Programming
+  fpdart: ^1.1.0
+  
+  # Code Generation Annotations
+  json_annotation: ^4.9.0
+  
+  # Navigation
+  go_router: ^14.0.0
+  
+  # Database
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  
+  # UI & Utilities
+  google_fonts: ^6.1.0
+  flutter_vibrate: ^1.3.0
+  intl: ^0.19.0
+  permission_handler: ^11.3.1
+  
+  # Scanner & Printer
+  pretty_qr_code: ^3.3.0
+  print_bluetooth_thermal: ^1.1.2
+  mobile_scanner: ^5.1.0
+  bloc: ^8.1.4
+  uuid: ^4.5.2
+  app_settings: ^7.0.0
+  fl_chart: ^0.68.0
+  audioplayers: ^6.0.0
+  share_plus: ^10.0.0
+  path_provider: ^2.1.4
+
+#laucher icon
+  flutter_launcher_icons: ^0.14.4
+  pdf: ^3.12.0
+  printing: ^5.14.3
+  barcode: ^2.2.9
+  barcode_widget: ^2.0.4
+  image_picker: ^1.2.3
+  crypto: ^3.0.7
+  google_sign_in: ^7.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  # Lets tests replace the native audio plugin with a silent fake.
+  audioplayers_platform_interface: ^7.1.1
+  
+  # Code Generation
+  build_runner: ^2.4.8
+  json_serializable: ^6.7.1
+  hive_generator: ^2.0.1
+
+flutter:
+  uses-material-design: true
+
+  # Inter (SIL Open Font License, see assets/fonts/Inter-OFL.txt), bundled so
+  # the app looks the same without internet.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+
+
+assets:
+  - assets/images/icon/billease.png
+
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/images/icon/billease.png"
+
+flutter_native_splash:
+  color: "#FFFFFF"
+  color_dark: "#FFFFFF"
+  image: assets/images/icon/billease.png
+  android: true
+  ios: true
+  web: false
+  fullscreen: true
+  android_gravity: center
+  ios_content_mode: center
+  android_12:
+    image: assets/images/icon/billease.png
+    icon_background_color: "#FFFFFF"
+    icon_background_color_dark: "#FFFFFF"

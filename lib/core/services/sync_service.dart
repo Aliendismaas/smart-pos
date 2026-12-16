@@ -1,0 +1,664 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+import '../data/hive_database.dart';
+import '../sync/sync_collections.dart';
+
+class SyncResult {
+  final bool success;
+  final String message;
+
+  /// Continue with Google for someone without an account yet: ask for the
+  /// shop name, then try again with it.
+  final bool needsBusinessName;
+  final String? googleName;
+  final String? googleEmail;
+
+  const SyncResult({
+    required this.success,
+    required this.message,
+    this.needsBusinessName = false,
+    this.googleName,
+    this.googleEmail,
+  });
+}
+
+/// Keeps this phone and the shop's online account in step.
+///
+/// * Every local change is queued as an operation while signed in and
+///   pushed to `/api/sync/push` (safe to resend: the server remembers
+///   operation ids).
+/// * Changes from other phones come from `/api/sync/pull?since=<cursor>`.
+/// * Stock belongs to the server: phones send stock changes (+/-), so two
+///   phones selling the same item both count.
+/// * On first sign-in the phone pulls the account's data first, then
+///   uploads whatever it has that the account doesn't.
+class SyncService {
+  // Settings keys.
+  static const _kUrl = 'sync_server_url';
+  static const _kToken = 'sync_auth_token';
+  static const _kUserName = 'sync_user_name';
+  static const _kUserEmail = 'sync_user_email';
+  static const _kBusiness = 'sync_business_name';
+  static const _kCursor = 'sync_cursor';
+  static const _kNeedsUpload = 'sync_needs_upload';
+  static const _kLastSynced = 'sync_last_synced';
+  static const _kUsesGoogle = 'sync_uses_google';
+  static const _kHasPassword = 'sync_has_password';
+
+  static const defaultServerUrl = 'http://10.0.2.2:8000';
+
+  /// Without timeouts a dead network leaves the request (and the "Syncing…"
+  /// spinner) hanging forever.
+  static const Duration _loginTimeout = Duration(seconds: 20);
+  static const Duration _syncTimeout = Duration(seconds: 45);
+  static const int _pushChunk = 200;
+  static const Duration autoSyncDelay = Duration(seconds: 4);
+
+  /// Replaced in tests.
+  @visibleForTesting
+  static http.Client client = http.Client();
+
+  /// Turned off in tests that run syncs by hand.
+  @visibleForTesting
+  static bool autoSync = true;
+
+  /// Name sent with sign-in so the owner can tell phones apart later.
+  static String deviceName = 'Smart POS phone';
+
+  /// True while a sync runs (drives spinners).
+  static final ValueNotifier<bool> busy = ValueNotifier(false);
+
+  /// Goes up each time data from the server was saved on this phone, so
+  /// screens can reload.
+  static final ValueNotifier<int> dataVersion = ValueNotifier(0);
+
+  static Timer? _autoTimer;
+  static Future<SyncResult>? _running;
+  static int _seq = 0;
+
+  static Box? get _settings => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+      ? HiveDatabase.settingsBox
+      : null;
+
+  static Box? get _queue => Hive.isBoxOpen(HiveDatabase.syncQueueBoxName)
+      ? HiveDatabase.syncQueueBox
+      : null;
+
+  static bool get isSyncing => busy.value;
+
+  static String get serverUrl =>
+      _settings?.get(_kUrl, defaultValue: defaultServerUrl) as String? ??
+      defaultServerUrl;
+
+  static String? get token => _settings?.get(_kToken) as String?;
+
+  static bool get isConnected => token != null;
+
+  static String get userName =>
+      _settings?.get(_kUserName, defaultValue: '') as String? ?? '';
+
+  static String get userEmail =>
+      _settings?.get(_kUserEmail, defaultValue: '') as String? ?? '';
+
+  /// The account can sign in with Google / has a password (an account made
+  /// with Google has none).
+  static bool get usesGoogle =>
+      _settings?.get(_kUsesGoogle, defaultValue: false) == true;
+  static bool get hasPassword =>
+      _settings?.get(_kHasPassword, defaultValue: true) != false;
+
+  static String get businessName =>
+      _settings?.get(_kBusiness, defaultValue: '') as String? ?? '';
+
+  static DateTime? get lastSynced {
+    final ms = _settings?.get(_kLastSynced);
+    return ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+  }
+
+  /// Changes made on this phone that haven't reached the server yet.
+  static int get pendingCount => _queue?.length ?? 0;
+
+  // ------------------------------------------------------------ queueing
+
+  /// Queues a change for the server. Does nothing while signed out: the
+  /// first sync after signing in uploads everything anyway.
+  static Future<void> queueOperation({
+    required String table,
+    required String action,
+    required Map<String, dynamic> data,
+  }) async {
+    final queue = _queue;
+    if (queue == null || !isConnected) return;
+    final opId = const Uuid().v4();
+    // Hive keeps string keys sorted, so this key keeps operations in the
+    // order they were made (a product is created before its stock moves).
+    final key = '${DateTime.now().microsecondsSinceEpoch}'
+        '-${(_seq++ % 1000000).toString().padLeft(6, '0')}';
+    await queue.put(key, {
+      'id': opId,
+      'table': table,
+      'action': action,
+      'data': data,
+    });
+    syncSoon();
+  }
+
+  /// Saves (creates or replaces) an item on the server.
+  static Future<void> record(
+          String collection, String id, Map<String, dynamic> data) =>
+      queueOperation(
+          table: collection, action: 'upsert', data: {...data, 'id': id});
+
+  /// Deletes an item on the server.
+  static Future<void> remove(String collection, String id) =>
+      queueOperation(table: collection, action: 'delete', data: {'id': id});
+
+  /// Starts a sync a few seconds from now (batching quick changes), when
+  /// signed in.
+  static void syncSoon() {
+    if (!autoSync || !isConnected) return;
+    _autoTimer?.cancel();
+    _autoTimer = Timer(autoSyncDelay, () {
+      _autoTimer = null;
+      performSync();
+    });
+  }
+
+  // ------------------------------------------------------------- account
+
+  static String _clean(String url) {
+    var clean = url.trim();
+    while (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    if (clean.isNotEmpty && !clean.contains('://')) clean = 'http://$clean';
+    return clean;
+  }
+
+  static Map<String, String> _headers([String? token]) => {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  static String _errorFrom(http.Response response, String fallback) {
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map) {
+        final errors = body['errors'];
+        if (errors is Map && errors.isNotEmpty) {
+          final first = errors.values.first;
+          if (first is List && first.isNotEmpty) return '${first.first}';
+        }
+        if (body['message'] is String) return body['message'] as String;
+      }
+    } catch (_) {}
+    if (response.statusCode == 429) {
+      return 'Too many tries. Wait a minute and try again.';
+    }
+    return '$fallback (${response.statusCode})';
+  }
+
+  /// Signs in to an existing shop account.
+  static Future<SyncResult> connect({
+    required String serverUrl,
+    required String email,
+    required String password,
+  }) =>
+      _startSession(serverUrl, 'login', {
+        'email': email.trim(),
+        'password': password,
+      });
+
+  /// Creates a new shop account and signs this phone in.
+  static Future<SyncResult> register({
+    required String serverUrl,
+    required String businessName,
+    required String name,
+    required String email,
+    String? phone,
+    required String password,
+  }) =>
+      _startSession(serverUrl, 'register', {
+        'business_name': businessName.trim(),
+        'name': name.trim(),
+        'email': email.trim(),
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+        'password': password,
+      });
+
+  /// Continue with Google: [idToken] comes from [GoogleAuth]. A new
+  /// account also needs [businessName]; without one the result has
+  /// `needsBusinessName` and nothing is created.
+  static Future<SyncResult> signInWithGoogle({
+    required String serverUrl,
+    required String idToken,
+    String? businessName,
+    String? phone,
+  }) =>
+      _startSession(serverUrl, 'auth/google', {
+        'id_token': idToken,
+        if (businessName != null && businessName.trim().isNotEmpty)
+          'business_name': businessName.trim(),
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+      });
+
+  static Future<SyncResult> _startSession(
+      String url, String path, Map<String, dynamic> body) async {
+    final cleanUrl = _clean(url);
+    if (cleanUrl.isEmpty) {
+      return const SyncResult(
+          success: false, message: 'Enter the server address.');
+    }
+    final http.Response response;
+    try {
+      response = await client
+          .post(Uri.parse('$cleanUrl/api/$path'),
+              headers: _headers(),
+              body: jsonEncode({...body, 'device_name': deviceName}))
+          .timeout(_loginTimeout);
+    } on TimeoutException {
+      return const SyncResult(
+          success: false, message: 'The server did not respond in time.');
+    } catch (_) {
+      return const SyncResult(
+          success: false,
+          message: "Can't reach the server. Check the internet and the "
+              'server address.');
+    }
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      return SyncResult(
+          success: false,
+          message: _errorFrom(
+              response,
+              path == 'register'
+                  ? 'Could not create the account'
+                  : 'Could not sign in'));
+    }
+    final Map data;
+    try {
+      data = jsonDecode(response.body) as Map;
+    } catch (_) {
+      return const SyncResult(
+          success: false, message: 'The server sent an unexpected answer.');
+    }
+    if (data['needs_business_name'] == true) {
+      return SyncResult(
+        success: false,
+        message: 'Enter the shop name to create the account.',
+        needsBusinessName: true,
+        googleName: data['name'] as String?,
+        googleEmail: data['email'] as String?,
+      );
+    }
+    if (data['token'] is! String) {
+      return const SyncResult(
+          success: false, message: 'The server sent an unexpected answer.');
+    }
+    final user = data['user'] is Map ? data['user'] as Map : const {};
+    final tenant = data['tenant'] is Map ? data['tenant'] as Map : const {};
+
+    final settings = HiveDatabase.settingsBox;
+    await _queue?.clear();
+    await settings.putAll({
+      _kUrl: cleanUrl,
+      _kToken: '${data['token']}',
+      _kUserName: '${user['name'] ?? ''}',
+      _kUserEmail: '${user['email'] ?? ''}',
+      _kBusiness: '${tenant['business_name'] ?? ''}',
+      _kCursor: 0,
+      _kNeedsUpload: true,
+      _kUsesGoogle: user['google'] == true || path == 'auth/google',
+      _kHasPassword: user['has_password'] != false,
+    });
+    await settings.delete(_kLastSynced);
+
+    final sync = await performSync();
+    return SyncResult(
+      success: true,
+      message: sync.success
+          ? (response.statusCode == 201 ? 'Account created' : 'Signed in')
+          : 'Signed in, but the first sync failed: ${sync.message}',
+    );
+  }
+
+  /// Checks the account password of the signed-in owner (used to reset a
+  /// forgotten owner PIN). The token made for the check is revoked again.
+  static Future<SyncResult> verifyPassword(String password) async {
+    if (!isConnected) {
+      return const SyncResult(
+          success: false, message: 'This phone is not signed in to an account.');
+    }
+    final url = serverUrl;
+    try {
+      final response = await client
+          .post(Uri.parse('$url/api/login'),
+              headers: _headers(),
+              body: jsonEncode({
+                'email': userEmail,
+                'password': password,
+                'device_name': '$deviceName (PIN reset)',
+              }))
+          .timeout(_loginTimeout);
+      if (response.statusCode != 200) {
+        return SyncResult(
+            success: false,
+            message: _errorFrom(response, 'Could not check the password'));
+      }
+      final token = (jsonDecode(response.body) as Map)['token'];
+      if (token is String) {
+        try {
+          await client
+              .post(Uri.parse('$url/api/logout'), headers: _headers(token))
+              .timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
+      return const SyncResult(success: true, message: 'Password correct');
+    } on TimeoutException {
+      return const SyncResult(
+          success: false, message: 'The server did not respond in time.');
+    } catch (_) {
+      return const SyncResult(
+          success: false,
+          message: "Can't reach the server. Connect to the internet and try "
+              'again.');
+    }
+  }
+
+  /// Checks that [idToken] (from [GoogleAuth]) belongs to the signed-in
+  /// owner's Google account (used to reset a forgotten owner PIN). The token
+  /// made for the check is revoked again.
+  static Future<SyncResult> verifyGoogle(String idToken) async {
+    if (!isConnected) {
+      return const SyncResult(
+          success: false, message: 'This phone is not signed in to an account.');
+    }
+    final url = serverUrl;
+    try {
+      final response = await client
+          .post(Uri.parse('$url/api/auth/google'),
+              headers: _headers(),
+              body: jsonEncode({
+                'id_token': idToken,
+                'device_name': '$deviceName (PIN reset)',
+              }))
+          .timeout(_loginTimeout);
+      if (response.statusCode != 200) {
+        return SyncResult(
+            success: false,
+            message: _errorFrom(response, 'Could not check with Google'));
+      }
+      final data = jsonDecode(response.body) as Map;
+      final token = data['token'];
+      if (token is String) {
+        try {
+          await client
+              .post(Uri.parse('$url/api/logout'), headers: _headers(token))
+              .timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
+      final email = data['user'] is Map ? (data['user'] as Map)['email'] : null;
+      if (token is! String ||
+          '$email'.toLowerCase() != userEmail.toLowerCase()) {
+        return const SyncResult(
+            success: false,
+            message: "That Google account isn't the owner of this shop.");
+      }
+      return const SyncResult(success: true, message: 'Confirmed');
+    } on TimeoutException {
+      return const SyncResult(
+          success: false, message: 'The server did not respond in time.');
+    } catch (_) {
+      return const SyncResult(
+          success: false,
+          message: "Can't reach the server. Connect to the internet and try "
+              'again.');
+    }
+  }
+
+  /// Signs this phone out. Data stays on the phone.
+  static Future<void> disconnect() async {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    final current = token;
+    final url = serverUrl;
+    if (current != null) {
+      try {
+        await client
+            .post(Uri.parse('$url/api/logout'), headers: _headers(current))
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // Signing out works offline too.
+      }
+    }
+    final settings = _settings;
+    if (settings != null) {
+      await settings.deleteAll(const [
+        _kToken,
+        _kUserName,
+        _kUserEmail,
+        _kBusiness,
+        _kCursor,
+        _kNeedsUpload,
+        _kLastSynced,
+        _kUsesGoogle,
+        _kHasPassword,
+      ]);
+    }
+    await _queue?.clear();
+  }
+
+  // ---------------------------------------------------------------- sync
+
+  /// Pushes this phone's changes, then pulls everyone else's. Calls made
+  /// while a sync runs share its result.
+  static Future<SyncResult> performSync() {
+    if (!isConnected) {
+      return Future.value(const SyncResult(
+          success: false, message: 'Sign in to sync with your account.'));
+    }
+    return _running ??= _sync().whenComplete(() => _running = null);
+  }
+
+  static Future<SyncResult> _sync() async {
+    _autoTimer?.cancel();
+    busy.value = true;
+    final settings = HiveDatabase.settingsBox;
+    final url = serverUrl;
+    final auth = token!;
+    try {
+      var pushed = await _push(url, auth);
+      final pulled = await _pull(url, auth);
+
+      if (settings.get(_kNeedsUpload) == true) {
+        await _queueLocalData(except: pulled.ids);
+        await settings.put(_kNeedsUpload, false);
+      }
+      if (pendingCount > 0) pushed += await _push(url, auth);
+
+      await settings.put(_kLastSynced, DateTime.now().millisecondsSinceEpoch);
+      if (pulled.count > 0) dataVersion.value++;
+      return SyncResult(
+        success: true,
+        message: pushed == 0 && pulled.count == 0
+            ? 'Everything is up to date'
+            : 'Synced: sent $pushed, received ${pulled.count}',
+      );
+    } on _AuthExpired {
+      await disconnect();
+      return const SyncResult(
+          success: false,
+          message: 'You were signed out. Sign in again to keep syncing.');
+    } on TimeoutException {
+      return const SyncResult(
+          success: false,
+          message: 'Sync timed out. Check your connection and try again.');
+    } on _ServerError catch (e) {
+      return SyncResult(success: false, message: e.message);
+    } catch (_) {
+      return const SyncResult(
+          success: false,
+          message: "Can't reach the server. Changes are kept and will be "
+              'sent later.');
+    } finally {
+      busy.value = false;
+      if (pendingCount == 0) {
+        _autoTimer?.cancel();
+        _autoTimer = null;
+      }
+    }
+  }
+
+  static void _check(http.Response response) {
+    if (response.statusCode == 401) throw _AuthExpired();
+    if (response.statusCode != 200) {
+      throw _ServerError(_errorFrom(response, 'Server error'));
+    }
+  }
+
+  /// Sends queued operations, oldest first. Returns how many were applied.
+  static Future<int> _push(String url, String auth) async {
+    final queue = HiveDatabase.syncQueueBox;
+    var sent = 0;
+    while (queue.isNotEmpty) {
+      final keyOf = <String, dynamic>{};
+      final batch = <Map<String, dynamic>>[];
+      for (final key in queue.keys) {
+        final value = queue.get(key);
+        if (value is! Map) {
+          await queue.delete(key);
+          continue;
+        }
+        final op = _plainOp(value);
+        keyOf['${op['id']}'] = key;
+        batch.add(op);
+        if (batch.length == _pushChunk) break;
+      }
+      if (batch.isEmpty) break;
+
+      final response = await client
+          .post(Uri.parse('$url/api/sync/push'),
+              headers: _headers(auth),
+              body: jsonEncode({
+                'operations': [
+                  for (final op in batch)
+                    {
+                      'id': op['id'],
+                      'table': op['table'],
+                      'action': op['action'],
+                      'data': op['data'],
+                    },
+                ],
+              }))
+          .timeout(_syncTimeout);
+      _check(response);
+      final body = jsonDecode(response.body) as Map;
+      final synced = [
+        for (final id in (body['synced_operations'] as List? ?? const [])) '$id'
+      ];
+      // Rejected operations hold data the server can never accept; drop
+      // them so they don't block everything behind them.
+      final rejected = [
+        for (final r in (body['rejected'] as List? ?? const []))
+          if (r is Map) '${r['id']}',
+      ];
+      await queue.deleteAll([
+        for (final id in [...synced, ...rejected])
+          if (keyOf.containsKey(id)) keyOf[id],
+      ]);
+      sent += synced.length;
+      if (synced.isEmpty && rejected.isEmpty) {
+        throw _ServerError('The server did not accept the changes.');
+      }
+    }
+    return sent;
+  }
+
+  static Map<String, dynamic> _plainOp(Map op) => {
+        for (final e in op.entries) '${e.key}': _plain(e.value),
+      };
+
+  static dynamic _plain(dynamic v) {
+    if (v is Map)
+      return {for (final e in v.entries) '${e.key}': _plain(e.value)};
+    if (v is List) return v.map(_plain).toList();
+    return v;
+  }
+
+  /// Saves everything changed on the server since the last pull, except
+  /// items with changes still waiting to be sent from this phone.
+  static Future<({int count, Set<String> ids})> _pull(
+      String url, String auth) async {
+    final settings = HiveDatabase.settingsBox;
+    final pending = <String>{
+      for (final op in HiveDatabase.syncQueueBox.values)
+        if (op is Map && op['data'] is Map)
+          '${op['table']}:${(op['data'] as Map)['id']}',
+    };
+    final ids = <String>{};
+    var count = 0;
+    var cursor = (settings.get(_kCursor) as int?) ?? 0;
+
+    while (true) {
+      final response = await client
+          .get(Uri.parse('$url/api/sync/pull?since=$cursor'),
+              headers: _headers(auth))
+          .timeout(_syncTimeout);
+      _check(response);
+      final body = jsonDecode(response.body) as Map;
+      for (final change in (body['changes'] as List? ?? const [])) {
+        if (change is! Map) continue;
+        final name = '${change['collection']}';
+        final id = '${change['id']}';
+        final collection = SyncCollections.byName(name);
+        if (collection == null) continue;
+        ids.add('$name:$id');
+        if (pending.contains('$name:$id')) continue;
+        final data = change['deleted'] == true || change['data'] is! Map
+            ? null
+            : Map<String, dynamic>.from(_plain(change['data']) as Map);
+        if (collection is SettingsListSync) {
+          final merged = await collection.merge(id, data);
+          if (merged != null) {
+            await record(name, id, SettingsListSync.toSync(id, merged));
+          }
+        } else {
+          await collection.apply(id, data);
+        }
+        count++;
+      }
+      final next = body['cursor'];
+      if (next is int && next > cursor) {
+        cursor = next;
+        await settings.put(_kCursor, cursor);
+      }
+      if (body['has_more'] != true) break;
+    }
+    return (count: count, ids: ids);
+  }
+
+  /// First sync with an account: queue everything on this phone that the
+  /// account doesn't have yet.
+  static Future<void> _queueLocalData({required Set<String> except}) async {
+    for (final collection in SyncCollections.all) {
+      for (final item in collection.snapshot().toList()) {
+        if (except.contains('${collection.name}:${item.key}')) continue;
+        await record(collection.name, item.key, item.value);
+      }
+    }
+  }
+}
+
+class _AuthExpired implements Exception {}
+
+class _ServerError implements Exception {
+  final String message;
+  _ServerError(this.message);
+}
