@@ -20,6 +20,16 @@ class Expense extends Equatable {
   /// Photo of the supplier's bill or receipt, a local file.
   final String? photoPath;
 
+  /// Set on salary payments: who was paid ([Worker.id]), for which month
+  /// ("2026-12"), and whether it was an advance.
+  final String? workerId;
+  final String? payMonth;
+  final bool isAdvance;
+
+  /// The money account it was paid from, when not the main one for
+  /// [paidBy].
+  final String? accountId;
+
   const Expense({
     required this.id,
     required this.title,
@@ -33,7 +43,13 @@ class Expense extends Equatable {
     this.paidBy = 'Cash',
     this.fromDrawer = false,
     this.photoPath,
+    this.workerId,
+    this.payMonth,
+    this.isAdvance = false,
+    this.accountId,
   });
+
+  bool get isSalary => workerId != null;
 
   bool get isRecurring => type == 'recurring';
 
@@ -51,5 +67,9 @@ class Expense extends Equatable {
         paidBy,
         fromDrawer,
         photoPath,
+        workerId,
+        payMonth,
+        isAdvance,
+        accountId,
       ];
 }

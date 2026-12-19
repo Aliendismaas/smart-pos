@@ -9,6 +9,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/data/hive_database.dart';
 import '../../core/services/sync_service.dart';
+import '../safety/activity_log.dart';
+import '../../core/l10n/l10n.dart';
 
 /// Things only some people may do. Selling, customers, credit, sales and
 /// receipts are open to everyone.
@@ -17,6 +19,18 @@ enum Permission {
   manageStock,
   manageExpenses,
   viewReports,
+
+  /// Taking items back and giving money back.
+  giveRefunds,
+
+  /// Marking who came to work.
+  manageAttendance,
+
+  /// Salaries, advances and who works here.
+  managePay,
+
+  /// What is in the bank, mobile money and the cash drawer.
+  manageAccounts,
   manageShop,
   manageStaff,
   manageAccount,
@@ -27,11 +41,21 @@ Permission? permissionFor(String path) {
   bool under(String p) => path == p || path.startsWith('$p/');
   if (under('/products/add') ||
       under('/products/edit') ||
-      under('/products/labels')) {
+      under('/products/labels') ||
+      // Sets names and prices.
+      under('/inventory/import')) {
     return Permission.manageProducts;
   }
+  if (under('/recycle-bin')) return Permission.manageProducts;
+  // Who did what is for the owner; so is a file with everything in it.
+  if (under('/activity')) return Permission.manageStaff;
+  if (under('/export')) return Permission.manageAccount;
   if (under('/inventory')) return Permission.manageStock;
+  if (under('/sales/return')) return Permission.giveRefunds;
   if (under('/expenses')) return Permission.manageExpenses;
+  if (under('/workers/edit')) return Permission.managePay;
+  if (under('/workers')) return Permission.manageAttendance;
+  if (under('/accounts')) return Permission.manageAccounts;
   if (under('/profit-loss') ||
       under('/end-of-day') ||
       under('/dashboard') ||
@@ -39,8 +63,13 @@ Permission? permissionFor(String path) {
     return Permission.viewReports;
   }
   // Settings (printer, theme) stays open so cashiers can connect a printer.
-  if (under('/shop')) return Permission.manageShop;
-  if (under('/account')) return Permission.manageAccount;
+  if (under('/shop') || under('/loyalty')) return Permission.manageShop;
+  // Everyone sees the list; what this phone reminds about isn't theirs.
+  if (under('/reminders/settings')) return Permission.manageStock;
+  // Backups hold everything, and a restore replaces everything.
+  if (under('/account') || under('/backup') || under('/businesses')) {
+    return Permission.manageAccount;
+  }
   if (under('/staff')) {
     // Only the owner, except a forgotten-PIN reset of their own record.
     return Permission.manageStaff;
@@ -54,22 +83,30 @@ enum StaffRole {
       'Everything, including staff, shop details and the '
           'online account',
       Icons.workspace_premium_outlined),
-  manager('Manager', 'Selling, plus products, stock, expenses and reports',
+  manager(
+      'Manager',
+      'Selling, plus refunds, products, stock, expenses, attendance '
+          'and reports',
       Icons.manage_accounts_outlined),
   cashier('Cashier', 'Selling, payments, credit customers and receipts',
       Icons.badge_outlined);
 
-  final String label;
-  final String description;
+  final String _label;
+  final String _description;
   final IconData icon;
 
-  const StaffRole(this.label, this.description, this.icon);
+  const StaffRole(this._label, this._description, this.icon);
+
+  String get label => tr(_label);
+  String get description => tr(_description);
 
   static const _manager = {
     Permission.manageProducts,
     Permission.manageStock,
     Permission.manageExpenses,
     Permission.viewReports,
+    Permission.giveRefunds,
+    Permission.manageAttendance,
   };
 
   bool can(Permission p) => switch (this) {
@@ -244,8 +281,27 @@ class StaffStore {
     if (box == null) {
       _memory['u:${m.id}'] = m.toMap();
     } else {
+      final before = byId(m.id);
       await box.put('u:${m.id}', m.toMap());
       await SyncService.record('staff', m.id, m.toMap());
+      await ActivityLog.add(
+        before == null ? ActivityKind.staffAdded : ActivityKind.staffChanged,
+        subject: m.name,
+        changes: [
+          if (before != null && before.name != m.name)
+            (field: 'Name', from: before.name, to: m.name),
+          if (before?.role != m.role)
+            (field: 'Role', from: before?.role._label ?? '', to: m.role._label),
+          if (before != null && before.active != m.active)
+            (
+              field: 'Can sign in',
+              from: before.active ? 'Yes' : 'No',
+              to: m.active ? 'Yes' : 'No'
+            ),
+          if (before != null && before.pinHash != m.pinHash)
+            (field: 'PIN', from: '', to: 'Changed'),
+        ],
+      );
     }
   }
 
@@ -254,8 +310,12 @@ class StaffStore {
     if (box == null) {
       _memory.remove('u:$id');
     } else {
+      final before = byId(id);
       await box.delete('u:$id');
       await SyncService.remove('staff', id);
+      if (before != null) {
+        await ActivityLog.add(ActivityKind.staffRemoved, subject: before.name);
+      }
     }
   }
 
@@ -335,6 +395,7 @@ class StaffSession extends ChangeNotifier {
       // 30 s, then 60 s, 90 s… after each round of wrong PINs.
       final until = now().add(Duration(seconds: 30 * (fails ~/ maxTries)));
       _waitUntil[m.id] = until;
+      ActivityLog.add(ActivityKind.wrongPins, subject: m.name);
       return UnlockResult(ok: false, waitUntil: until);
     }
     return UnlockResult(ok: false, triesLeft: maxTries - fails % maxTries);

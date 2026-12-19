@@ -1,4 +1,6 @@
-// GENERATED CODE - DO NOT MODIFY BY HAND
+// GENERATED CODE, then edited by hand: numbers are read as `num` because
+// stock and reorder levels were whole numbers before decimals were allowed.
+// Don't regenerate without keeping that.
 
 part of 'product_model.dart';
 
@@ -20,21 +22,29 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       id: fields[0] as String,
       name: fields[1] as String,
       barcode: fields[2] as String,
-      price: fields[3] as double,
-      stock: fields[4] as int,
+      price: (fields[3] as num).toDouble(),
+      stock: (fields[4] as num).toDouble(),
       trackStock: fields[5] as bool?,
       unit: fields[6] as String?,
       costPrice: (fields[7] as num?)?.toDouble(),
       category: fields[8] as String?,
       imagePath: fields[9] as String?,
-      reorderLevel: fields[10] as int?,
+      reorderLevel: (fields[10] as num?)?.toDouble(),
+      wholesalePrice: (fields[11] as num?)?.toDouble(),
+      mrp: (fields[12] as num?)?.toDouble(),
+      packName: fields[13] as String?,
+      packSize: (fields[14] as num?)?.toDouble(),
+      packPrice: (fields[15] as num?)?.toDouble(),
+      shelf: fields[16] as String?,
+      description: fields[17] as String?,
+      photoId: fields[18] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ProductModel obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(19)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -56,7 +66,23 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       ..writeByte(9)
       ..write(obj.imagePath)
       ..writeByte(10)
-      ..write(obj.reorderLevel);
+      ..write(obj.reorderLevel)
+      ..writeByte(11)
+      ..write(obj.wholesalePrice)
+      ..writeByte(12)
+      ..write(obj.mrp)
+      ..writeByte(13)
+      ..write(obj.packName)
+      ..writeByte(14)
+      ..write(obj.packSize)
+      ..writeByte(15)
+      ..write(obj.packPrice)
+      ..writeByte(16)
+      ..write(obj.shelf)
+      ..writeByte(17)
+      ..write(obj.description)
+      ..writeByte(18)
+      ..write(obj.photoId);
   }
 
   @override

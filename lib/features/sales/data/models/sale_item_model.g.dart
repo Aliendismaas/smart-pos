@@ -1,4 +1,5 @@
-// GENERATED CODE - DO NOT MODIFY BY HAND
+// GENERATED CODE, then edited by hand: quantity is read as `num` because it
+// was a whole number before decimals were allowed. Keep that if regenerating.
 
 part of 'sale_item_model.dart';
 
@@ -19,18 +20,21 @@ class SaleItemModelAdapter extends TypeAdapter<SaleItemModel> {
     return SaleItemModel(
       productId: fields[0] as String,
       productName: fields[1] as String,
-      price: fields[2] as double,
-      quantity: fields[3] as int,
-      total: fields[4] as double,
+      price: (fields[2] as num).toDouble(),
+      quantity: (fields[3] as num).toDouble(),
+      total: (fields[4] as num).toDouble(),
       // Missing in sales saved before cost prices were recorded.
       costPrice: (fields[5] as num?)?.toDouble() ?? 0,
+      // Missing in sales saved before units were recorded.
+      unit: fields[6] as String? ?? '',
+      perUnit: (fields[7] as num?)?.toDouble() ?? 1,
     );
   }
 
   @override
   void write(BinaryWriter writer, SaleItemModel obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.productId)
       ..writeByte(1)
@@ -42,7 +46,11 @@ class SaleItemModelAdapter extends TypeAdapter<SaleItemModel> {
       ..writeByte(4)
       ..write(obj.total)
       ..writeByte(5)
-      ..write(obj.costPrice);
+      ..write(obj.costPrice)
+      ..writeByte(6)
+      ..write(obj.unit)
+      ..writeByte(7)
+      ..write(obj.perUnit);
   }
 
   @override

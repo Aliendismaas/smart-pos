@@ -6,14 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/services/google_auth.dart';
+import '../../account/account_photo.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/app_ui.dart';
-import '../../account/google_button.dart';
+import '../../account/owner_check.dart';
 import '../../shop/presentation/bloc/shop_bloc.dart';
 import '../staff.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// "Who's working?" then a PIN pad. Route: /lock (`?from=` is where to go
 /// after unlocking).
@@ -75,7 +76,7 @@ class _LockPageState extends State<LockPage> {
       } else {
         setState(() {
           _error = true;
-          _message = 'Too many wrong tries. Try again in $left s';
+          _message = tr('Too many wrong tries. Try again in {left} s', {'left': left});
         });
       }
     }
@@ -100,8 +101,8 @@ class _LockPageState extends State<LockPage> {
       setState(() {
         _error = true;
         _message = result.triesLeft == 1
-            ? 'Wrong PIN. 1 try left'
-            : 'Wrong PIN. ${result.triesLeft} tries left';
+            ? tr('Wrong PIN. 1 try left')
+            : tr('Wrong PIN. {triesLeft} tries left', {'triesLeft': result.triesLeft});
       });
     }
   }
@@ -110,9 +111,9 @@ class _LockPageState extends State<LockPage> {
     if (m.role != StaffRole.owner) {
       await showAppSheet<void>(
         context: context,
-        title: 'Forgot your PIN?',
-        subtitle: 'Ask the owner or a manager to set a new PIN for you in '
-            'Manage → Staff.',
+        title: tr('Forgot your PIN?'),
+        subtitle: tr('Ask the owner or a manager to set a new PIN for you in '
+            'Manage → Staff.'),
         builder: (sheet) => AppButton(
           label: 'OK',
           onPressed: () => Navigator.pop(sheet),
@@ -123,10 +124,10 @@ class _LockPageState extends State<LockPage> {
     if (!SyncService.isConnected) {
       await showAppSheet<void>(
         context: context,
-        title: 'Reset the owner PIN',
-        subtitle: 'The owner PIN can only be reset with the online account '
+        title: tr('Reset the owner PIN'),
+        subtitle: tr('The owner PIN can only be reset with the online account '
             "password, and this phone isn't signed in to an account. Ask "
-            'someone who knows the PIN to sign in.',
+            'someone who knows the PIN to sign in.'),
         builder: (sheet) => AppButton(
           label: 'OK',
           onPressed: () => Navigator.pop(sheet),
@@ -136,13 +137,19 @@ class _LockPageState extends State<LockPage> {
     }
     final ok = await showAppSheet<bool>(
       context: context,
-      title: 'Reset the owner PIN',
+      title: tr('Reset the owner PIN'),
       subtitle: SyncService.hasPassword
-          ? 'Enter the password of the online account '
-              '(${SyncService.userEmail}). Needs internet.'
-          : 'Confirm with the Google account of the shop '
-              '(${SyncService.userEmail}). Needs internet.',
-      builder: (_) => const _PasswordCheck(),
+          ? tr('Enter the password of the online account '
+              '({userEmail}). Needs internet.', {'userEmail': SyncService.userEmail})
+          : tr('Confirm with the Google account of the shop '
+              '({userEmail}). Needs internet.', {'userEmail': SyncService.userEmail}),
+      builder: (_) => const SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: OwnerCheck(
+          onPassword: SyncService.verifyPassword,
+          onGoogle: SyncService.verifyGoogle,
+        ),
+      ),
     );
     if (ok != true || !mounted) return;
     _session.signInAs(m);
@@ -214,7 +221,7 @@ class _LockPageState extends State<LockPage> {
         _shopName(colors),
         const SizedBox(height: 4),
         Text(
-          "Who's working?",
+          tr("Who's working?"),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 26,
@@ -229,7 +236,7 @@ class _LockPageState extends State<LockPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                LetterAvatar(text: m.name, size: 46),
+                StaffAvatar(member: m, size: 46),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -277,7 +284,7 @@ class _LockPageState extends State<LockPage> {
               const SizedBox(height: 12),
               _shopName(colors),
               const SizedBox(height: 14),
-              LetterAvatar(text: m.name, size: 64),
+              StaffAvatar(member: m, size: 64),
               const SizedBox(height: 10),
               Text(
                 m.name,
@@ -291,7 +298,7 @@ class _LockPageState extends State<LockPage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Enter your PIN',
+                tr('Enter your PIN'),
                 style: TextStyle(fontSize: 15, color: colors.textSecondary),
               ),
               const SizedBox(height: 20),
@@ -334,11 +341,11 @@ class _LockPageState extends State<LockPage> {
                   if (canSwitch)
                     TextButton(
                       onPressed: () => _pick(null),
-                      child: const Text('Not you?'),
+                      child: Text(tr('Not you?')),
                     ),
                   TextButton(
                     onPressed: () => _forgot(m),
-                    child: const Text('Forgot PIN?'),
+                    child: Text(tr('Forgot PIN?')),
                   ),
                 ],
               ),
@@ -420,7 +427,7 @@ class PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
             child: child,
           ),
           child: Semantics(
-            label: '${_pin.length} of ${widget.length} digits entered',
+            label: tr('{count} of {count2} digits entered', {'count': _pin.length, 'count2': widget.length}),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -471,7 +478,7 @@ class PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
                       child: AspectRatio(
                         aspectRatio: 1.35,
                         child: IconButton(
-                          tooltip: 'Delete',
+                          tooltip: tr('Delete'),
                           onPressed: _back,
                           icon: Icon(Icons.backspace_outlined,
                               color: colors.textSecondary),
@@ -526,116 +533,4 @@ class PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
           ),
         ),
       );
-}
-
-/// Checks the online account password; pops true when it's right.
-class _PasswordCheck extends StatefulWidget {
-  const _PasswordCheck();
-
-  @override
-  State<_PasswordCheck> createState() => _PasswordCheckState();
-}
-
-class _PasswordCheckState extends State<_PasswordCheck> {
-  final _password = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
-
-  Future<void> _check() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final result = await SyncService.verifyPassword(_password.text);
-    if (!mounted) return;
-    _done(result);
-  }
-
-  Future<void> _checkGoogle() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    String? idToken;
-    try {
-      idToken = await GoogleAuth.getIdToken();
-    } on GoogleAuthError catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    }
-    if (!mounted) return;
-    if (idToken == null) {
-      setState(() => _busy = false);
-      return;
-    }
-    final result = await SyncService.verifyGoogle(idToken);
-    if (!mounted) return;
-    _done(result);
-  }
-
-  void _done(SyncResult result) {
-    if (result.success) {
-      Navigator.pop(context, true);
-    } else {
-      setState(() {
-        _busy = false;
-        _error = result.message;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final password = SyncService.hasPassword;
-    final google = SyncService.usesGoogle;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (google) ...[
-          GoogleButton(
-            label: 'Confirm with Google',
-            busy: _busy && _password.text.isEmpty,
-            onPressed: _busy ? null : _checkGoogle,
-          ),
-          if (!password && _error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.md),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: PosColors.of(context).danger,
-                ),
-              ),
-            ),
-          if (password) const OrDivider(text: 'or use the password'),
-        ],
-        if (password) ...[
-          TextField(
-            key: const ValueKey('reset-password'),
-            controller: _password,
-            obscureText: true,
-            autofocus: !google,
-            onChanged: (_) => setState(() => _error = null),
-            decoration: InputDecoration(
-              labelText: 'Account password',
-              errorText: _error,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppButton(
-            label:
-                _busy && _password.text.isNotEmpty ? 'Checking…' : 'Continue',
-            onPressed: _busy || _password.text.isEmpty ? null : _check,
-          ),
-        ],
-      ],
-    );
-  }
 }

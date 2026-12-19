@@ -12,5 +12,5 @@ abstract class ProductRepository {
   /// Changes only the stock of [productId] by [delta], reading the latest
   /// stored product so concurrent edits (name, price) are never overwritten.
   /// Does nothing for products that don't track stock.
-  Future<Either<Failure, void>> adjustStock(String productId, int delta);
+  Future<Either<Failure, void>> adjustStock(String productId, double delta);
 }

@@ -10,6 +10,9 @@ import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../sales/presentation/widgets/payment_style.dart';
 import '../../domain/customer.dart';
 import '../customers_cubit.dart';
+import 'contact_picker.dart';
+import '../../../../core/services/phone_contacts.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Builds [builder] with every customer's account, kept up to date with
 /// customers, payments and sales.
@@ -86,7 +89,7 @@ Future<Customer?> showCustomerPicker(BuildContext context,
     {Customer? selected}) {
   return showAppSheet<Customer>(
     context: context,
-    title: 'Select customer',
+    title: tr('Select customer'),
     builder: (_) => _PickerBody(selected: selected),
   );
 }
@@ -138,7 +141,7 @@ class _PickerBodyState extends State<_PickerBody> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: AppSearchField(
-              hint: 'Search name or phone',
+              hint: tr('Search name or phone'),
               onCard: true,
               onChanged: (v) => setState(() => _query = v),
             ),
@@ -146,7 +149,7 @@ class _PickerBodyState extends State<_PickerBody> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: AppButton(
-              label: 'New customer',
+              label: tr('New customer'),
               icon: Icons.person_add_alt_1_rounded,
               style: AppButtonStyle.tonal,
               height: 48,
@@ -159,8 +162,8 @@ class _PickerBodyState extends State<_PickerBody> {
                     padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                     child: Text(
                       all.isEmpty
-                          ? 'No customers yet. Add one to sell on credit.'
-                          : 'No customer matches "${_query.trim()}".',
+                          ? tr('No customers yet. Add one to sell on credit.')
+                          : tr('No customer matches "{query}".', {'query': _query.trim()}),
                       textAlign: TextAlign.center,
                       style:
                           TextStyle(fontSize: 14, color: colors.textSecondary),
@@ -253,21 +256,32 @@ class CustomerRow extends StatelessWidget {
 // ── Add / edit ──
 
 /// Adds a customer, or edits [existing]. Returns the saved customer.
+///
+/// A new one can come from the phone's contacts. With [onManyAdded],
+/// several can be chosen at once; it gets how many were added, and null is
+/// returned when that's more than one.
 Future<Customer?> showCustomerForm(BuildContext context,
-    {Customer? existing, String initialName = ''}) {
+    {Customer? existing,
+    String initialName = '',
+    ValueChanged<int>? onManyAdded}) {
   return showAppSheet<Customer>(
     context: context,
-    title: existing == null ? 'New customer' : 'Edit customer',
-    builder: (_) =>
-        _CustomerForm(existing: existing, initialName: initialName.trim()),
+    title: existing == null ? tr('New customer') : tr('Edit customer'),
+    builder: (_) => _CustomerForm(
+      existing: existing,
+      initialName: initialName.trim(),
+      onManyAdded: onManyAdded,
+    ),
   );
 }
 
 class _CustomerForm extends StatefulWidget {
   final Customer? existing;
   final String initialName;
+  final ValueChanged<int>? onManyAdded;
 
-  const _CustomerForm({this.existing, this.initialName = ''});
+  const _CustomerForm(
+      {this.existing, this.initialName = '', this.onManyAdded});
 
   @override
   State<_CustomerForm> createState() => _CustomerFormState();
@@ -284,6 +298,38 @@ class _CustomerFormState extends State<_CustomerForm> {
     _name.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  Future<void> _fromContacts() async {
+    FocusScope.of(context).unfocus();
+    final many = widget.onManyAdded != null;
+    final picked = await showContactPicker(context, many: many);
+    if (picked == null || picked.isEmpty || !mounted || _saving) return;
+    final cubit = context.read<CustomersCubit>();
+    final navigator = Navigator.of(context);
+    if (many) {
+      setState(() => _saving = true);
+      final added = await cubit
+          .addAll([for (final c in picked) (name: c.name, phone: c.phone)]);
+      navigator.pop(added.length == 1 ? added.single : null);
+      if (added.length > 1) widget.onManyAdded!(added.length);
+      return;
+    }
+    final contact = picked.single;
+    final known = cubit.state.customers
+        .where((c) =>
+            c.phone.isNotEmpty &&
+            PhoneContact.keyOf(c.phone) == contact.numberKey)
+        .firstOrNull;
+    if (known != null) {
+      navigator.pop(known);
+      return;
+    }
+    // Filled in, so a name like "Juma Fundi 2" can still be changed.
+    setState(() {
+      _name.text = contact.name;
+      _phone.text = contact.phone;
+    });
   }
 
   Future<void> _save() async {
@@ -312,6 +358,17 @@ class _CustomerFormState extends State<_CustomerForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.existing == null && PhoneContacts.available) ...[
+            AppButton(
+              key: const ValueKey('from-contacts'),
+              label: tr('Choose from contacts'),
+              icon: Icons.contacts_outlined,
+              style: AppButtonStyle.tonal,
+              height: 48,
+              onPressed: _saving ? null : _fromContacts,
+            ),
+            const SizedBox(height: 14),
+          ],
           TextField(
             controller: _name,
             autofocus: true,
@@ -319,7 +376,7 @@ class _CustomerFormState extends State<_CustomerForm> {
             textInputAction: TextInputAction.next,
             onChanged: (_) => setState(() {}),
             style: style,
-            decoration: _decoration(context, 'Name', hint: 'e.g. Mama Asha'),
+            decoration: _decoration(context, tr('Name'), hint: tr('e.g. Mama Asha')),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -331,12 +388,12 @@ class _CustomerFormState extends State<_CustomerForm> {
             ],
             onSubmitted: (_) => _save(),
             style: style,
-            decoration: _decoration(context, 'Phone (optional)',
+            decoration: _decoration(context, tr('Phone (optional)'),
                 hint: 'e.g. 0712 345 678'),
           ),
           const SizedBox(height: 16),
           AppButton(
-            label: widget.existing == null ? 'Add customer' : 'Save changes',
+            label: widget.existing == null ? tr('Add customer') : tr('Save changes'),
             icon: Icons.check_rounded,
             onPressed: _name.text.trim().isEmpty || _saving ? null : _save,
           ),
@@ -361,11 +418,11 @@ Future<DebtPayment?> showRecordPaymentSheet(
     {DateTime? now}) {
   return showAppSheet<DebtPayment>(
     context: context,
-    title: 'Record payment',
+    title: tr('Record payment'),
     subtitle: account.balance > 0.5
         // Non-breaking space keeps "TZS 10,000" on one line.
-        ? '${account.customer.name} owes '
-            '${formatTzs(account.balance).replaceAll(' ', '\u00A0')}'
+        ? tr('{name} owes '
+            '{amount}', {'name': account.customer.name, 'amount': formatTzs(account.balance).replaceAll(' ', '\u00A0')})
         : account.customer.name,
     builder: (_) => _PaymentBody(account: account, now: now),
   );
@@ -441,19 +498,19 @@ class _PaymentBodyState extends State<_PaymentBody> {
               color: colors.textPrimary,
             ),
             decoration:
-                _decoration(context, 'Amount paid', hint: '0', prefix: 'TZS  '),
+                _decoration(context, tr('Amount paid'), hint: '0', prefix: 'TZS  '),
           ),
           if (balance > 0.5 && value > balance + 0.5)
             Padding(
               padding: const EdgeInsets.only(top: 6, left: 4),
               child: Text(
-                'That\'s more than they owe. The extra is kept as credit.',
+                tr('That\'s more than they owe. The extra is kept as credit.'),
                 style: TextStyle(fontSize: 13, color: colors.warning),
               ),
             ),
           const SizedBox(height: 14),
           Text(
-            'Paid with',
+            tr('Paid with'),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -468,7 +525,7 @@ class _PaymentBodyState extends State<_PaymentBody> {
               for (final (value, label) in _paymentMethods)
                 _MethodChip(
                   method: value,
-                  label: label,
+                  label: tr(label),
                   selected: _method == value,
                   onTap: () => setState(() => _method = value),
                 ),
@@ -479,11 +536,11 @@ class _PaymentBodyState extends State<_PaymentBody> {
             controller: _note,
             textCapitalization: TextCapitalization.sentences,
             style: TextStyle(fontSize: 16, color: colors.textPrimary),
-            decoration: _decoration(context, 'Note (optional)'),
+            decoration: _decoration(context, tr('Note (optional)')),
           ),
           const SizedBox(height: 16),
           AppButton(
-            label: 'Record payment',
+            label: tr('Record payment'),
             icon: Icons.check_rounded,
             onPressed: value > 0 && !_saving ? _save : null,
           ),

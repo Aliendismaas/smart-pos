@@ -40,10 +40,10 @@ class FakeSalesRepository implements SalesRepository {
 }
 
 class FakeProductRepository implements ProductRepository {
-  final adjustments = <String, int>{};
+  final adjustments = <String, double>{};
 
   @override
-  Future<Either<Failure, void>> adjustStock(String productId, int delta) async {
+  Future<Either<Failure, void>> adjustStock(String productId, double delta) async {
     adjustments[productId] = (adjustments[productId] ?? 0) + delta;
     return const Right(null);
   }

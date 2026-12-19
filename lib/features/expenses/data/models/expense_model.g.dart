@@ -30,13 +30,17 @@ class ExpenseModelAdapter extends TypeAdapter<ExpenseModel> {
       paidBy: fields[9] as String? ?? 'Cash',
       fromDrawer: fields[10] as bool? ?? false,
       photoPath: fields[11] as String?,
+      workerId: fields[12] as String?,
+      payMonth: fields[13] as String?,
+      isAdvance: fields[14] as bool? ?? false,
+      accountId: fields[15] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ExpenseModel obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(16)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -60,7 +64,15 @@ class ExpenseModelAdapter extends TypeAdapter<ExpenseModel> {
       ..writeByte(10)
       ..write(obj.fromDrawer)
       ..writeByte(11)
-      ..write(obj.photoPath);
+      ..write(obj.photoPath)
+      ..writeByte(12)
+      ..write(obj.workerId)
+      ..writeByte(13)
+      ..write(obj.payMonth)
+      ..writeByte(14)
+      ..write(obj.isAdvance)
+      ..writeByte(15)
+      ..write(obj.accountId);
   }
 
   @override

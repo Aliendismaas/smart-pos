@@ -6,11 +6,13 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
+import '../../domain/stock_move.dart';
 import '../inventory_cubit.dart';
 import '../stock_summary.dart';
 import '../widgets/inventory_widgets.dart';
+import '../../../../core/l10n/l10n.dart';
 
-enum _Filter { all, received, sold, counted, writtenOff }
+enum _Filter { all, received, sold, counted, writtenOff, moved }
 
 /// Every change to stock, newest first. Route: /inventory/history.
 class StockHistoryPage extends StatefulWidget {
@@ -35,6 +37,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       _Filter.sold => e.isSale,
       _Filter.counted => e.kind?.name == 'counted',
       _Filter.writtenOff => e.kind?.isWriteOff ?? false,
+      _Filter.moved => e.kind == StockMoveKind.moved,
     };
     if (!ok) return false;
     final q = _query.trim().toLowerCase();
@@ -59,9 +62,9 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     }
 
     String dayLabel(DateTime d) => d == today
-        ? 'Today'
+        ? tr('Today')
         : d == today.subtract(const Duration(days: 1))
-            ? 'Yesterday'
+            ? tr('Yesterday')
             : DateFormat(d.year == now.year ? 'EEE, d MMM' : 'EEE, d MMM y')
                 .format(d);
 
@@ -71,14 +74,14 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
         bottom: false,
         child: Column(
           children: [
-            const InventoryHeader(title: 'Stock history'),
+            InventoryHeader(title: tr('Stock history')),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
                 children: [
                   AppSearchField(
-                    hint: 'Search product',
+                    hint: tr('Search product'),
                     onChanged: (v) => setState(() => _query = v),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -86,12 +89,14 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final (f, label) in const [
-                        (_Filter.all, 'All'),
-                        (_Filter.received, 'Received'),
-                        (_Filter.sold, 'Sold'),
-                        (_Filter.counted, 'Counted'),
-                        (_Filter.writtenOff, 'Written off'),
+                      for (final (f, label) in [
+                        (_Filter.all, tr('All')),
+                        (_Filter.received, tr('Received')),
+                        (_Filter.sold, tr('Sold')),
+                        (_Filter.counted, tr('Counted')),
+                        (_Filter.writtenOff, tr('Written off')),
+                        if (moves.any((m) => m.kind == StockMoveKind.moved))
+                          (_Filter.moved, tr('Moved')),
                       ])
                         ChoiceChip(
                           label: Text(label),
@@ -110,12 +115,12 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   if (visible.isEmpty)
-                    const SectionCard(
+                    SectionCard(
                       child: EmptyState(
                         icon: Icons.history_rounded,
-                        title: 'No stock changes',
-                        message: 'Deliveries, sales, counts and write-offs '
-                            'will show here.',
+                        title: tr('No stock changes'),
+                        message: tr('Deliveries, sales, counts and write-offs '
+                            'will show here.'),
                       ),
                     )
                   else
@@ -138,7 +143,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                     ],
                   if (shown.length > _limit)
                     Text(
-                      'Showing the latest $_limit. Search to find older ones.',
+                      tr('Showing the latest {limit}. Search to find older ones.', {'limit': _limit}),
                       textAlign: TextAlign.center,
                       style:
                           TextStyle(fontSize: 13, color: colors.textSecondary),

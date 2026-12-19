@@ -4,16 +4,21 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 
+import 'account_photo.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/services/google_auth.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/widgets/ui/app_ui.dart';
+import '../businesses/business_choice.dart';
 import '../onboarding/onboarding.dart';
 import '../shop/presentation/bloc/shop_bloc.dart';
 import '../shop/presentation/widgets/shop_fields.dart';
+import 'delete_account.dart';
 import 'google_button.dart';
+import 'phones_section.dart';
+import '../../core/l10n/l10n.dart';
 
 /// The shop's online account: create one or sign in, then see sync status,
 /// sync now or sign out. Route: /account (`?mode=signin` opens on Sign in,
@@ -84,7 +89,7 @@ class _AccountPageState extends State<AccountPage> {
       _working = true;
       _error = null;
     });
-    final result = _mode == _Mode.create
+    SyncResult? result = _mode == _Mode.create
         ? await SyncService.register(
             serverUrl: _server.text,
             businessName: _business.text,
@@ -99,6 +104,21 @@ class _AccountPageState extends State<AccountPage> {
             password: _password.text,
           );
     if (!mounted) return;
+    result = await chooseBusiness(
+      context,
+      result,
+      (id) => SyncService.connect(
+        serverUrl: _server.text,
+        email: _email.text,
+        password: _password.text,
+        businessId: id,
+      ),
+    );
+    if (!mounted) return;
+    if (result == null) {
+      setState(() => _working = false);
+      return;
+    }
     await _finish(result);
   }
 
@@ -134,11 +154,13 @@ class _AccountPageState extends State<AccountPage> {
       setState(() => _googleWorking = false);
       final business = await showTextPromptSheet(
         context: context,
-        title: 'Name your shop',
-        subtitle: 'No account uses ${result.googleEmail ?? 'this Google '
-            'account'} yet. A new one will be made for your shop.',
-        hint: 'e.g. Duka la Asha',
-        actionLabel: 'Create account',
+        title: tr('Name your shop'),
+        subtitle: tr(
+            'No account uses {email} yet. A new one will be made for your '
+            'shop.',
+            {'email': result.googleEmail ?? tr('this Google account')}),
+        hint: tr('e.g. Duka la Asha'),
+        actionLabel: tr('Create account'),
       );
       if (!mounted) return;
       if (business == null || business.trim().isEmpty) {
@@ -152,7 +174,18 @@ class _AccountPageState extends State<AccountPage> {
       );
       if (!mounted) return;
     }
-    await _finish(result);
+    final chosen = await chooseBusiness(
+      context,
+      result,
+      (id) => SyncService.signInWithGoogle(
+          serverUrl: _server.text, idToken: idToken!, businessId: id),
+    );
+    if (!mounted) return;
+    if (chosen == null) {
+      setState(() => _googleWorking = false);
+      return;
+    }
+    await _finish(chosen);
   }
 
   Future<void> _finish(SyncResult result) async {
@@ -166,10 +199,15 @@ class _AccountPageState extends State<AccountPage> {
     _password.clear();
     showSuccessBurst(
       context,
-      title: result.message == 'Account created' ? 'Account created' : 'Signed in',
-      subtitle: SyncService.businessName,
+      title: result.message == tr('Account created')
+          ? tr('Account created')
+          : tr('Signed in'),
+      subtitle: result.deletionCancelled
+          ? tr('The account will not be deleted')
+          : SyncService.businessName,
     );
-    if (result.message.contains('failed')) {
+    if (result.message != tr('Account created') &&
+        result.message != tr('Signed in')) {
       setState(() => _syncMessage = result.message);
     }
     if (widget.fromWelcome) {
@@ -186,16 +224,19 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _signOut() async {
-    final pending = SyncService.pendingCount;
+    final pending = SyncService.unsentChanges;
     final yes = await showConfirmSheet(
       context: context,
-      title: 'Sign out of ${SyncService.businessName}?',
+      title: tr('Sign out of {businessName}?', {'businessName': SyncService.businessName}),
       message: pending > 0
-          ? 'Everything stays on this phone, but $pending '
-              "${pending == 1 ? 'change has' : 'changes have'} not reached "
-              'the account yet and will not be sent.'
-          : 'Everything stays on this phone. Sign in again to keep syncing.',
-      actionLabel: 'Sign out',
+          ? trn(
+              pending,
+              'Everything stays on this phone, but {n} change has not '
+                  'reached the account yet and will not be sent.',
+              'Everything stays on this phone, but {n} changes have not '
+                  'reached the account yet and will not be sent.')
+          : tr('Everything stays on this phone. Sign in again to keep syncing.'),
+      actionLabel: tr('Sign out'),
     );
     if (!yes) return;
     await SyncService.disconnect();
@@ -231,14 +272,14 @@ class _AccountPageState extends State<AccountPage> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     onPressed: _back,
                     icon: Icon(Icons.arrow_back_ios_new_rounded,
                         size: 22, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(
-                      'Online account',
+                      tr('Online account'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -281,10 +322,10 @@ class _AccountPageState extends State<AccountPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: AppButton(
               label: _working
-                  ? 'Please wait…'
+                  ? tr('Please wait…')
                   : _mode == _Mode.create
-                      ? 'Create account'
-                      : 'Sign in',
+                      ? tr('Create account')
+                      : tr('Sign in'),
               icon: _mode == _Mode.create
                   ? Icons.cloud_upload_outlined
                   : Icons.login_rounded,
@@ -316,23 +357,23 @@ class _AccountPageState extends State<AccountPage> {
                     color: Colors.white, size: 28),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Keep your shop safe online',
-                      style: TextStyle(
+                      tr('Keep your shop safe online'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      'Back up sales, stock and customers, and use the same '
-                      'shop on more phones.',
-                      style: TextStyle(
+                      tr('Back up sales, stock and customers, and use the same '
+                      'shop on more phones.'),
+                      style: const TextStyle(
                           color: Colors.white, fontSize: 14, height: 1.35),
                     ),
                   ],
@@ -343,9 +384,9 @@ class _AccountPageState extends State<AccountPage> {
         ),
         const SizedBox(height: AppSpacing.lg),
         PillToggle<_Mode>(
-          options: const [
-            PillOption(_Mode.create, 'New account'),
-            PillOption(_Mode.signIn, 'Sign in'),
+          options: [
+            PillOption(_Mode.create, tr('New account')),
+            PillOption(_Mode.signIn, tr('Sign in')),
           ],
           value: _mode,
           onChanged: (m) => setState(() {
@@ -358,7 +399,7 @@ class _AccountPageState extends State<AccountPage> {
           busy: _googleWorking,
           onPressed: _working ? null : _google,
         ),
-        OrDivider(text: creating ? 'or create with email' : 'or sign in with email'),
+        OrDivider(text: creating ? tr('or create with email') : tr('or sign in with email')),
         Reveal(
           visible: creating,
           child: Column(
@@ -367,7 +408,7 @@ class _AccountPageState extends State<AccountPage> {
                 key: const ValueKey('account-business'),
                 controller: _business,
                 textCapitalization: TextCapitalization.words,
-                decoration: shopField(context, 'Shop name', 'e.g. Duka la Asha',
+                decoration: shopField(context, tr('Shop name'), tr('e.g. Duka la Asha'),
                     icon: Icons.storefront_outlined),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -375,7 +416,7 @@ class _AccountPageState extends State<AccountPage> {
                 key: const ValueKey('account-name'),
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
-                decoration: shopField(context, 'Your name', 'e.g. Asha',
+                decoration: shopField(context, tr('Your name'), tr('e.g. Asha'),
                     icon: Icons.person_outline_rounded),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -387,8 +428,8 @@ class _AccountPageState extends State<AccountPage> {
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           autocorrect: false,
-          decoration: shopField(context, creating ? 'Email' : 'Email or phone',
-              creating ? 'you@example.com' : 'Used when the account was made',
+          decoration: shopField(context, creating ? tr('Email') : tr('Email or phone'),
+              creating ? 'you@example.com' : tr('Used when the account was made'),
               icon: Icons.alternate_email_rounded),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -401,7 +442,7 @@ class _AccountPageState extends State<AccountPage> {
               controller: _phone,
               keyboardType: TextInputType.phone,
               decoration: shopField(
-                  context, 'Phone (optional)', 'Also works for signing in',
+                  context, tr('Phone (optional)'), tr('Also works for signing in'),
                   icon: Icons.phone_outlined),
             ),
           ),
@@ -415,12 +456,12 @@ class _AccountPageState extends State<AccountPage> {
           onSubmitted: (_) => _valid && !_working ? _submit() : null,
           decoration: shopField(
             context,
-            'Password',
-            creating ? 'At least 6 characters' : '',
+            tr('Password'),
+            creating ? tr('At least 6 characters') : '',
             icon: Icons.lock_outline_rounded,
           ).copyWith(
             suffixIcon: IconButton(
-              tooltip: _showPassword ? 'Hide password' : 'Show password',
+              tooltip: _showPassword ? tr('Hide password') : tr('Show password'),
               onPressed: () => setState(() => _showPassword = !_showPassword),
               icon: Icon(
                 _showPassword
@@ -447,8 +488,8 @@ class _AccountPageState extends State<AccountPage> {
         MenuGroup(children: [
           MenuTile(
             icon: Icons.dns_outlined,
-            title: 'Server',
-            subtitle: _server.text.trim().isEmpty ? 'Not set' : _server.text,
+            title: tr('Server'),
+            subtitle: _server.text.trim().isEmpty ? tr('Not set') : _server.text,
             showChevron: false,
             trailing: Icon(
               _showServer
@@ -467,7 +508,7 @@ class _AccountPageState extends State<AccountPage> {
                 keyboardType: TextInputType.url,
                 autocorrect: false,
                 decoration: shopField(
-                    context, 'Server address', 'e.g. http://192.168.1.20:8000'),
+                    context, tr('Server address'), tr('e.g. http://192.168.1.20:8000')),
               ),
             ),
         ]),
@@ -490,15 +531,15 @@ class _SignedIn extends StatelessWidget {
   });
 
   static String _ago(DateTime? time) {
-    if (time == null) return 'Not yet';
+    if (time == null) return tr('Not yet');
     final diff = DateTime.now().difference(time);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inMinutes < 1) return tr('Just now');
+    if (diff.inMinutes < 60) return tr('{inMinutes} min ago', {'inMinutes': diff.inMinutes});
     final now = DateTime.now();
     if (time.year == now.year &&
         time.month == now.month &&
         time.day == now.day) {
-      return 'Today ${DateFormat('HH:mm').format(time)}';
+      return tr('Today {date}', {'date': DateFormat('HH:mm').format(time)});
     }
     return DateFormat('d MMM, HH:mm').format(time);
   }
@@ -517,7 +558,7 @@ class _SignedIn extends StatelessWidget {
       ]),
       builder: (context, _) {
         final busy = SyncService.busy.value;
-        final pending = SyncService.pendingCount;
+        final pending = SyncService.unsentChanges;
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
@@ -541,22 +582,36 @@ class _SignedIn extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       HeroPill(
-                        label: busy ? 'Syncing' : 'On',
+                        label: busy ? tr('Syncing') : tr('On'),
                         trailingIcon: busy
                             ? Icons.sync_rounded
                             : Icons.cloud_done_outlined,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Signed in as ${SyncService.userEmail}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 14,
-                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (SyncService.userPhoto != null) ...[
+                        AccountPhoto(
+                          name: SyncService.userName,
+                          size: 30,
+                          circle: true,
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(
+                          tr('Signed in as {userEmail}', {'userEmail': SyncService.userEmail}),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -565,21 +620,21 @@ class _SignedIn extends StatelessWidget {
             MenuGroup(children: [
               MenuTile(
                 icon: Icons.history_rounded,
-                title: 'Last synced',
+                title: tr('Last synced'),
                 value: _ago(SyncService.lastSynced),
                 showChevron: false,
               ),
               MenuTile(
                 icon: Icons.outbox_outlined,
-                title: 'Waiting to send',
-                value: pending == 0 ? 'Nothing' : '$pending',
+                title: tr('Waiting to send'),
+                value: pending == 0 ? tr('Nothing') : '$pending',
                 showChevron: false,
                 iconColor: pending == 0 ? null : colors.warning,
                 iconBackground: pending == 0 ? null : colors.warningSoft,
               ),
               MenuTile(
                 icon: Icons.dns_outlined,
-                title: 'Server',
+                title: tr('Server'),
                 subtitle: SyncService.serverUrl,
                 showChevron: false,
               ),
@@ -598,25 +653,38 @@ class _SignedIn extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             AppButton(
-              label: busy ? 'Syncing…' : 'Sync now',
+              label: busy ? tr('Syncing…') : tr('Sync now'),
               icon: Icons.sync_rounded,
               onPressed: busy ? null : onSync,
             ),
             const SizedBox(height: AppSpacing.md),
             AppButton(
-              label: 'Sign out',
+              label: tr('Sign out'),
               icon: Icons.logout_rounded,
               style: AppButtonStyle.dangerTonal,
               onPressed: busy ? null : onSignOut,
             ),
+            const PhonesSection(),
             const SizedBox(height: AppSpacing.lg),
             Text(
-              'Changes sync by themselves a few seconds after you make '
-              'them, and when the app opens. Product photos and receipt '
-              'photos stay on the phone that took them.',
+              tr('Changes sync by themselves a few seconds after you make '
+              'them, and when the app opens. Photos of expense receipts '
+              'stay on the phone that took them.'),
               style: TextStyle(
                   fontSize: 13, height: 1.4, color: colors.textSecondary),
             ),
+            const SizedBox(height: AppSpacing.lg),
+            MenuGroup(children: [
+              MenuTile(
+                key: const ValueKey('delete-account'),
+                icon: Icons.delete_forever_outlined,
+                title: tr('Delete account'),
+                subtitle: tr('Erase the shop from the server'),
+                iconColor: colors.danger,
+                iconBackground: colors.dangerSoft,
+                onTap: busy ? null : () => showDeleteAccountSheet(context),
+              ),
+            ]),
           ],
         );
       },

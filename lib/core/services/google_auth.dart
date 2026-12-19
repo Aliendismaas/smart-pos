@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../../core/l10n/l10n.dart';
 
 /// The Web OAuth client id of the Smart POS Google Cloud project. Google
 /// issues the ID token for this id, and the server checks it (server .env
@@ -28,14 +29,17 @@ abstract final class GoogleAuth {
 
   static Future<void>? _ready;
 
+  /// Starts Google sign-in once; later calls share it.
+  static Future<void> ready() => _ready ??=
+      GoogleSignIn.instance.initialize(serverClientId: googleServerClientId);
+
   static Future<String?> _getIdToken() async {
     final google = GoogleSignIn.instance;
     try {
-      await (_ready ??=
-          google.initialize(serverClientId: googleServerClientId));
+      await ready();
       if (!google.supportsAuthenticate()) {
-        throw const GoogleAuthError(
-            "Google sign-in isn't available on this phone.");
+        throw GoogleAuthError(
+            tr("Google sign-in isn't available on this phone."));
       }
       final account = await google.authenticate();
       final token = account.authentication.idToken;
@@ -45,8 +49,8 @@ abstract final class GoogleAuth {
         await google.signOut();
       } catch (_) {}
       if (token == null || token.isEmpty) {
-        throw const GoogleAuthError(
-            "Google didn't return a sign-in. Try again.");
+        throw GoogleAuthError(
+            tr("Google didn't return a sign-in. Try again."));
       }
       return token;
     } on GoogleSignInException catch (e) {
@@ -57,15 +61,15 @@ abstract final class GoogleAuth {
         case GoogleSignInExceptionCode.clientConfigurationError:
         case GoogleSignInExceptionCode.providerConfigurationError:
           debugPrint('Google sign-in config: ${e.description}');
-          throw const GoogleAuthError(
-              "Google sign-in isn't set up for this version of the app yet.");
+          throw GoogleAuthError(
+              tr("Google sign-in isn't set up for this version of the app yet."));
         case GoogleSignInExceptionCode.uiUnavailable:
-          throw const GoogleAuthError(
-              "Google sign-in can't open right now. Try again.");
+          throw GoogleAuthError(
+              tr("Google sign-in can't open right now. Try again."));
         default:
           debugPrint('Google sign-in: ${e.code} ${e.description}');
-          throw const GoogleAuthError(
-              'Google sign-in failed. Check the internet and try again.');
+          throw GoogleAuthError(
+              tr('Google sign-in failed. Check the internet and try again.'));
       }
     }
   }

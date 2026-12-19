@@ -53,6 +53,22 @@ class ExpenseModel extends Expense {
   @HiveField(11)
   final String? photoPath;
 
+  @override
+  @HiveField(12)
+  final String? workerId;
+
+  @override
+  @HiveField(13)
+  final String? payMonth;
+
+  @override
+  @HiveField(14, defaultValue: false)
+  final bool isAdvance;
+
+  @override
+  @HiveField(15)
+  final String? accountId;
+
   const ExpenseModel({
     required this.id,
     required this.title,
@@ -66,6 +82,10 @@ class ExpenseModel extends Expense {
     this.paidBy = 'Cash',
     this.fromDrawer = false,
     this.photoPath,
+    this.workerId,
+    this.payMonth,
+    this.isAdvance = false,
+    this.accountId,
   }) : super(
           id: id,
           title: title,
@@ -79,9 +99,13 @@ class ExpenseModel extends Expense {
           paidBy: paidBy,
           fromDrawer: fromDrawer,
           photoPath: photoPath,
+          workerId: workerId,
+          payMonth: payMonth,
+          isAdvance: isAdvance,
+          accountId: accountId,
         );
 
-  factory ExpenseModel.fromEntity(Expense entity) {
+  factory ExpenseModel.fromEntity(Expense entity, {String? photoPath}) {
     return ExpenseModel(
       id: entity.id,
       title: entity.title,
@@ -94,7 +118,11 @@ class ExpenseModel extends Expense {
       customPeriodDays: entity.customPeriodDays,
       paidBy: entity.paidBy,
       fromDrawer: entity.fromDrawer,
-      photoPath: entity.photoPath,
+      photoPath: photoPath ?? entity.photoPath,
+      workerId: entity.workerId,
+      payMonth: entity.payMonth,
+      isAdvance: entity.isAdvance,
+      accountId: entity.accountId,
     );
   }
 }

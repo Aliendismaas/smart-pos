@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/businesses.dart';
 import '../data/hive_database.dart';
+import '../sync/photo_sync.dart';
 import '../sync/sync_collections.dart';
+import '../../core/l10n/l10n.dart';
+import '../../features/subscription/subscription.dart';
 
 class SyncResult {
   final bool success;
@@ -19,13 +25,88 @@ class SyncResult {
   final String? googleName;
   final String? googleEmail;
 
+  /// Signing in stopped the account from being deleted.
+  final bool deletionCancelled;
+
+  /// The owner has several businesses: ask which one, then try again with
+  /// its id.
+  final List<OwnedBusiness> choices;
+
+  /// The app went to another business on this phone; the page that asked is
+  /// gone.
+  final bool moved;
+
   const SyncResult({
     required this.success,
     required this.message,
     this.needsBusinessName = false,
     this.googleName,
     this.googleEmail,
+    this.deletionCancelled = false,
+    this.choices = const [],
+    this.moved = false,
   });
+}
+
+/// One of the owner's businesses, as the server lists it.
+class OwnedBusiness {
+  final String id;
+  final String name;
+  final String code;
+
+  /// Like `trial` or `active`; worked out by the server.
+  final String status;
+  final int daysLeft;
+
+  /// When it's erased, if the owner asked for that.
+  final DateTime? deleteAfter;
+
+  const OwnedBusiness({
+    required this.id,
+    required this.name,
+    this.code = '',
+    this.status = '',
+    this.daysLeft = 0,
+    this.deleteAfter,
+  });
+
+  static List<OwnedBusiness> listFrom(Object? json) => [
+        for (final b in json is List ? json : const [])
+          if (b is Map)
+            OwnedBusiness(
+              id: '${b['id']}',
+              name: '${b['business_name'] ?? ''}',
+              code: '${b['code'] ?? ''}',
+              status: '${b['status'] ?? ''}',
+              daysLeft: b['days_left'] is int ? b['days_left'] as int : 0,
+              deleteAfter:
+                  DateTime.tryParse('${b['delete_after']}')?.toLocal(),
+            ),
+      ];
+}
+
+/// A phone signed in to the shop's account.
+class SignedInPhone {
+  final int id;
+  final String name;
+
+  /// This phone.
+  final bool current;
+  final DateTime? lastUsed;
+
+  const SignedInPhone({
+    required this.id,
+    required this.name,
+    required this.current,
+    this.lastUsed,
+  });
+
+  factory SignedInPhone.fromJson(Map json) => SignedInPhone(
+        id: json['id'] as int,
+        name: '${json['name'] ?? ''}',
+        current: json['current'] == true,
+        lastUsed: DateTime.tryParse('${json['last_used_at']}')?.toLocal(),
+      );
 }
 
 /// Keeps this phone and the shop's online account in step.
@@ -40,7 +121,8 @@ class SyncResult {
 ///   uploads whatever it has that the account doesn't.
 class SyncService {
   // Settings keys.
-  static const _kUrl = 'sync_server_url';
+  static const serverUrlKey = 'sync_server_url';
+  static const _kUrl = serverUrlKey;
   static const _kToken = 'sync_auth_token';
   static const _kUserName = 'sync_user_name';
   static const _kUserEmail = 'sync_user_email';
@@ -50,6 +132,25 @@ class SyncService {
   static const _kLastSynced = 'sync_last_synced';
   static const _kUsesGoogle = 'sync_uses_google';
   static const _kHasPassword = 'sync_has_password';
+  static const _kPhotoUrl = 'sync_user_photo_url';
+  static const _kShopId = 'sync_shop_id';
+
+  /// The shop whose data this is, remembered after signing out so another
+  /// shop's data is never mixed into it.
+  static const _kDataOf = 'sync_data_of';
+
+  /// The account this phone was signed out of by the server (another phone
+  /// did it, or the sign-in ended). Its unsent changes wait for the next
+  /// sign-in.
+  static const _kPausedFor = 'sync_paused_for';
+
+  /// When the account this phone belonged to is erased, after "Delete
+  /// account".
+  static const _kClosingOn = 'sync_closing_on';
+
+  /// The Google profile photo of the account, kept on the phone so it also
+  /// shows offline (lock screen).
+  static const photoKey = 'sync_user_photo';
 
   static const defaultServerUrl = 'http://10.0.2.2:8000';
 
@@ -113,6 +214,12 @@ class SyncService {
   static bool get hasPassword =>
       _settings?.get(_kHasPassword, defaultValue: true) != false;
 
+  /// The account's Google profile photo (image bytes), if it has one.
+  static Uint8List? get userPhoto {
+    final bytes = _settings?.get(photoKey);
+    return bytes is Uint8List && bytes.isNotEmpty ? bytes : null;
+  }
+
   static String get businessName =>
       _settings?.get(_kBusiness, defaultValue: '') as String? ?? '';
 
@@ -121,8 +228,30 @@ class SyncService {
     return ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
   }
 
+  /// The server's id of the shop whose data is open, also while signed out.
+  static String? get shopId =>
+      (_settings?.get(_kShopId) ?? _settings?.get(_kDataOf))?.toString();
+
   /// Changes made on this phone that haven't reached the server yet.
   static int get pendingCount => _queue?.length ?? 0;
+
+  /// [pendingCount] as the shopkeeper counts: one edit is one change, though
+  /// its activity line and recycle bin entry are queued too.
+  static int get unsentChanges => [
+        for (final op in _queue?.values ?? const [])
+          if (op is Map && op['table'] != 'activity' && op['table'] != 'trash')
+            op,
+      ].length;
+
+  /// Signed out by the server, with changes kept for the next sign-in.
+  static bool get isPaused => _settings?.get(_kPausedFor) is String;
+
+  /// The day the shop's account is erased, if its owner deleted it here.
+  static DateTime? get closingOn =>
+      DateTime.tryParse('${_settings?.get(_kClosingOn)}')?.toLocal();
+
+  static String _accountKey(Object? shopId, Object? email) =>
+      '${shopId ?? ''}|${'${email ?? ''}'.toLowerCase()}';
 
   // ------------------------------------------------------------ queueing
 
@@ -134,7 +263,7 @@ class SyncService {
     required Map<String, dynamic> data,
   }) async {
     final queue = _queue;
-    if (queue == null || !isConnected) return;
+    if (queue == null || !(isConnected || isPaused)) return;
     final opId = const Uuid().v4();
     // Hive keeps string keys sorted, so this key keeps operations in the
     // order they were made (a product is created before its stock moves).
@@ -184,7 +313,11 @@ class SyncService {
   static Map<String, String> _headers([String? token]) => {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
+        if (token != null) ...{
+          'Authorization': 'Bearer $token',
+          // Headers only carry plain ASCII.
+          'X-Device-Name': deviceName.replaceAll(RegExp(r'[^\x20-\x7E]'), ''),
+        },
       };
 
   static String _errorFrom(http.Response response, String fallback) {
@@ -200,7 +333,7 @@ class SyncService {
       }
     } catch (_) {}
     if (response.statusCode == 429) {
-      return 'Too many tries. Wait a minute and try again.';
+      return tr('Too many tries. Wait a minute and try again.');
     }
     return '$fallback (${response.statusCode})';
   }
@@ -210,11 +343,19 @@ class SyncService {
     required String serverUrl,
     required String email,
     required String password,
+    String? businessId,
   }) =>
       _startSession(serverUrl, 'login', {
         'email': email.trim(),
         'password': password,
+        ..._whichBusiness(businessId),
       });
+
+  /// Lets the server ask which business, unless this phone knows.
+  static Map<String, dynamic> _whichBusiness(String? id) => {
+        'choose': true,
+        if (id ?? shopId case final String known) 'business_id': known,
+      };
 
   /// Creates a new shop account and signs this phone in.
   static Future<SyncResult> register({
@@ -241,9 +382,11 @@ class SyncService {
     required String idToken,
     String? businessName,
     String? phone,
+    String? businessId,
   }) =>
       _startSession(serverUrl, 'auth/google', {
         'id_token': idToken,
+        ..._whichBusiness(businessId),
         if (businessName != null && businessName.trim().isNotEmpty)
           'business_name': businessName.trim(),
         if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
@@ -253,8 +396,8 @@ class SyncService {
       String url, String path, Map<String, dynamic> body) async {
     final cleanUrl = _clean(url);
     if (cleanUrl.isEmpty) {
-      return const SyncResult(
-          success: false, message: 'Enter the server address.');
+      return SyncResult(
+          success: false, message: tr('Enter the server address.'));
     }
     final http.Response response;
     try {
@@ -264,13 +407,13 @@ class SyncService {
               body: jsonEncode({...body, 'device_name': deviceName}))
           .timeout(_loginTimeout);
     } on TimeoutException {
-      return const SyncResult(
-          success: false, message: 'The server did not respond in time.');
+      return SyncResult(
+          success: false, message: tr('The server did not respond in time.'));
     } catch (_) {
-      return const SyncResult(
+      return SyncResult(
           success: false,
-          message: "Can't reach the server. Check the internet and the "
-              'server address.');
+          message: tr("Can't reach the server. Check the internet and the "
+              'server address.'));
     }
 
     if (response.statusCode != 200 && response.statusCode != 201) {
@@ -279,62 +422,181 @@ class SyncService {
           message: _errorFrom(
               response,
               path == 'register'
-                  ? 'Could not create the account'
-                  : 'Could not sign in'));
+                  ? tr('Could not create the account')
+                  : tr('Could not sign in')));
     }
     final Map data;
     try {
       data = jsonDecode(response.body) as Map;
     } catch (_) {
-      return const SyncResult(
-          success: false, message: 'The server sent an unexpected answer.');
+      return SyncResult(
+          success: false, message: tr('The server sent an unexpected answer.'));
     }
     if (data['needs_business_name'] == true) {
       return SyncResult(
         success: false,
-        message: 'Enter the shop name to create the account.',
+        message: tr('Enter the shop name to create the account.'),
         needsBusinessName: true,
         googleName: data['name'] as String?,
         googleEmail: data['email'] as String?,
       );
     }
-    if (data['token'] is! String) {
-      return const SyncResult(
-          success: false, message: 'The server sent an unexpected answer.');
+    if (data['needs_business'] == true) {
+      return SyncResult(
+        success: false,
+        message: tr('Choose which business to open.'),
+        choices: OwnedBusiness.listFrom(data['businesses']),
+      );
     }
+    if (data['token'] is! String) {
+      return SyncResult(
+          success: false, message: tr('The server sent an unexpected answer.'));
+    }
+    final created = response.statusCode == 201;
+    final google = path == 'auth/google';
+    final place = _placeFor(data, created: created);
+    return place == null
+        ? _adopt(data, cleanUrl, created: created, google: google)
+        : _enter(place, data, cleanUrl, google: google);
+  }
+
+  /// Where on this phone the business in [data] belongs, when that isn't
+  /// the place that's open: it's here already, or what's open is another
+  /// shop's. A shop made just now takes over what's open, so data from
+  /// before it had an account (or after the old one was erased) comes along.
+  static String? _placeFor(Map data, {required bool created}) {
+    final shop = _tenantOf(data)['id']?.toString();
+    final open = shopId;
+    if (shop == null || shop == open) return null;
+    final here = Businesses.byShop(shop);
+    if (here != null) return here.key;
+    return open == null || created ? null : Businesses.newKey();
+  }
+
+  static Map _tenantOf(Map data) =>
+      data['tenant'] is Map ? data['tenant'] as Map : const {};
+
+  /// Opens the business in [data] at [place] on this phone, signed in.
+  /// [prepare] fills in what is already known about a new one.
+  static Future<SyncResult> _enter(
+    String place,
+    Map data,
+    String url, {
+    bool? google,
+    Future<void> Function()? prepare,
+    String? welcome,
+  }) async {
+    final name = '${_tenantOf(data)['business_name'] ?? ''}';
+    var result = const SyncResult(success: false, message: '');
+    final ok = await Businesses.open(
+      place,
+      name: name,
+      then: () async {
+        await Businesses.skipSetup();
+        await prepare?.call();
+        result = await _adopt(data, url, google: google);
+      },
+      message: () => result.deletionCancelled
+          ? tr('The account will not be deleted')
+          : welcome,
+    );
+    return SyncResult(
+      success: ok && result.success,
+      message: result.message,
+      deletionCancelled: result.deletionCancelled,
+      moved: true,
+    );
+  }
+
+  /// Signs the open business in with the server's answer, then syncs.
+  static Future<SyncResult> _adopt(Map data, String cleanUrl,
+      {bool created = false, bool? google}) async {
     final user = data['user'] is Map ? data['user'] as Map : const {};
-    final tenant = data['tenant'] is Map ? data['tenant'] as Map : const {};
+    final tenant = _tenantOf(data);
 
     final settings = HiveDatabase.settingsBox;
-    await _queue?.clear();
+    final old = token;
+    final same = old != null &&
+        tenant['id'] != null &&
+        settings.get(_kShopId) == tenant['id'];
+    // Changes kept since the server signed this phone out still go to the
+    // same account; anything else would mix two shops.
+    if (!same &&
+        settings.get(_kPausedFor) !=
+            _accountKey(tenant['id'], user['email'])) {
+      await _queue?.clear();
+    }
+    if (same) unawaited(_revoke('$cleanUrl/api', old));
+    await settings.deleteAll(const [_kPausedFor, _kClosingOn]);
     await settings.putAll({
       _kUrl: cleanUrl,
+      _kShopId: tenant['id'],
+      _kDataOf: tenant['id'],
       _kToken: '${data['token']}',
       _kUserName: '${user['name'] ?? ''}',
       _kUserEmail: '${user['email'] ?? ''}',
       _kBusiness: '${tenant['business_name'] ?? ''}',
       _kCursor: 0,
       _kNeedsUpload: true,
-      _kUsesGoogle: user['google'] == true || path == 'auth/google',
+      PhotoSync.uploadedKey: <String>[],
+      _kUsesGoogle: user['google'] == true || google == true,
       _kHasPassword: user['has_password'] != false,
     });
     await settings.delete(_kLastSynced);
+    await SubscriptionStore.save(data['subscription']);
+    await _savePhoto(user['photo_url']);
+    await Businesses.remember();
 
     final sync = await performSync();
     return SyncResult(
       success: true,
+      deletionCancelled: data['deletion_cancelled'] == true,
       message: sync.success
-          ? (response.statusCode == 201 ? 'Account created' : 'Signed in')
-          : 'Signed in, but the first sync failed: ${sync.message}',
+          ? (created ? tr('Account created') : tr('Signed in'))
+          : tr('Signed in, but the first sync failed: {message}', {'message': sync.message}),
     );
+  }
+
+  /// Ends a sign-in this phone no longer needs. Best effort.
+  static Future<void> _revoke(String api, String token) async {
+    try {
+      await client
+          .post(Uri.parse('$api/logout'), headers: _headers(token))
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
+  /// Downloads the Google profile photo once (bigger than Google's default
+  /// 96 px) and keeps it. Without internet or a photo it's simply left out.
+  static Future<void> _savePhoto(Object? url) async {
+    final settings = _settings;
+    if (settings == null) return;
+    if (url is! String || !url.startsWith('https://')) {
+      await settings.deleteAll(const [_kPhotoUrl, photoKey]);
+      return;
+    }
+    if (url == settings.get(_kPhotoUrl) && userPhoto != null) return;
+    try {
+      final big = url.replaceFirst(RegExp(r'=s\d+(-c)?$'), '=s256-c');
+      final response =
+          await client.get(Uri.parse(big)).timeout(const Duration(seconds: 10));
+      final type = response.headers['content-type'] ?? '';
+      if (response.statusCode == 200 &&
+          type.startsWith('image/') &&
+          response.bodyBytes.length < 2000000) {
+        await settings.putAll({_kPhotoUrl: url, photoKey: response.bodyBytes});
+      }
+    } catch (_) {
+      // Shown next time the photo can be fetched.
+    }
   }
 
   /// Checks the account password of the signed-in owner (used to reset a
   /// forgotten owner PIN). The token made for the check is revoked again.
   static Future<SyncResult> verifyPassword(String password) async {
     if (!isConnected) {
-      return const SyncResult(
-          success: false, message: 'This phone is not signed in to an account.');
+      return SyncResult(
+          success: false, message: tr('This phone is not signed in to an account.'));
     }
     final url = serverUrl;
     try {
@@ -344,31 +606,28 @@ class SyncService {
               body: jsonEncode({
                 'email': userEmail,
                 'password': password,
+                if (shopId != null) 'business_id': shopId,
                 'device_name': '$deviceName (PIN reset)',
               }))
           .timeout(_loginTimeout);
       if (response.statusCode != 200) {
         return SyncResult(
             success: false,
-            message: _errorFrom(response, 'Could not check the password'));
+            message: _errorFrom(response, tr('Could not check the password')));
       }
       final token = (jsonDecode(response.body) as Map)['token'];
       if (token is String) {
-        try {
-          await client
-              .post(Uri.parse('$url/api/logout'), headers: _headers(token))
-              .timeout(const Duration(seconds: 5));
-        } catch (_) {}
+        await _revoke('$url/api', token);
       }
-      return const SyncResult(success: true, message: 'Password correct');
+      return SyncResult(success: true, message: tr('Password correct'));
     } on TimeoutException {
-      return const SyncResult(
-          success: false, message: 'The server did not respond in time.');
+      return SyncResult(
+          success: false, message: tr('The server did not respond in time.'));
     } catch (_) {
-      return const SyncResult(
+      return SyncResult(
           success: false,
-          message: "Can't reach the server. Connect to the internet and try "
-              'again.');
+          message: tr("Can't reach the server. Connect to the internet and try "
+              'again.'));
     }
   }
 
@@ -377,8 +636,8 @@ class SyncService {
   /// made for the check is revoked again.
   static Future<SyncResult> verifyGoogle(String idToken) async {
     if (!isConnected) {
-      return const SyncResult(
-          success: false, message: 'This phone is not signed in to an account.');
+      return SyncResult(
+          success: false, message: tr('This phone is not signed in to an account.'));
     }
     final url = serverUrl;
     try {
@@ -387,61 +646,65 @@ class SyncService {
               headers: _headers(),
               body: jsonEncode({
                 'id_token': idToken,
+                if (shopId != null) 'business_id': shopId,
                 'device_name': '$deviceName (PIN reset)',
               }))
           .timeout(_loginTimeout);
       if (response.statusCode != 200) {
         return SyncResult(
             success: false,
-            message: _errorFrom(response, 'Could not check with Google'));
+            message: _errorFrom(response, tr('Could not check with Google')));
       }
       final data = jsonDecode(response.body) as Map;
       final token = data['token'];
       if (token is String) {
-        try {
-          await client
-              .post(Uri.parse('$url/api/logout'), headers: _headers(token))
-              .timeout(const Duration(seconds: 5));
-        } catch (_) {}
+        await _revoke('$url/api', token);
       }
       final email = data['user'] is Map ? (data['user'] as Map)['email'] : null;
       if (token is! String ||
           '$email'.toLowerCase() != userEmail.toLowerCase()) {
-        return const SyncResult(
+        return SyncResult(
             success: false,
-            message: "That Google account isn't the owner of this shop.");
+            message: tr("That Google account isn't the owner of this shop."));
       }
-      return const SyncResult(success: true, message: 'Confirmed');
+      return SyncResult(success: true, message: tr('Confirmed'));
     } on TimeoutException {
-      return const SyncResult(
-          success: false, message: 'The server did not respond in time.');
+      return SyncResult(
+          success: false, message: tr('The server did not respond in time.'));
     } catch (_) {
-      return const SyncResult(
+      return SyncResult(
           success: false,
-          message: "Can't reach the server. Connect to the internet and try "
-              'again.');
+          message: tr("Can't reach the server. Connect to the internet and try "
+              'again.'));
     }
   }
 
-  /// Signs this phone out. Data stays on the phone.
-  static Future<void> disconnect() async {
+  /// Signs this phone out. Data stays on the phone. With [byServer] the
+  /// server already ended the sign-in: changes not sent yet are kept for
+  /// the next sign-in to the same account.
+  static Future<void> disconnect({bool byServer = false}) async {
     _autoTimer?.cancel();
     _autoTimer = null;
     final current = token;
     final url = serverUrl;
-    if (current != null) {
-      try {
-        await client
-            .post(Uri.parse('$url/api/logout'), headers: _headers(current))
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {
-        // Signing out works offline too.
-      }
+    if (current != null && !byServer) {
+      // Signing out works offline too.
+      await _revoke('$url/api', current);
     }
     final settings = _settings;
     if (settings != null) {
+      if (byServer && current != null) {
+        await settings.put(
+            _kPausedFor, _accountKey(settings.get(_kShopId), userEmail));
+      } else if (!byServer) {
+        await settings.delete(_kPausedFor);
+      }
+      if (settings.get(_kShopId) case final Object shop) {
+        await settings.put(_kDataOf, shop);
+      }
       await settings.deleteAll(const [
         _kToken,
+        _kShopId,
         _kUserName,
         _kUserEmail,
         _kBusiness,
@@ -450,9 +713,230 @@ class SyncService {
         _kLastSynced,
         _kUsesGoogle,
         _kHasPassword,
+        _kPhotoUrl,
+        photoKey,
+        PhotoSync.uploadedKey,
       ]);
     }
-    await _queue?.clear();
+    if (!byServer) await _queue?.clear();
+    await SubscriptionStore.clear();
+  }
+
+  // ------------------------------------------------- phones and deletion
+
+  /// Sends a signed-in request; [onOk] reads the answer. Problems come back
+  /// as a message for the shopkeeper.
+  static Future<SyncResult> _ask(
+    Future<http.Response> Function(String url, Map<String, String> headers)
+        send, {
+    required String failed,
+    FutureOr<void> Function(Map body)? onOk,
+  }) async {
+    final current = token;
+    if (current == null) {
+      return SyncResult(
+          success: false, message: tr('Sign in to sync with your account.'));
+    }
+    try {
+      final response =
+          await send('$serverUrl/api', _headers(current)).timeout(_loginTimeout);
+      if (token != current) return _tooLate;
+      if (response.statusCode == 401) {
+        await disconnect(byServer: true);
+        return SyncResult(
+            success: false,
+            message: tr('You were signed out. Sign in again to keep syncing.'));
+      }
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        return SyncResult(success: false, message: _errorFrom(response, failed));
+      }
+      await onOk?.call(jsonDecode(response.body) as Map);
+      return const SyncResult(success: true, message: '');
+    } on TimeoutException {
+      return SyncResult(
+          success: false, message: tr('The server did not respond in time.'));
+    } on http.ClientException catch (_) {
+      return SyncResult(success: false, message: _unreachable);
+    } on SocketException catch (_) {
+      return SyncResult(success: false, message: _unreachable);
+    } catch (_) {
+      return SyncResult(
+          success: false, message: tr('The server sent an unexpected answer.'));
+    }
+  }
+
+  /// An answer for a business that isn't open any more.
+  static const _tooLate = SyncResult(success: false, message: '');
+
+  static String get _unreachable =>
+      tr("Can't reach the server. Connect to the internet and try again.");
+
+  /// The phones signed in to this shop.
+  static Future<({SyncResult result, List<SignedInPhone> phones})>
+      phones() async {
+    var list = const <SignedInPhone>[];
+    final result = await _ask(
+      (url, headers) => client.get(Uri.parse('$url/devices'), headers: headers),
+      failed: tr('Could not load the phones'),
+      onOk: (body) => list = [
+        for (final d in body['devices'] as List)
+          if (d is Map) SignedInPhone.fromJson(d),
+      ],
+    );
+    return (result: result, phones: list);
+  }
+
+  static Future<SyncResult> signOutPhone(int id) => _ask(
+        (url, headers) =>
+            client.delete(Uri.parse('$url/devices/$id'), headers: headers),
+        failed: tr('Could not sign the phone out'),
+      );
+
+  /// Signs out every phone of this shop except this one.
+  static Future<SyncResult> signOutOtherPhones() => _ask(
+        (url, headers) => client.post(
+            Uri.parse('$url/devices/sign-out-others'),
+            headers: headers),
+        failed: tr('Could not sign the phones out'),
+      );
+
+  /// Asks the server to delete the shop's account, proven with the owner's
+  /// [password] or a fresh Google [idToken]. Every phone is signed out,
+  /// this one too; [closingOn] then says when the data is erased.
+  static Future<SyncResult> closeAccount(
+      {String? password, String? idToken}) async {
+    String? on;
+    final result = await _ask(
+      (url, headers) => client.post(Uri.parse('$url/account/close'),
+          headers: headers,
+          body: jsonEncode({
+            if (password != null) 'password': password,
+            if (idToken != null) 'id_token': idToken,
+          })),
+      failed: tr('Could not delete the account'),
+      onOk: (body) => on = '${body['delete_after']}',
+    );
+    if (!result.success) return result;
+    await _settings?.put(_kClosingOn, on);
+    await disconnect();
+    return result;
+  }
+
+  // ---------------------------------------------------------- businesses
+
+  /// Every business of this shop's owner.
+  static Future<({SyncResult result, List<OwnedBusiness> list})>
+      businesses() async {
+    var list = const <OwnedBusiness>[];
+    final result = await _ask(
+      (url, headers) =>
+          client.get(Uri.parse('$url/businesses'), headers: headers),
+      failed: tr('Could not load your businesses'),
+      onOk: (body) => list = OwnedBusiness.listFrom(body['businesses']),
+    );
+    return (result: result, list: list);
+  }
+
+  /// Registers one more business for the owner and opens it on this phone,
+  /// next to the others. [prepare] saves its details once it's open.
+  static Future<SyncResult> addBusiness({
+    required String name,
+    String? phone,
+    Future<void> Function()? prepare,
+  }) =>
+      _openWith(
+        'businesses',
+        {
+          'business_name': name.trim(),
+          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+        },
+        failed: tr('Could not add the business'),
+        prepare: prepare,
+        welcome: tr('Business added'),
+      );
+
+  /// Opens another of the owner's businesses, signed in with this one's
+  /// account. Its data is downloaded if it isn't on this phone yet.
+  static Future<SyncResult> openBusiness(String id) => _openWith(
+        'businesses/$id/open',
+        const {},
+        failed: tr('Could not open the business'),
+      );
+
+  static Future<SyncResult> _openWith(
+    String path,
+    Map<String, dynamic> body, {
+    required String failed,
+    Future<void> Function()? prepare,
+    String? welcome,
+  }) async {
+    Map? data;
+    final url = serverUrl;
+    final asked = await _ask(
+      (api, headers) => client.post(Uri.parse('$api/$path'),
+          headers: headers,
+          body: jsonEncode({...body, 'device_name': deviceName})),
+      failed: failed,
+      onOk: (answer) => data = answer,
+    );
+    if (!asked.success) return asked;
+    final answer = data!;
+    if (answer['token'] is! String) {
+      return SyncResult(
+          success: false, message: tr('The server sent an unexpected answer.'));
+    }
+    return _enter(
+      Businesses.byShop('${_tenantOf(answer)['id']}')?.key ??
+          Businesses.newKey(),
+      answer,
+      url,
+      prepare: prepare,
+      welcome: welcome,
+    );
+  }
+
+  /// Asks the server for the shop's subscription (Manage › Subscription,
+  /// "Check now", and at start-up). Syncs bring it along too.
+  static Future<SyncResult> refreshSubscription() async {
+    final current = token;
+    if (current == null) {
+      return SyncResult(
+          success: false, message: tr('Sign in to sync with your account.'));
+    }
+    try {
+      final response = await client
+          .get(Uri.parse('$serverUrl/api/subscription'),
+              headers: _headers(current))
+          .timeout(_loginTimeout);
+      if (token != current) return _tooLate;
+      if (response.statusCode == 401) {
+        await disconnect(byServer: true);
+        return SyncResult(
+            success: false,
+            message: tr('You were signed out. Sign in again to keep syncing.'));
+      }
+      if (response.statusCode != 200) {
+        return SyncResult(
+            success: false,
+            message: _errorFrom(response, tr('Could not check the subscription')));
+      }
+      final body = jsonDecode(response.body);
+      if (body is! Map || Subscription.fromJson(body['subscription']) == null) {
+        return SyncResult(
+            success: false,
+            message: tr('The server sent an unexpected answer.'));
+      }
+      await SubscriptionStore.save(body['subscription']);
+      return SyncResult(success: true, message: tr('Subscription is up to date'));
+    } on TimeoutException {
+      return SyncResult(
+          success: false, message: tr('The server did not respond in time.'));
+    } catch (_) {
+      return SyncResult(
+          success: false,
+          message: tr("Can't reach the server. Check the internet and the "
+              'server address.'));
+    }
   }
 
   // ---------------------------------------------------------------- sync
@@ -461,10 +945,38 @@ class SyncService {
   /// while a sync runs share its result.
   static Future<SyncResult> performSync() {
     if (!isConnected) {
-      return Future.value(const SyncResult(
-          success: false, message: 'Sign in to sync with your account.'));
+      return Future.value(SyncResult(
+          success: false, message: tr('Sign in to sync with your account.')));
     }
     return _running ??= _sync().whenComplete(() => _running = null);
+  }
+
+  static bool _stopping = false;
+
+  /// Ends any request still running, so its answer can't land in another
+  /// business. What wasn't sent yet stays queued.
+  static Future<void> stop() async {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    final old = client;
+    if (old is IOClient) {
+      client = http.Client();
+      old.close();
+    }
+    final running = _running;
+    if (running == null) return;
+    _stopping = true;
+    try {
+      await running;
+    } finally {
+      _stopping = false;
+      _autoTimer?.cancel();
+      _autoTimer = null;
+    }
+  }
+
+  static void _stopIfAsked() {
+    if (_stopping) throw _Stopped();
   }
 
   static Future<SyncResult> _sync() async {
@@ -474,6 +986,10 @@ class SyncService {
     final url = serverUrl;
     final auth = token!;
     try {
+      // Photos go up before the products that name them.
+      await PhotoSync.nameOldPhotos();
+      await PhotoSync.upload(client, url, _photoHeaders(auth));
+      _stopIfAsked();
       var pushed = await _push(url, auth);
       final pulled = await _pull(url, auth);
 
@@ -481,32 +997,38 @@ class SyncService {
         await _queueLocalData(except: pulled.ids);
         await settings.put(_kNeedsUpload, false);
       }
-      if (pendingCount > 0) pushed += await _push(url, auth);
+      if (pendingCount > 0) {
+        _stopIfAsked();
+        await PhotoSync.upload(client, url, _photoHeaders(auth));
+        pushed += await _push(url, auth);
+      }
+      _stopIfAsked();
+      final photos = await PhotoSync.download(client, url, _photoHeaders(auth));
 
       await settings.put(_kLastSynced, DateTime.now().millisecondsSinceEpoch);
-      if (pulled.count > 0) dataVersion.value++;
+      if (pulled.count > 0 || photos > 0) dataVersion.value++;
       return SyncResult(
         success: true,
         message: pushed == 0 && pulled.count == 0
-            ? 'Everything is up to date'
-            : 'Synced: sent $pushed, received ${pulled.count}',
+            ? tr('Everything is up to date')
+            : tr('Synced: sent {pushed}, received {count}', {'pushed': pushed, 'count': pulled.count}),
       );
     } on _AuthExpired {
-      await disconnect();
-      return const SyncResult(
+      await disconnect(byServer: true);
+      return SyncResult(
           success: false,
-          message: 'You were signed out. Sign in again to keep syncing.');
+          message: tr('You were signed out. Sign in again to keep syncing.'));
     } on TimeoutException {
-      return const SyncResult(
+      return SyncResult(
           success: false,
-          message: 'Sync timed out. Check your connection and try again.');
+          message: tr('Sync timed out. Check your connection and try again.'));
     } on _ServerError catch (e) {
       return SyncResult(success: false, message: e.message);
     } catch (_) {
-      return const SyncResult(
+      return SyncResult(
           success: false,
-          message: "Can't reach the server. Changes are kept and will be "
-              'sent later.');
+          message: tr("Can't reach the server. Changes are kept and will be "
+              'sent later.'));
     } finally {
       busy.value = false;
       if (pendingCount == 0) {
@@ -516,10 +1038,13 @@ class SyncService {
     }
   }
 
+  static Map<String, String> _photoHeaders(String auth) =>
+      {'Accept': 'application/json', 'Authorization': 'Bearer $auth'};
+
   static void _check(http.Response response) {
     if (response.statusCode == 401) throw _AuthExpired();
     if (response.statusCode != 200) {
-      throw _ServerError(_errorFrom(response, 'Server error'));
+      throw _ServerError(_errorFrom(response, tr('Server error')));
     }
   }
 
@@ -528,6 +1053,7 @@ class SyncService {
     final queue = HiveDatabase.syncQueueBox;
     var sent = 0;
     while (queue.isNotEmpty) {
+      _stopIfAsked();
       final keyOf = <String, dynamic>{};
       final batch = <Map<String, dynamic>>[];
       for (final key in queue.keys) {
@@ -575,7 +1101,7 @@ class SyncService {
       ]);
       sent += synced.length;
       if (synced.isEmpty && rejected.isEmpty) {
-        throw _ServerError('The server did not accept the changes.');
+        throw _ServerError(tr('The server did not accept the changes.'));
       }
     }
     return sent;
@@ -607,12 +1133,17 @@ class SyncService {
     var cursor = (settings.get(_kCursor) as int?) ?? 0;
 
     while (true) {
+      _stopIfAsked();
       final response = await client
           .get(Uri.parse('$url/api/sync/pull?since=$cursor'),
               headers: _headers(auth))
           .timeout(_syncTimeout);
       _check(response);
       final body = jsonDecode(response.body) as Map;
+      // The subscription rides along with every pull.
+      if (body['subscription'] != null) {
+        await SubscriptionStore.save(body['subscription']);
+      }
       for (final change in (body['changes'] as List? ?? const [])) {
         if (change is! Map) continue;
         final name = '${change['collection']}';
@@ -657,6 +1188,8 @@ class SyncService {
 }
 
 class _AuthExpired implements Exception {}
+
+class _Stopped implements Exception {}
 
 class _ServerError implements Exception {
   final String message;

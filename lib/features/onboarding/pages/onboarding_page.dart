@@ -11,9 +11,16 @@ import '../../shop/domain/entities/shop.dart';
 import '../../shop/presentation/bloc/shop_bloc.dart';
 import '../../shop/presentation/widgets/shop_fields.dart';
 import '../onboarding.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/language_picker.dart';
+import '../../../core/services/sync_service.dart';
+import '../../account/google_button.dart';
+import '../../account/google_flow.dart';
+import '../../subscription/connect_page.dart';
 
 /// First-run setup: welcome, shop details, what it sells, how customers
-/// pay and VAT. Route: /welcome.
+/// pay, VAT, then the shop's online account (Continue with Google), which
+/// starts the free trial. Route: /welcome.
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
 
@@ -22,7 +29,7 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const _steps = 5;
+  static const _steps = 6;
   final _pages = PageController();
   int _step = 0;
 
@@ -35,6 +42,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
   final _tin = TextEditingController();
   final _vrn = TextEditingController();
   bool _saving = false;
+  bool _shopSaved = false;
+  String _server = SyncService.serverUrl;
+  String? _accountError;
 
   @override
   void initState() {
@@ -69,13 +79,43 @@ class _OnboardingPageState extends State<OnboardingPage> {
         curve: Curves.easeOutCubic);
   }
 
+  /// Saves the shop on this phone (once), then signs in with Google. The
+  /// account is made with the shop's name, and set-up is done.
   Future<void> _finish() async {
     if (_saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _accountError = null;
+    });
+    if (!_shopSaved) {
+      await _saveShop();
+      _shopSaved = true;
+    }
+    if (!mounted) return;
+    final result = await continueWithGoogle(
+      context,
+      serverUrl: _server,
+      businessName: _name.text.trim(),
+      phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (result != null && !result.success) _accountError = result.message;
+    });
+    if (result == null || !result.success) return;
+    await Onboarding.markDone();
+    if (!mounted) return;
+    showSuccessBurst(context,
+        title: tr('Account created'), subtitle: SyncService.businessName);
+    context.go('/home');
+  }
+
+  Future<void> _saveShop() async {
     final bloc = context.read<ShopBloc>();
     final current = bloc.state is ShopLoaded
         ? (bloc.state as ShopLoaded).shop
-        : const Shop(footerText: 'Thank you for shopping with us!');
+        : Shop(footerText: tr('Thank you for shopping with us!'));
     final shop = current.copyWith(
       name: _name.text.trim(),
       phoneNumber: _phone.text.trim(),
@@ -88,22 +128,22 @@ class _OnboardingPageState extends State<OnboardingPage> {
       vrn: _vat == true ? _vrn.text.trim() : '',
     );
     bloc.add(UpdateShopEvent(shop));
-    for (final c in BusinessTypes.byName(_business)?.categories ?? const []) {
+    for (final c
+        in BusinessTypes.byName(_business)?.localCategories ?? const []) {
       await ProductCatalogPrefs.addCategory(c);
     }
-    await Onboarding.markDone();
-    if (mounted) context.go('/home');
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    const titles = [
+    final titles = [
       '',
-      'About your shop',
-      'What do you sell?',
-      'How do customers pay?',
-      'Are you registered for VAT?',
+      tr('About your shop'),
+      tr('What do you sell?'),
+      tr('How do customers pay?'),
+      tr('Are you registered for VAT?'),
+      tr('Create your free account'),
     ];
     final last = _step == _steps - 1;
     return PopScope(
@@ -122,7 +162,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Back',
+                        tooltip: tr('Back'),
                         onPressed: () => _go(_step - 1),
                         icon: Icon(Icons.arrow_back_ios_new_rounded,
                             size: 22, color: colors.textPrimary),
@@ -164,6 +204,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       vrn: _vrn,
                       onChanged: (v) => setState(() => _vat = v),
                     ),
+                    _AccountStep(
+                      server: _server,
+                      onServer: (v) => setState(() => _server = v),
+                    ),
                   ],
                 ),
               ),
@@ -176,27 +220,36 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       _Dots(count: _steps - 1, index: _step - 1),
                       const SizedBox(height: 14),
                     ],
-                    AppButton(
-                      label: _step == 0
-                          ? 'Get started'
-                          : last
-                              ? 'Start selling'
-                              : 'Continue',
-                      icon: last ? Icons.storefront_rounded : null,
-                      onPressed: !_canContinue || _saving
-                          ? null
-                          : last
-                              ? _finish
-                              : () => _go(_step + 1),
-                    ),
+                    if (last && _accountError != null) ...[
+                      Text(
+                        _accountError!,
+                        key: const ValueKey('onboarding-account-error'),
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.danger),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (last)
+                      GoogleButton(onPressed: _finish, busy: _saving)
+                    else
+                      AppButton(
+                        label: _step == 0 ? tr('Get started') : tr('Continue'),
+                        onPressed:
+                            !_canContinue ? null : () => _go(_step + 1),
+                      ),
                     if (_step == 0) ...[
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () =>
                             context.push('/account?mode=signin&from=welcome'),
-                        child: const Text(
-                          'I already have an account',
-                          style: TextStyle(
+                        child: Text(
+                          tr('I already have an account'),
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -222,7 +275,7 @@ class _Dots extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Semantics(
-      label: 'Step ${index + 1} of $count',
+      label: tr('Step {index} of {count}', {'index': index + 1, 'count': count}),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -272,7 +325,12 @@ class _Welcome extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerRight,
+                child: LanguageSwitch(),
+              ),
+              const SizedBox(height: 4),
               SizedBox(
                 width: 260,
                 height: 220,
@@ -335,8 +393,8 @@ class _Welcome extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Sell, track your stock and know your profit, '
-                'right from your phone.',
+                tr('Sell, track your stock and know your profit, '
+                'right from your phone.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
@@ -350,10 +408,10 @@ class _Welcome extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final (icon, label) in const [
-                    (Icons.point_of_sale_rounded, 'Sales'),
-                    (Icons.inventory_2_outlined, 'Stock'),
-                    (Icons.handshake_outlined, 'Credit'),
+                  for (final (icon, label) in [
+                    (Icons.point_of_sale_rounded, tr('Sales')),
+                    (Icons.inventory_2_outlined, tr('Stock')),
+                    (Icons.handshake_outlined, tr('Credit')),
                   ])
                     StatusTag(
                       label: label,
@@ -411,13 +469,13 @@ class _ShopStep extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.page, 4, AppSpacing.page, AppSpacing.lg),
       children: [
-        const _StepNote('This goes at the top of your receipts. '
-            'You can change it later in Shop details.'),
+        _StepNote(tr('This goes at the top of your receipts. '
+            'You can change it later in Shop details.')),
         TextField(
           controller: name,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
-          decoration: shopField(context, 'Shop name', 'e.g. Mama Neema Shop',
+          decoration: shopField(context, tr('Shop name'), tr('e.g. Mama Neema Shop'),
               icon: Icons.storefront_outlined),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -426,7 +484,7 @@ class _ShopStep extends StatelessWidget {
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           decoration: shopField(
-              context, 'Phone (optional)', 'e.g. 0712 345 678',
+              context, tr('Phone (optional)'), 'e.g. 0712 345 678',
               icon: Icons.call_outlined),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -434,7 +492,7 @@ class _ShopStep extends StatelessWidget {
           controller: area,
           textCapitalization: TextCapitalization.words,
           decoration: shopField(
-              context, 'Area (optional)', 'e.g. Kariakoo, Dar es Salaam',
+              context, tr('Area (optional)'), tr('e.g. Kariakoo, Dar es Salaam'),
               icon: Icons.place_outlined),
         ),
       ],
@@ -454,10 +512,10 @@ class _SellStep extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return CustomScrollView(
       slivers: [
-        const SliverPadding(
-          padding: EdgeInsets.fromLTRB(AppSpacing.page, 4, AppSpacing.page, 0),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.page, 4, AppSpacing.page, 0),
           sliver: SliverToBoxAdapter(
-            child: _StepNote('We\'ll set up product categories to match.'),
+            child: _StepNote(tr('We\'ll set up product categories to match.')),
           ),
         ),
         SliverPadding(
@@ -508,7 +566,7 @@ class _SellStep extends StatelessWidget {
                         ),
                         const Spacer(),
                         Text(
-                          t.name,
+                          t.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -518,7 +576,7 @@ class _SellStep extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          t.swahili,
+                          t.otherLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -552,9 +610,35 @@ class _PayStep extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.page, 4, AppSpacing.page, AppSpacing.lg),
       children: [
-        const _StepNote('Checkout will only show these. '
-            'Lipa numbers are printed on receipts.'),
+        _StepNote(tr('Checkout will only show these. '
+            'Lipa numbers are printed on receipts.')),
         PaymentOptions(choices: choices, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+/// Last step: the online account. Google sign-in starts the free trial.
+class _AccountStep extends StatelessWidget {
+  final String server;
+  final ValueChanged<String> onServer;
+
+  const _AccountStep({required this.server, required this.onServer});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page, 4, AppSpacing.page, AppSpacing.lg),
+      children: [
+        _StepNote(tr('Your shop is kept safe in an online account. Sign in '
+            'with Google to start your free trial.')),
+        const AccountBenefits(),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ServerAddressRow(value: server, onChanged: onServer),
+        ),
       ],
     );
   }
@@ -580,8 +664,8 @@ class _VatStep extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.page, 4, AppSpacing.page, AppSpacing.lg),
       children: [
-        const _StepNote('Most small shops are not. You can change this '
-            'later in Shop details.'),
+        _StepNote(tr('Most small shops are not. You can change this '
+            'later in Shop details.')),
         VatOptions(
           registered: registered,
           tin: tin,

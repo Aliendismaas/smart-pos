@@ -1,7 +1,7 @@
 import 'package:hive/hive.dart';
 import '../../domain/entities/product.dart';
 
-part 'product_model.g.dart'; // Hive generator
+part 'product_model.g.dart'; // Hive adapter, kept by hand (see the .g file)
 
 @HiveType(typeId: 0)
 class ProductModel extends Product {
@@ -19,7 +19,7 @@ class ProductModel extends Product {
   final double price;
   @override
   @HiveField(4)
-  final int stock;
+  final double stock;
   @override
   @HiveField(5)
   final bool trackStock;
@@ -35,10 +35,33 @@ class ProductModel extends Product {
   @override
   @HiveField(9)
   final String? imagePath;
-
   @override
   @HiveField(10)
-  final int? reorderLevel;
+  final double? reorderLevel;
+  @override
+  @HiveField(11)
+  final double wholesalePrice;
+  @override
+  @HiveField(12)
+  final double mrp;
+  @override
+  @HiveField(13)
+  final String packName;
+  @override
+  @HiveField(14)
+  final double packSize;
+  @override
+  @HiveField(15)
+  final double packPrice;
+  @override
+  @HiveField(16)
+  final String shelf;
+  @override
+  @HiveField(17)
+  final String description;
+  @override
+  @HiveField(18)
+  final String? photoId;
 
   /// Fields added later are null for records saved by older versions:
   /// [trackStock] then keeps the old rule (tracked when stock > 0) and the
@@ -55,10 +78,25 @@ class ProductModel extends Product {
     String? category,
     this.imagePath,
     this.reorderLevel,
+    double? wholesalePrice,
+    double? mrp,
+    String? packName,
+    double? packSize,
+    double? packPrice,
+    String? shelf,
+    String? description,
+    this.photoId,
   })  : trackStock = trackStock ?? stock > 0,
         unit = (unit == null || unit.isEmpty) ? Product.defaultUnit : unit,
         costPrice = costPrice ?? 0,
         category = category ?? '',
+        wholesalePrice = wholesalePrice ?? 0,
+        mrp = mrp ?? 0,
+        packName = packName ?? '',
+        packSize = packSize ?? 0,
+        packPrice = packPrice ?? 0,
+        shelf = shelf ?? '',
+        description = description ?? '',
         super(
           id: id,
           name: name,
@@ -71,6 +109,14 @@ class ProductModel extends Product {
           category: category ?? '',
           imagePath: imagePath,
           reorderLevel: reorderLevel,
+          wholesalePrice: wholesalePrice ?? 0,
+          mrp: mrp ?? 0,
+          packName: packName ?? '',
+          packSize: packSize ?? 0,
+          packPrice: packPrice ?? 0,
+          shelf: shelf ?? '',
+          description: description ?? '',
+          photoId: photoId,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -86,6 +132,14 @@ class ProductModel extends Product {
       category: product.category,
       imagePath: product.imagePath,
       reorderLevel: product.reorderLevel,
+      wholesalePrice: product.wholesalePrice,
+      mrp: product.mrp,
+      packName: product.packName,
+      packSize: product.packSize,
+      packPrice: product.packPrice,
+      shelf: product.shelf,
+      description: product.description,
+      photoId: product.photoId,
     );
   }
 
@@ -102,6 +156,14 @@ class ProductModel extends Product {
       category: category,
       imagePath: imagePath,
       reorderLevel: reorderLevel,
+      wholesalePrice: wholesalePrice,
+      mrp: mrp,
+      packName: packName,
+      packSize: packSize,
+      packPrice: packPrice,
+      shelf: shelf,
+      description: description,
+      photoId: photoId,
     );
   }
 }

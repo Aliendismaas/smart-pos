@@ -6,12 +6,14 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../features/product/domain/entities/product.dart';
 import '../../features/sales/domain/entities/sale_transaction.dart';
+import '../../core/l10n/l10n.dart';
+import '../utils/qty.dart';
 
 class CsvExportService {
   Future<void> exportProducts(List<Product> products) async {
     final buffer = StringBuffer();
     buffer.writeln(
-        'Barcode,Name,Category,Unit,Price (TZS),Cost price (TZS),Stock');
+        tr('Barcode,Name,Category,Unit,Price (TZS),Cost price (TZS),Stock'));
     for (final p in products) {
       buffer.writeln(
         '${_escape(p.barcode)},'
@@ -20,7 +22,7 @@ class CsvExportService {
         '${_escape(p.unit)},'
         '${p.price.toStringAsFixed(0)},'
         '${p.costPrice.toStringAsFixed(0)},'
-        '${p.stock}',
+        '${plainQty(p.stock)}',
       );
     }
     final dateTag = DateFormat('yyyyMMdd').format(DateTime.now());
@@ -33,14 +35,14 @@ class CsvExportService {
 
     final buffer = StringBuffer();
     buffer.writeln(
-        'Date,Time,Receipt,Transaction ID,Payment,Items,Discount (TZS),Total (TZS)');
+        tr('Date,Time,Receipt,Transaction ID,Payment,Items,Discount (TZS),Extra charges (TZS),Total (TZS)'));
 
     final sorted = [...sales]
       ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
     for (final sale in sorted) {
       final items =
-          sale.items.map((i) => '${i.quantity}x ${i.productName}').join('; ');
+          sale.items.map((i) => '${plainQty(i.quantity)}x ${i.productName}').join('; ');
       buffer.writeln(
         '${df.format(sale.dateTime)},'
         '${tf.format(sale.dateTime)},'
@@ -49,6 +51,7 @@ class CsvExportService {
         '${_escape(sale.paymentMethod)},'
         '${_escape(items)},'
         '${sale.discountAmount.toStringAsFixed(0)},'
+        '${sale.chargesTotal.toStringAsFixed(0)},'
         '${sale.totalAmount.toStringAsFixed(0)}',
       );
     }

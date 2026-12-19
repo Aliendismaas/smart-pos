@@ -2,6 +2,7 @@ import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../../../core/utils/printer_helper.dart';
 import '../../domain/repositories/printer_repository.dart';
+import '../../../../core/l10n/l10n.dart';
 
 class PrinterRepositoryImpl implements PrinterRepository {
   final PrinterHelper _printerHelper = PrinterHelper();
@@ -11,7 +12,7 @@ class PrinterRepositoryImpl implements PrinterRepository {
     if (await _printerHelper.checkPermission()) {
       return await _printerHelper.getBondedDevices();
     }
-    throw Exception('Bluetooth permission denied');
+    throw Exception(tr('Bluetooth permission denied'));
   }
 
   @override
@@ -47,8 +48,13 @@ class PrinterRepositoryImpl implements PrinterRepository {
   }
 
   @override
-  Future<void> testPrint(String shopName) async {
+  Future<bool> testPrint(String shopName) async {
+    // After the app restarts the printer has to be reached again.
+    if (!await _printerHelper.ensureConnected(getSavedPrinterMac())) {
+      return false;
+    }
     await _printerHelper
-        .printText("Test Print\n\n$shopName\n\n----------------\n\n");
+        .printText(tr("Test Print\n\n{shopName}\n\n----------------\n\n", {'shopName': shopName}));
+    return true;
   }
 }

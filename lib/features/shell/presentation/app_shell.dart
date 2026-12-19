@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/motion.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Frame around the four main tabs: the floating bottom bar with the raised
 /// scan button in the middle.
@@ -55,11 +56,13 @@ class AppShell extends StatelessWidget {
 }
 
 class _NavItem {
-  final String label;
+  final String _label;
   final IconData icon;
   final IconData activeIcon;
 
-  const _NavItem(this.label, this.icon, this.activeIcon);
+  const _NavItem(this._label, this.icon, this.activeIcon);
+
+  String get label => tr(_label);
 }
 
 const _items = [
@@ -240,7 +243,7 @@ class _ScanButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Scan & sell',
+      message: tr('Scan & sell'),
       child: PressScale(
         scale: 0.9,
         builder: (context, onHighlight) => Container(

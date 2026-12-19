@@ -9,6 +9,8 @@ import 'package:printing/printing.dart';
 import '../../features/sales/domain/entities/sale_transaction.dart';
 import '../../features/shop/domain/entities/shop.dart';
 import '../../features/shop/domain/receipt_extras.dart';
+import '../../core/l10n/l10n.dart';
+import 'receipt_doc.dart';
 
 /// A till-roll style PDF of one sale, for sending to a customer on
 /// WhatsApp, email and so on.
@@ -41,8 +43,31 @@ class ReceiptPdfService {
           child: pw.Divider(height: 1, thickness: 0.5, color: grey),
         );
 
-    final shopName = shop.name.trim().isEmpty ? 'Receipt' : shop.name.trim();
-    final doc = pw.Document(title: 'Receipt ${sale.receiptNumber}');
+    final receipt = ReceiptDoc.of(sale, shop);
+    final isBold = receipt.layout == ReceiptLayout.bold;
+    final compact = receipt.layout == ReceiptLayout.compact;
+    // The bold layout's heading and total sit on dark panels.
+    const ink = PdfColor.fromInt(0xFF1F2937);
+    final onPanel = isBold ? PdfColors.white : PdfColors.black;
+    final onPanelSmall = isBold
+        ? const pw.TextStyle(fontSize: 8, color: PdfColors.grey300)
+        : small;
+
+    pw.Widget panel(pw.Widget child) => isBold
+        ? pw.Container(
+            padding: const pw.EdgeInsets.all(8),
+            decoration: const pw.BoxDecoration(
+              color: ink,
+              borderRadius: pw.BorderRadius.all(pw.Radius.circular(6)),
+            ),
+            child: child,
+          )
+        : child;
+
+    pw.Widget centered(String text, pw.TextStyle style) =>
+        pw.Text(text, textAlign: pw.TextAlign.center, style: style);
+
+    final doc = pw.Document(title: tr('Receipt {receiptNumber}', {'receiptNumber': sale.receiptNumber}));
     doc.addPage(
       pw.Page(
         theme: theme,
@@ -55,76 +80,92 @@ class ReceiptPdfService {
         build: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            pw.Text(
-              shopName,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
-            ),
-            for (final line in [
-              shop.addressLine1,
-              shop.addressLine2,
-              shop.phoneNumber,
-              ...ReceiptExtras.taxIds(shop),
-            ])
-              if (line.trim().isNotEmpty)
-                pw.Text(line.trim(),
-                    textAlign: pw.TextAlign.center, style: small),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              'Receipt #${sale.receiptNumber}',
-              textAlign: pw.TextAlign.center,
-              style: strong,
-            ),
-            pw.Text(
-              DateFormat('d MMM y, HH:mm').format(sale.dateTime),
-              textAlign: pw.TextAlign.center,
-              style: small,
-            ),
-            divider(),
-            for (final item in sale.items) ...[
-              pw.Text(item.productName, style: normal),
-              row(
-                '  ${item.quantity} x ${_money.format(item.price)}',
-                _money.format(item.total),
-                style: small,
+            panel(pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                centered(
+                  receipt.shopName,
+                  pw.TextStyle(
+                    fontSize: compact ? 11 : 13,
+                    fontWeight: pw.FontWeight.bold,
+                    color: onPanel,
+                  ),
+                ),
+                for (final line in receipt.heading)
+                  centered(line, onPanelSmall),
+              ],
+            )),
+            pw.SizedBox(height: compact ? 3 : 6),
+            if (receipt.isRefund)
+              centered(
+                tr('REFUND'),
+                pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
               ),
-              pw.SizedBox(height: 3),
-            ],
+            if (receipt.numberLine != null)
+              centered(receipt.numberLine!, strong),
+            if (receipt.returnLine != null)
+              centered(receipt.returnLine!, small),
+            centered(
+                DateFormat('d MMM y, HH:mm').format(receipt.date), small),
             divider(),
-            if (sale.discountAmount > 0) ...[
-              row('Subtotal', _money.format(sale.subtotal)),
-              row('Discount', '-${_money.format(sale.discountAmount)}'),
-              pw.SizedBox(height: 2),
+            for (final item in receipt.items)
+              if (compact)
+                row('${item.quantity} x ${item.name}',
+                    _money.format(item.total),
+                    style: small.copyWith(color: PdfColors.black))
+              else ...[
+                pw.Text(item.name, style: isBold ? strong : normal),
+                row(
+                  '  ${item.quantity} x ${_money.format(item.price)}',
+                  _money.format(item.total),
+                  style: small,
+                ),
+                pw.SizedBox(height: 3),
+              ],
+            divider(),
+            if (receipt.hasBreakdown) ...[
+              row(tr('Subtotal'), _money.format(receipt.subtotal)),
+              if (receipt.discount > 0)
+                row(tr('Discount'), '-${_money.format(receipt.discount)}'),
+              if (receipt.pointsValue > 0)
+                row(receipt.pointsLabel,
+                    '-${_money.format(receipt.pointsValue)}'),
+              for (final c in receipt.charges)
+                row(c.name, _money.format(c.amount)),
+              pw.SizedBox(height: isBold ? 6 : 2),
             ],
-            row(
-              'TOTAL (TZS)',
-              _money.format(sale.totalAmount),
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
-            ),
-            if ((sale.customerName ?? '').isNotEmpty)
-              row('Customer', sale.customerName!, style: small),
-            if ((sale.servedByName ?? '').isNotEmpty)
-              row('Served by', sale.servedByName!, style: small),
-            if (sale.isPayLater)
-              row('Payment', 'On credit (not paid)', style: small)
-            else if (sale.paymentMethod.trim().isNotEmpty)
-              row('Paid by', sale.paymentMethod, style: small),
-            if (shop.vatIn(sale.totalAmount) > 0)
-              row(ReceiptExtras.vatLabel,
-                  _money.format(shop.vatIn(sale.totalAmount)),
+            panel(row(
+              receipt.totalLabel,
+              _money.format(receipt.total),
+              style: pw.TextStyle(
+                fontSize: isBold ? 14 : 11,
+                fontWeight: pw.FontWeight.bold,
+                color: onPanel,
+              ),
+            )),
+            if (isBold) pw.SizedBox(height: 6),
+            for (final (label, value) in receipt.details)
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(label, style: small),
+                  pw.SizedBox(width: 8),
+                  pw.Expanded(
+                    child: pw.Text(value,
+                        textAlign: pw.TextAlign.right, style: small),
+                  ),
+                ],
+              ),
+            if (receipt.vat > 0)
+              row(ReceiptExtras.vatLabel, _money.format(receipt.vat),
                   style: small),
-            if (ReceiptExtras.lipaLines(shop).isNotEmpty) ...[
-              pw.SizedBox(height: 8),
-              for (final line in ReceiptExtras.lipaLines(shop))
-                pw.Text(line, textAlign: pw.TextAlign.center, style: small),
+            if (receipt.lipa.isNotEmpty) ...[
+              pw.SizedBox(height: compact ? 4 : 8),
+              for (final line in receipt.lipa) centered(line, small),
             ],
-            if (shop.footerText.trim().isNotEmpty) ...[
-              pw.SizedBox(height: 10),
-              pw.Text(
-                shop.footerText.trim(),
-                textAlign: pw.TextAlign.center,
-                style: small,
-              ),
+            if (receipt.footer.isNotEmpty) ...[
+              pw.SizedBox(height: compact ? 4 : 10),
+              centered(receipt.footer, small),
             ],
           ],
         ),

@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/services/sync_service.dart';
+import 'package:billing_app/core/sync/photo_sync.dart';
 import 'package:billing_app/features/customers/data/customer_store.dart';
 import 'package:billing_app/features/customers/domain/customer.dart';
 import 'package:billing_app/features/end_of_day/data/day_book.dart';
@@ -7,6 +11,7 @@ import 'package:billing_app/features/expenses/data/repositories/expense_reposito
 import 'package:billing_app/features/expenses/domain/entities/expense.dart';
 import 'package:billing_app/features/inventory/data/inventory_store.dart';
 import 'package:billing_app/features/inventory/domain/stock_move.dart';
+import 'package:billing_app/features/product/data/models/product_model.dart';
 import 'package:billing_app/features/product/data/repositories/product_repository_impl.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/product/presentation/product_catalog.dart';
@@ -46,7 +51,7 @@ void main() {
         name: 'Sugar 1kg',
         barcode: '200000000001',
         price: 3500,
-        stock: stock,
+        stock: stock.toDouble(),
         unit: 'kg',
         costPrice: 3000,
         category: 'Groceries',
@@ -240,11 +245,141 @@ void main() {
     await products.adjustStock('p1', -1);
     await products.adjustStock('p1', -1);
     final ops = [
-      for (final op in HiveDatabase.syncQueueBox.values) (op as Map)['data']
+      for (final op in HiveDatabase.syncQueueBox.values)
+        if ((op as Map)['table'] == 'products') op['data']
     ];
     expect([for (final o in ops) o['stock_delta']], [null, -1, -1]);
     await SyncService.performSync();
     expect(server.row('asha@example.com', 'products', 'p1')!['stock'], 3);
+  });
+
+  test('decimal stock and pack details reach the other phone', () async {
+    await products.addProduct(sugar().copyWith(
+        stock: 10.5,
+        unit: 'Kg',
+        wholesalePrice: 3200,
+        packName: 'Sack',
+        packSize: 25,
+        packPrice: 80000,
+        shelf: 'B2',
+        description: 'White sugar'));
+    await register();
+    await products.adjustStock('p1', -1.25);
+    await SyncService.performSync();
+    expect(server.row('asha@example.com', 'products', 'p1')!['stock'], 9.25);
+
+    await b.open();
+    await signIn();
+    final p = HiveDatabase.productBox.get('p1')!;
+    expect(p.stock, 9.25);
+    expect(p.wholesalePrice, 3200);
+    expect(p.packName, 'Sack');
+    expect(p.packSize, 25);
+    expect(p.packPrice, 80000);
+    expect(p.shelf, 'B2');
+    expect(p.description, 'White sugar');
+  });
+
+  group('product photos', () {
+    late Directory photos;
+
+    // Tiny files that start like real JPEG / PNG files.
+    Future<String> photo(String name, {bool png = false}) async {
+      final file = File('${photos.path}/$name');
+      await file.create(recursive: true);
+      await file.writeAsBytes(Uint8List.fromList([
+        ...(png ? [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] : [0xFF, 0xD8, 0xFF, 0xE0]),
+        ...name.codeUnits,
+      ]));
+      return file.path;
+    }
+
+    setUp(() async {
+      photos = await Directory.systemTemp.createTemp('photos');
+      // Each phone saves downloads in its own folder.
+      PhotoSync.directory = () async =>
+          Directory('${TestPhone.current!.dir.path}/product_photos');
+    });
+
+    tearDown(() async {
+      if (photos.existsSync()) photos.deleteSync(recursive: true);
+    });
+
+    test('a photo reaches the other phone once', () async {
+      await register();
+      final path = await photo('sugar.jpg');
+      await products.addProduct(sugar().copyWith(imagePath: path));
+      final named = HiveDatabase.productBox.get('p1')!.photoId!;
+      expect(named, matches(RegExp(r'^[a-f0-9]{64}\.jpg$')));
+      await SyncService.performSync();
+      expect(server.photosOf('asha@example.com').keys, [named]);
+      expect(server.row('asha@example.com', 'products', 'p1')!['photo'], named);
+
+      // Phone B gets the product, then its photo.
+      await b.open();
+      await signIn();
+      final p = HiveDatabase.productBox.get('p1')!;
+      expect(p.photoId, named);
+      expect(p.imagePath, isNotNull);
+      expect(File(p.imagePath!).readAsBytesSync(), File(path).readAsBytesSync());
+
+      // Nothing is sent or fetched again.
+      final uploads = server.photoUploads.length;
+      final gets = server.requests.where((r) => r.method == 'GET' && r.url.path.startsWith('/api/photos/')).length;
+      await SyncService.performSync();
+      await a.open();
+      await SyncService.performSync();
+      expect(server.photoUploads.length, uploads);
+      expect(server.requests.where((r) => r.method == 'GET' && r.url.path.startsWith('/api/photos/')).length, gets);
+    });
+
+    test('photos taken before syncing photos are sent too', () async {
+      final path = await photo('old.png', png: true);
+      // Saved by the older app: a photo with no name.
+      await HiveDatabase.productBox.put(
+          'p1', ProductModel.fromEntity(sugar().copyWith(imagePath: path)));
+      expect(HiveDatabase.productBox.get('p1')!.photoId, isNull);
+      await register();
+      await SyncService.performSync();
+
+      final named = HiveDatabase.productBox.get('p1')!.photoId!;
+      expect(named, endsWith('.png'));
+      expect(server.photosOf('asha@example.com').keys, [named]);
+      expect(server.row('asha@example.com', 'products', 'p1')!['photo'], named);
+    });
+
+    test('a changed or removed photo changes on the other phone', () async {
+      await register();
+      await products.addProduct(
+          sugar().copyWith(imagePath: await photo('first.jpg')));
+      await SyncService.performSync();
+      await b.open();
+      await signIn();
+      final firstOnB = HiveDatabase.productBox.get('p1')!.imagePath!;
+
+      await a.open();
+      final second = await photo('second.jpg');
+      await products.updateProduct(
+          HiveDatabase.productBox.get('p1')!.copyWith(imagePath: second));
+      final secondName = HiveDatabase.productBox.get('p1')!.photoId;
+      await SyncService.performSync();
+
+      await b.open();
+      await SyncService.performSync();
+      final onB = HiveDatabase.productBox.get('p1')!;
+      expect(onB.photoId, secondName);
+      expect(File(onB.imagePath!).readAsBytesSync(), File(second).readAsBytesSync());
+      expect(File(firstOnB).existsSync(), isFalse, reason: 'old photo removed');
+
+      await a.open();
+      await products.updateProduct(
+          HiveDatabase.productBox.get('p1')!.copyWith(clearImage: true));
+      await SyncService.performSync();
+      await b.open();
+      await SyncService.performSync();
+      expect(HiveDatabase.productBox.get('p1')!.photoId, isNull);
+      expect(HiveDatabase.productBox.get('p1')!.imagePath, isNull);
+    });
   });
 
   test('deletes reach the other phone', () async {
@@ -275,7 +410,7 @@ void main() {
     final r = await SyncService.performSync();
     expect(r.success, isFalse);
     expect(r.message, contains('kept'));
-    expect(SyncService.pendingCount, 1);
+    expect(SyncService.unsentChanges, 1);
     expect(SyncService.busy.value, isFalse);
 
     server.offline = false;
@@ -358,13 +493,19 @@ void main() {
     expect(SyncService.businessName, 'Duka la Asha');
     expect(SyncService.usesGoogle, isTrue);
     expect(SyncService.hasPassword, isFalse);
+    expect(SyncService.userPhoto, isNotNull, reason: 'kept for offline');
+    expect(server.photoRequests,
+        ['https://lh3.googleusercontent.com/a/g1=s256-c'],
+        reason: 'a bigger size than Google\'s default');
     expect(server.row('asha@gmail.com', 'products', 'p1'), isNotNull,
         reason: 'the phone\'s data is uploaded like any new account');
 
     await SyncService.disconnect();
     expect(SyncService.usesGoogle, isFalse);
+    expect(SyncService.userPhoto, isNull);
     r = await SyncService.signInWithGoogle(serverUrl: url, idToken: token);
     expect(r.message, 'Signed in');
+    expect(SyncService.userPhoto, isNotNull);
     expect(SyncService.isConnected, isTrue);
 
     r = await SyncService.signInWithGoogle(

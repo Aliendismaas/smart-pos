@@ -1,12 +1,17 @@
+import 'package:intl/intl.dart';
+
 import '../../product/domain/entities/product.dart';
 import '../../sales/domain/entities/sale_transaction.dart';
 import '../domain/stock_move.dart';
+import '../domain/stock_places.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/utils/qty.dart';
 
 /// What's on the shelves and what needs restocking.
 class StockSummary {
   /// Products whose stock is counted.
   final int tracked;
-  final int units;
+  final double units;
   final double valueAtCost;
   final double valueAtPrice;
 
@@ -30,7 +35,8 @@ class StockSummary {
   int get needRestock => out.length + low.length;
 
   factory StockSummary.of(List<Product> products) {
-    var tracked = 0, units = 0, withoutCost = 0;
+    var tracked = 0, withoutCost = 0;
+    var units = 0.0;
     var cost = 0.0, price = 0.0;
     final out = <Product>[], low = <Product>[];
     for (final p in products) {
@@ -56,7 +62,7 @@ class StockSummary {
     });
     return StockSummary(
       tracked: tracked,
-      units: units,
+      units: roundQty(units),
       valueAtCost: cost,
       valueAtPrice: price,
       withoutCost: withoutCost,
@@ -66,15 +72,16 @@ class StockSummary {
   }
 }
 
-/// Units of each product sold in the [days] before [now].
-Map<String, int> unitsSold(List<SaleTransaction> sales,
+/// Product units of each product sold in the [days] before [now] (a box
+/// of 24 counts 24).
+Map<String, double> unitsSold(List<SaleTransaction> sales,
     {required DateTime now, int days = 30}) {
   final from = now.subtract(Duration(days: days));
-  final result = <String, int>{};
+  final result = <String, double>{};
   for (final s in sales) {
     if (s.dateTime.isBefore(from) || s.dateTime.isAfter(now)) continue;
     for (final i in s.items) {
-      result[i.productId] = (result[i.productId] ?? 0) + i.quantity;
+      result[i.productId] = roundQty((result[i.productId] ?? 0) + i.stockUnits);
     }
   }
   return result;
@@ -88,7 +95,13 @@ class StockEvent {
 
   /// Null for sales.
   final StockMoveKind? kind;
-  final int quantity;
+
+  /// In product units.
+  final double quantity;
+
+  /// Units moved between places, when that is what happened; [quantity] is
+  /// then 0.
+  final double moved;
   final String detail;
 
   /// Receipt number for sales, so the row can open the receipt.
@@ -100,6 +113,7 @@ class StockEvent {
     required this.productName,
     required this.kind,
     required this.quantity,
+    this.moved = 0,
     this.detail = '',
     this.sale,
   });
@@ -111,14 +125,26 @@ class StockEvent {
       List<StockMove> moves, List<SaleTransaction> sales) {
     final events = <StockEvent>[
       for (final m in moves)
+        // Putting a date on stock doesn't change how much there is.
+        if (m.kind != StockMoveKind.dated)
         StockEvent(
           time: m.time,
           productId: m.productId,
           productName: m.productName,
           kind: m.kind,
           quantity: m.quantity,
+          moved: m.movedQuantity,
           detail: [
+            if (m.kind == StockMoveKind.moved)
+              '${StockPlace.label(m.placeName)} → '
+                  '${StockPlace.label(m.toPlaceName)}'
+            else if (m.placeName != null)
+              m.placeName!,
             if ((m.supplierName ?? '').isNotEmpty) m.supplierName!,
+            if (m.expiry != null)
+              tr('Exp. {date}',
+                  {'date': DateFormat('d MMM y').format(m.expiry!)}),
+            if (m.batchNo.isNotEmpty) m.batchNo,
             if (m.note.isNotEmpty) m.note,
           ].join(' · '),
         ),
@@ -129,7 +155,7 @@ class StockEvent {
             productId: i.productId,
             productName: i.productName,
             kind: null,
-            quantity: -i.quantity,
+            quantity: -i.stockUnits,
             detail: '#${s.receiptNumber}',
             sale: s,
           ),

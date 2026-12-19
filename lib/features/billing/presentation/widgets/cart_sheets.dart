@@ -7,9 +7,13 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/qty.dart';
+import '../../../product/domain/entities/product.dart' show roundMoney;
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../sales/domain/entities/sale_charge.dart';
 import '../../domain/entities/held_cart.dart';
 import '../bloc/billing_bloc.dart';
+import '../../../../core/l10n/l10n.dart';
 
 final NumberFormat _plain = NumberFormat('0.##');
 
@@ -48,8 +52,8 @@ Future<double?> showDiscountSheet(
 }) {
   return showAppSheet<double>(
     context: context,
-    title: current > 0 ? 'Edit discount' : 'Add discount',
-    subtitle: 'Taken off the whole cart.',
+    title: current > 0 ? tr('Edit discount') : tr('Add discount'),
+    subtitle: tr('Taken off the whole cart.'),
     builder: (_) => _DiscountBody(current: current, subtotal: subtotal),
   );
 }
@@ -131,7 +135,7 @@ class _DiscountBodyState extends State<_DiscountBody> {
           if (percent != null && percent > 0) ...[
             const SizedBox(height: 14),
             Text(
-              'Saves ${formatTzs(widget.subtotal * percent / 100)}',
+              tr('Saves {amount}', {'amount': formatTzs(widget.subtotal * percent / 100)}),
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -141,16 +145,157 @@ class _DiscountBodyState extends State<_DiscountBody> {
           ],
           const SizedBox(height: 16),
           AppButton(
-            label: 'Apply discount',
+            label: tr('Apply discount'),
             icon: Icons.check_rounded,
             onPressed: percent == null ? null : () => _apply(percent),
           ),
           if (widget.current > 0) ...[
             const SizedBox(height: 10),
             AppButton(
-              label: 'Remove discount',
+              label: tr('Remove discount'),
               style: AppButtonStyle.dangerTonal,
               onPressed: () => _apply(0),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ── Extra charge ───────────────────────────────────────────────────────────
+
+/// What the charge sheet returns: the charge, or null to remove it.
+class ChargeChoice {
+  final SaleCharge? charge;
+  const ChargeChoice(this.charge);
+}
+
+/// Asks for a charge on top of the items, such as delivery. Returns null
+/// when closed.
+Future<ChargeChoice?> showChargeSheet(BuildContext context,
+    {SaleCharge? current}) {
+  return showAppSheet<ChargeChoice>(
+    context: context,
+    title: current == null ? tr('Add a charge') : tr('Edit charge'),
+    subtitle: tr('Added to the bill after any discount.'),
+    builder: (_) => _ChargeBody(current: current),
+  );
+}
+
+class _ChargeBody extends StatefulWidget {
+  final SaleCharge? current;
+
+  const _ChargeBody({this.current});
+
+  @override
+  State<_ChargeBody> createState() => _ChargeBodyState();
+}
+
+class _ChargeBodyState extends State<_ChargeBody> {
+  late final _amount = TextEditingController(
+      text: widget.current == null ? '' : plainQty(widget.current!.amount));
+  late String _label = widget.current?.label ?? SaleCharge.common.first;
+  late bool _other = !SaleCharge.common.contains(_label);
+  late final _name = TextEditingController(text: _other ? _label : '');
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  SaleCharge? get _charge {
+    // "2,000" is two thousand here, so commas only group digits.
+    final amount = double.tryParse(_amount.text.replaceAll(',', ''));
+    final label = _other ? _name.text.trim() : _label;
+    if (amount == null || amount <= 0 || label.isEmpty) return null;
+    return SaleCharge(label, roundMoney(amount));
+  }
+
+  void _save() {
+    final charge = _charge;
+    if (charge != null) Navigator.of(context).pop(ChargeChoice(charge));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final strong = TextStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+      color: colors.textPrimary,
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in SaleCharge.common)
+                _ChoiceChip(
+                  key: ValueKey('charge-$c'),
+                  label: trData(c),
+                  selected: !_other && _label == c,
+                  onTap: () => setState(() {
+                    _other = false;
+                    _label = c;
+                  }),
+                ),
+              _ChoiceChip(
+                key: const ValueKey('charge-other'),
+                label: tr('Other'),
+                selected: _other,
+                onTap: () => setState(() => _other = true),
+              ),
+            ],
+          ),
+          if (_other) ...[
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('charge-name'),
+              controller: _name,
+              textCapitalization: TextCapitalization.sentences,
+              inputFormatters: [LengthLimitingTextInputFormatter(30)],
+              onChanged: (_) => setState(() {}),
+              style: strong,
+              decoration: _fieldDecoration(colors, hint: tr('What is it for?')),
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('charge-amount'),
+            controller: _amount,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              LengthLimitingTextInputFormatter(12),
+            ],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+            style: strong,
+            decoration: _fieldDecoration(colors,
+                hint: tr('Amount'), suffix: 'TZS', icon: Icons.payments_outlined),
+          ),
+          const SizedBox(height: 16),
+          AppButton(
+            label: widget.current == null ? tr('Add charge') : tr('Save'),
+            icon: Icons.check_rounded,
+            onPressed: _charge == null ? null : _save,
+          ),
+          if (widget.current != null) ...[
+            const SizedBox(height: 10),
+            AppButton(
+              label: tr('Remove charge'),
+              style: AppButtonStyle.dangerTonal,
+              onPressed: () =>
+                  Navigator.of(context).pop(const ChargeChoice(null)),
             ),
           ],
         ],
@@ -165,6 +310,7 @@ class _ChoiceChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _ChoiceChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -197,34 +343,65 @@ class _ChoiceChip extends StatelessWidget {
 
 // ── Quantity ───────────────────────────────────────────────────────────────
 
-/// Lets the cashier type a quantity instead of tapping + many times.
-Future<int?> showQuantitySheet(
+/// What the quantity sheet returns: the quantity, and the money typed
+/// when the cashier sold by amount.
+class QuantityChoice {
+  final double quantity;
+  final double? amount;
+  const QuantityChoice(this.quantity, {this.amount});
+}
+
+/// Asks for an exact quantity. For things sold in parts (kg, litres) the
+/// cashier can type the quantity or the amount of money the customer wants
+/// ("TZS 2,000 of sugar"); [unitPrice] turns the amount into a quantity.
+Future<QuantityChoice?> showQuantitySheet(
   BuildContext context, {
   required String productName,
-  required int current,
+  required double current,
+  String unit = '',
+  bool decimal = false,
+  double unitPrice = 0,
 }) {
-  return showAppSheet<int>(
+  return showAppSheet<QuantityChoice>(
     context: context,
-    title: 'Quantity',
+    title: tr('Quantity'),
     subtitle: productName,
-    builder: (_) => _QuantityBody(current: current),
+    builder: (_) => _QuantityBody(
+      current: current,
+      unit: unit,
+      decimal: decimal,
+      unitPrice: unitPrice,
+    ),
   );
 }
 
 class _QuantityBody extends StatefulWidget {
-  final int current;
+  final double current;
+  final String unit;
+  final bool decimal;
+  final double unitPrice;
 
-  const _QuantityBody({required this.current});
+  const _QuantityBody({
+    required this.current,
+    required this.unit,
+    required this.decimal,
+    required this.unitPrice,
+  });
 
   @override
   State<_QuantityBody> createState() => _QuantityBodyState();
 }
 
 class _QuantityBodyState extends State<_QuantityBody> {
+  late final String _start = plainQty(widget.current);
   late final TextEditingController _controller = TextEditingController(
-    text: '${widget.current}',
-  )..selection =
-      TextSelection(baseOffset: 0, extentOffset: '${widget.current}'.length);
+    text: _start,
+  )..selection = TextSelection(baseOffset: 0, extentOffset: _start.length);
+
+  /// Typing money instead of a quantity.
+  bool _byAmount = false;
+
+  bool get _canUseAmount => widget.decimal && widget.unitPrice > 0;
 
   @override
   void dispose() {
@@ -232,9 +409,31 @@ class _QuantityBodyState extends State<_QuantityBody> {
     super.dispose();
   }
 
-  int? get _quantity {
-    final value = int.tryParse(_controller.text.trim());
-    return value == null || value < 1 ? null : value;
+  double? get _quantity {
+    final value = parseQty(_controller.text);
+    if (value == null || value <= 0) return null;
+    if (_byAmount) {
+      final q = roundQty(value / widget.unitPrice);
+      return q > 0 ? q : null;
+    }
+    // Whole numbers only for things sold by the piece.
+    if (!widget.decimal && value != value.roundToDouble()) return null;
+    return value;
+  }
+
+  void _setMode(bool byAmount) {
+    if (_byAmount == byAmount) return;
+    final q = _quantity;
+    setState(() {
+      _byAmount = byAmount;
+      _controller.text = q == null
+          ? ''
+          : byAmount
+              ? _plain.format(roundMoney(q * widget.unitPrice))
+              : plainQty(q);
+      _controller.selection = TextSelection(
+          baseOffset: 0, extentOffset: _controller.text.length);
+    });
   }
 
   @override
@@ -242,19 +441,56 @@ class _QuantityBodyState extends State<_QuantityBody> {
     final colors = PosColors.of(context);
     final quantity = _quantity;
     void submit() {
-      if (quantity != null) Navigator.of(context).pop(quantity);
+      if (quantity == null) return;
+      Navigator.of(context).pop(QuantityChoice(
+        quantity,
+        amount: _byAmount ? parseQty(_controller.text) : null,
+      ));
     }
+
+    // Typed money is shown as typed; a typed quantity shows its price.
+    final money = _byAmount
+        ? parseQty(_controller.text) ?? 0
+        : roundMoney((quantity ?? 0) * widget.unitPrice);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_canUseAmount) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _ChoiceChip(
+                  key: const ValueKey('qty-mode-quantity'),
+                  label: tr('Quantity ({unit})', {'unit': unitLabel(widget.unit)}),
+                  selected: !_byAmount,
+                  onTap: () => _setMode(false),
+                ),
+                _ChoiceChip(
+                  key: const ValueKey('qty-mode-amount'),
+                  label: tr('Amount (TZS)'),
+                  selected: _byAmount,
+                  onTap: () => _setMode(true),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(
+            key: const ValueKey('qty-field'),
             controller: _controller,
             autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            keyboardType: widget.decimal || _byAmount
+                ? const TextInputType.numberWithOptions(decimal: true)
+                : TextInputType.number,
+            inputFormatters: [
+              widget.decimal || _byAmount
+                  ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                  : FilteringTextInputFormatter.digitsOnly,
+            ],
             textInputAction: TextInputAction.done,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => submit(),
@@ -265,13 +501,58 @@ class _QuantityBodyState extends State<_QuantityBody> {
             ),
             decoration: _fieldDecoration(
               colors,
-              hint: 'How many?',
-              icon: Icons.numbers_rounded,
+              hint: _byAmount ? tr('How much money?') : tr('How many?'),
+              suffix: _byAmount
+                  ? 'TZS'
+                  : widget.unit.isEmpty || widget.unit == 'Piece'
+                      ? null
+                      : unitLabel(widget.unit),
+              icon: _byAmount ? Icons.payments_outlined : Icons.numbers_rounded,
             ),
           ),
+          if (widget.decimal && !_byAmount) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final q in const [0.25, 0.5, 0.75, 1.0, 1.5, 2.0])
+                  _ChoiceChip(
+                    label: switch (q) {
+                      0.25 => '¼',
+                      0.5 => '½',
+                      0.75 => '¾',
+                      _ => formatQty(q),
+                    },
+                    selected: quantity == q,
+                    onTap: () => setState(() {
+                      _controller.text = formatQty(q);
+                      _controller.selection = TextSelection.collapsed(
+                          offset: _controller.text.length);
+                    }),
+                  ),
+              ],
+            ),
+          ],
+          if (_canUseAmount && quantity != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              _byAmount
+                  ? tr('= {quantity} for {amount}', {
+                      'quantity': qtyWithUnit(quantity, widget.unit),
+                      'amount': formatTzs(money),
+                    })
+                  : tr('= {amount}', {'amount': formatTzs(money)}),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           AppButton(
-            label: 'Update quantity',
+            label: tr('Update quantity'),
             icon: Icons.check_rounded,
             onPressed: quantity == null ? null : submit,
           ),
@@ -286,8 +567,8 @@ class _QuantityBodyState extends State<_QuantityBody> {
 Future<void> showInvoiceQrSheet(BuildContext context, {required String data}) {
   return showAppSheet<void>(
     context: context,
-    title: 'Invoice QR code',
-    subtitle: 'The customer can scan it to keep the details.',
+    title: tr('Invoice QR code'),
+    subtitle: tr('The customer can scan it to keep the details.'),
     builder: (_) => SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       child: Center(
@@ -315,17 +596,17 @@ Future<bool> confirmClearCart(BuildContext context,
     {required int lines}) async {
   final result = await showAppSheet<bool>(
     context: context,
-    title: 'Clear the cart?',
+    title: tr('Clear the cart?'),
     subtitle: lines == 1
-        ? 'The item will be removed. This can\'t be undone.'
-        : 'All $lines items will be removed. This can\'t be undone.',
+        ? tr('The item will be removed. This can\'t be undone.')
+        : tr('All {lines} items will be removed. This can\'t be undone.', {'lines': lines}),
     builder: (sheetContext) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Row(
         children: [
           Expanded(
             child: AppButton(
-              label: 'Keep',
+              label: tr('Keep'),
               style: AppButtonStyle.secondary,
               onPressed: () => Navigator.of(sheetContext).pop(false),
             ),
@@ -333,7 +614,7 @@ Future<bool> confirmClearCart(BuildContext context,
           const SizedBox(width: 12),
           Expanded(
             child: AppButton(
-              label: 'Clear',
+              label: tr('Clear'),
               icon: Icons.delete_outline_rounded,
               style: AppButtonStyle.danger,
               onPressed: () => Navigator.of(sheetContext).pop(true),
@@ -353,8 +634,8 @@ Future<bool> showHeldSalesSheet(BuildContext context) async {
   final bloc = context.read<BillingBloc>();
   final resumed = await showAppSheet<bool>(
     context: context,
-    title: 'Held sales',
-    subtitle: 'Resume one to finish the sale.',
+    title: tr('Held sales'),
+    subtitle: tr('Resume one to finish the sale.'),
     builder: (_) => BlocProvider.value(
       value: bloc,
       child: const _HeldSalesBody(),
@@ -448,8 +729,10 @@ class _HeldSaleTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$count ${count == 1 ? 'item' : 'items'} · '
-                      'held at ${DateFormat('HH:mm').format(cart.heldAt)}',
+                      trn(count, '{n} item · held at {time}',
+                          '{n} items · held at {time}', {
+                        'time': DateFormat('HH:mm').format(cart.heldAt)
+                      }),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -459,7 +742,7 @@ class _HeldSaleTile extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Discard held sale',
+                tooltip: tr('Discard held sale'),
                 onPressed: onDiscard,
                 icon:
                     Icon(Icons.delete_outline_rounded, color: colors.textMuted),
@@ -478,7 +761,7 @@ class _HeldSaleTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: AppButton(
-              label: cartBusy ? 'Swap with current cart' : 'Resume sale',
+              label: cartBusy ? tr('Swap with current cart') : tr('Resume sale'),
               icon: Icons.play_arrow_rounded,
               style: AppButtonStyle.tonal,
               height: 42,

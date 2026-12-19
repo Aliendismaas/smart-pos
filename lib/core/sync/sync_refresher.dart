@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/customers/presentation/customers_cubit.dart';
 import '../../features/expenses/presentation/bloc/expense_bloc.dart';
 import '../../features/inventory/presentation/inventory_cubit.dart';
+import '../../features/invoices/presentation/invoices_cubit.dart';
 import '../../features/product/presentation/bloc/product_bloc.dart';
 import '../../features/sales/presentation/bloc/sales_bloc.dart';
 import '../../features/shop/presentation/bloc/shop_bloc.dart';
@@ -46,6 +47,7 @@ class _SyncRefresherState extends State<SyncRefresher> {
     context.read<ExpenseBloc>().add(LoadExpensesEvent());
     context.read<CustomersCubit>().load();
     context.read<InventoryCubit>().load();
+    context.read<InvoicesCubit>().load();
   }
 
   @override

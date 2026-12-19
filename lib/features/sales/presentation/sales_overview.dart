@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../domain/entities/sale_transaction.dart';
 import 'dashboard_summary.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// The time windows the Sales tab can show.
 enum SalesPeriod {
@@ -12,9 +13,11 @@ enum SalesPeriod {
   lastMonth('Last month'),
   allTime('All time');
 
-  const SalesPeriod(this.label);
+  const SalesPeriod(this._label);
 
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   /// Start (inclusive) and end (exclusive) of the period around [now], or
   /// null for [allTime]. Weeks start on Monday.
@@ -64,8 +67,8 @@ class SalesDay {
   String label(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     final days = today.difference(date).inDays;
-    if (days == 0) return 'Today';
-    if (days == 1) return 'Yesterday';
+    if (days == 0) return tr('Today');
+    if (days == 1) return tr('Yesterday');
     return DateFormat(date.year == now.year ? 'EEE, d MMM' : 'EEE, d MMM y')
         .format(date);
   }
@@ -80,6 +83,11 @@ class SalesOverview {
   final double onCredit;
   final int orders;
   final int items;
+
+  /// Money given back on returns in the period (positive), already taken
+  /// off [collected] and [onCredit].
+  final double refunds;
+  final int returnCount;
 
   /// Money per payment method in the period (cash and mobile money always
   /// listed, even at zero).
@@ -97,6 +105,8 @@ class SalesOverview {
     this.onCredit = 0,
     required this.orders,
     required this.items,
+    this.refunds = 0,
+    this.returnCount = 0,
     required this.payments,
     required this.days,
     required this.matchesOutsidePeriod,
@@ -127,8 +137,8 @@ class SalesOverview {
   }) {
     final at = now ?? DateTime.now();
 
-    var collected = 0.0, onCredit = 0.0;
-    var orders = 0, items = 0, outside = 0;
+    var collected = 0.0, onCredit = 0.0, refunds = 0.0;
+    var orders = 0, items = 0, outside = 0, returns = 0;
     final amounts = <String, double>{};
     final counts = <String, int>{};
     final shown = <SaleTransaction>[];
@@ -146,10 +156,15 @@ class SalesOverview {
       } else {
         collected += sale.totalAmount;
       }
-      orders++;
-      items += sale.items.fold<int>(0, (n, i) => n + i.quantity);
+      items += sale.items.fold<int>(0, (n, i) => n + i.count);
       amounts[saleMethod] = (amounts[saleMethod] ?? 0) + sale.totalAmount;
-      counts[saleMethod] = (counts[saleMethod] ?? 0) + 1;
+      if (sale.isReturn) {
+        refunds -= sale.totalAmount;
+        returns++;
+      } else {
+        orders++;
+        counts[saleMethod] = (counts[saleMethod] ?? 0) + 1;
+      }
 
       if (found && (method == null || method == saleMethod)) shown.add(sale);
     }
@@ -170,6 +185,8 @@ class SalesOverview {
       onCredit: onCredit,
       orders: orders,
       items: items,
+      refunds: refunds,
+      returnCount: returns,
       payments: PaymentSplit.fromTotals(amounts, counts),
       days: days,
       matchesOutsidePeriod: outside,

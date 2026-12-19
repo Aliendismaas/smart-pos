@@ -1,6 +1,6 @@
-import 'package:intl/intl.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../services/receipt_doc.dart';
 
 class EscPos {
   static const List<int> init = [0x1B, 0x40];
@@ -105,100 +105,33 @@ class PrinterHelper {
     }
   }
 
-  /// Receipt width in characters (58 mm paper, font A).
-  static const int _width = 32;
-  static final NumberFormat _money = NumberFormat('#,##0.##');
-  static final DateFormat _dateFormat = DateFormat('dd-MM-yyyy hh:mm a');
-
-  /// Prints a receipt. [dateTime] is the sale time (defaults to now, for
-  /// receipts printed before the sale is saved). Returns true only if the
-  /// printer accepted the data.
-  Future<bool> printReceipt({
-    required String shopName,
-    required String address1,
-    required String address2,
-    required String phone,
-    required List<Map<String, dynamic>> items, // name, qty, price, total
-    required double total,
-    required String footer,
-    double discount = 0,
-    String? paymentMethod,
-    DateTime? dateTime,
-    String? receiptNumber,
-    String? servedBy,
-  }) async {
+  /// Prints [doc] on paper [width] characters wide. Returns true only if
+  /// the printer accepted the data.
+  Future<bool> printReceipt(ReceiptDoc doc, {required int width}) async {
     if (!_isConnected) return false;
-
-    final divider = '-' * _width;
-    final bytes = <int>[
-      ...EscPos.init,
-      // Shop name (center, bold, large)
-      ...EscPos.alignCenter,
-      ...EscPos.boldOn,
-      ...EscPos.textLarge,
-      ..._line(shopName),
-      ...EscPos.textNormal,
-      ...EscPos.boldOff,
-      if (address1.isNotEmpty) ..._line(address1),
-      if (address2.isNotEmpty) ..._line(address2),
-      if (phone.isNotEmpty) ..._line(phone),
-      ..._line(_dateFormat.format(dateTime ?? DateTime.now())),
-      if (receiptNumber != null) ..._line('Receipt #$receiptNumber'),
-      if (servedBy != null && servedBy.isNotEmpty)
-        ..._line('Served by: $servedBy'),
-      ...EscPos.alignLeft,
-      ..._line(divider),
-    ];
-
-    // Items: name on its own line, then "qty x price" and the line total.
-    for (final item in items) {
-      final price = (item['price'] as num).toDouble();
-      final lineTotal = (item['total'] as num).toDouble();
-      bytes
-        ..addAll(_line(_clip(item['name'].toString(), _width)))
-        ..addAll(_line(_row('  ${item['qty']} x ${_money.format(price)}',
-            _money.format(lineTotal))));
-    }
-
-    bytes.addAll(_line(divider));
-    if (discount > 0) {
-      bytes
-        ..addAll(_line(_row('Subtotal', _money.format(total + discount))))
-        ..addAll(_line(_row('Discount', '-${_money.format(discount)}')));
-    }
-    bytes
-      ..addAll(EscPos.boldOn)
-      ..addAll(_line(_row('TOTAL (TZS)', _money.format(total))))
-      ..addAll(EscPos.boldOff);
-    if (paymentMethod != null && paymentMethod.isNotEmpty) {
-      bytes.addAll(_line(_row('Paid by', paymentMethod)));
-    }
-
-    bytes
-      ..addAll(EscPos.lineFeed)
-      ..addAll(EscPos.alignCenter)
-      ..addAll(_line(footer))
-      // Feed past the tear bar.
-      ..addAll(EscPos.lineFeed)
-      ..addAll(EscPos.lineFeed)
-      ..addAll(EscPos.lineFeed);
-
-    return writeBytes(bytes);
+    return writeBytes(receiptBytes(doc, width));
   }
 
-  /// "left ........ right" padded to the receipt width.
-  static String _row(String left, String right) {
-    final space = _width - right.length - 1;
-    final l = _clip(left, space < 1 ? 1 : space);
-    return '${l.padRight(_width - right.length)}$right';
-  }
+  /// The ESC/POS commands for [doc].
+  static List<int> receiptBytes(ReceiptDoc doc, int width) => [
+        ...EscPos.init,
+        for (final l in receiptPrintLines(doc, width)) ...[
+          ...l.center ? EscPos.alignCenter : EscPos.alignLeft,
+          ...l.strong ? EscPos.boldOn : EscPos.boldOff,
+          ...l.large ? EscPos.textLarge : EscPos.textNormal,
+          ..._line(l.text(width)),
+        ],
+        ...EscPos.boldOff,
+        ...EscPos.textNormal,
+        // Feed past the tear bar.
+        ...EscPos.lineFeed,
+        ...EscPos.lineFeed,
+        ...EscPos.lineFeed,
+      ];
 
-  static String _clip(String text, int max) =>
-      text.length <= max ? text : text.substring(0, max);
+  static List<int> _line(String text) => [..._textToBytes(text), ...EscPos.lineFeed];
 
-  List<int> _line(String text) => [..._textToBytes(text), ...EscPos.lineFeed];
-
-  List<int> _textToBytes(String text) {
+  static List<int> _textToBytes(String text) {
     // Thermal printers expect single-byte text; replace anything outside
     // Latin-1 instead of sending garbage bytes.
     return text.runes.map((r) => r < 256 ? r : 0x3F).toList();

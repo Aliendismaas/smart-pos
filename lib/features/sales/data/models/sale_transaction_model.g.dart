@@ -29,13 +29,20 @@ class SaleTransactionModelAdapter extends TypeAdapter<SaleTransactionModel> {
       // Missing in sales saved before staff PINs existed.
       servedById: fields[8] as String?,
       servedByName: fields[9] as String?,
+      // Missing in sales saved before returns existed.
+      returnOfId: fields[10] as String?,
+      returnNote: fields[11] as String?,
+      // Missing in sales saved before extra charges existed.
+      chargeMaps: (fields[12] as List?)?.whereType<Map>().toList() ?? const [],
+      // Missing in sales saved before loyalty points existed.
+      pointsMap: fields[13] as Map?,
     );
   }
 
   @override
   void write(BinaryWriter writer, SaleTransactionModel obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -55,7 +62,15 @@ class SaleTransactionModelAdapter extends TypeAdapter<SaleTransactionModel> {
       ..writeByte(8)
       ..write(obj.servedById)
       ..writeByte(9)
-      ..write(obj.servedByName);
+      ..write(obj.servedByName)
+      ..writeByte(10)
+      ..write(obj.returnOfId)
+      ..writeByte(11)
+      ..write(obj.returnNote)
+      ..writeByte(12)
+      ..write(obj.chargeMaps)
+      ..writeByte(13)
+      ..write(obj.pointsMap);
   }
 
   @override

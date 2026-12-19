@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,19 +8,28 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../domain/purchase_order.dart';
 import '../../domain/stock_move.dart';
+import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
+import '../widgets/expiry_widgets.dart';
 import '../widgets/inventory_widgets.dart';
+import '../widgets/stock_ui.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 /// Records a delivery: which products, how many, what each cost.
-/// Route: /inventory/receive (extra: products to start with).
+/// Route: /inventory/receive (extra: products to start with, or the
+/// purchase order that arrived).
 class ReceiveStockPage extends StatefulWidget {
   final List<Product> initial;
+  final PurchaseOrder? order;
 
   /// Fixed clock for tests.
   final DateTime? now;
 
-  const ReceiveStockPage({super.key, this.initial = const [], this.now});
+  const ReceiveStockPage(
+      {super.key, this.initial = const [], this.order, this.now});
 
   @override
   State<ReceiveStockPage> createState() => _ReceiveStockPageState();
@@ -31,13 +39,17 @@ class _Line {
   final Product product;
   final TextEditingController qty;
   final TextEditingController cost;
+  DateTime? expiry;
+  String batchNo = '';
 
-  _Line(this.product, {int quantity = 1})
-      : qty = TextEditingController(text: '$quantity'),
+  _Line(this.product, {double quantity = 1, double? unitCost})
+      : qty = TextEditingController(text: plainQty(quantity)),
         cost = TextEditingController(
-            text: product.costPrice > 0 ? formatAmount(product.costPrice) : '');
+            text: (unitCost ?? product.costPrice) > 0
+                ? formatAmount(unitCost ?? product.costPrice)
+                : '');
 
-  int get quantity => int.tryParse(qty.text.trim()) ?? 0;
+  double get quantity => parseQty(qty.text) ?? 0;
 
   double get unitCost =>
       double.tryParse(cost.text.replaceAll(',', '').trim()) ?? 0;
@@ -52,16 +64,46 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
   final List<_Line> _lines = [];
   final _note = TextEditingController();
   Supplier? _supplier;
+
+  /// Where it goes; null is the shop.
+  StockPlace? _place;
+
+  /// On the order, but deleted from the products since.
+  final List<String> _gone = [];
   bool _fromDrawer = false;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    final order = widget.order;
+    if (order != null) _fill(order);
     for (final p in widget.initial) {
       // Enough to get back above the alert level.
-      final need = p.trackStock ? p.alertLevel * 2 - p.stock : 1;
+      final need = p.trackStock ? (p.alertLevel * 2 - p.stock).ceilToDouble() : 1.0;
       _lines.add(_Line(p, quantity: need > 0 ? need : 1));
+    }
+  }
+
+  /// What is still to come on [order].
+  void _fill(PurchaseOrder order) {
+    final state = context.read<InventoryCubit>().state;
+    final products = {
+      for (final p in context.read<ProductBloc>().state.products) p.id: p,
+    };
+    final progress = state.progress(order);
+    _supplier =
+        state.suppliers.where((s) => s.id == order.supplierId).firstOrNull;
+    for (final l in order.lines) {
+      final left = progress.remaining(l);
+      if (left <= 0) continue;
+      final p = products[l.productId];
+      if (p == null) {
+        _gone.add(l.productName);
+      } else {
+        _lines.add(_Line(p,
+            quantity: left, unitCost: l.unitCost > 0 ? l.unitCost : null));
+      }
     }
   }
 
@@ -77,7 +119,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
   double get _total =>
       _lines.fold(0, (sum, l) => sum + l.quantity * l.unitCost);
 
-  int get _units => _lines.fold(0, (sum, l) => sum + l.quantity);
+  double get _units => roundQty(_lines.fold(0.0, (sum, l) => sum + l.quantity));
 
   void _snack(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
@@ -91,44 +133,36 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
 
   Future<void> _addItem() async {
     final p = await pickProduct(context,
-        title: 'Add to delivery',
+        title: tr('Add to delivery'),
         exclude: {for (final l in _lines) l.product.id});
     if (p != null && mounted) setState(() => _lines.add(_Line(p)));
   }
 
-  Future<void> _pickSupplier() async {
-    final cubit = context.read<InventoryCubit>();
-    var wantsNew = false;
-    final picked = await showAppPickerSheet<String>(
-      context: context,
-      title: 'Supplier',
-      selected: _supplier?.id ?? '',
-      options: [
-        const PickerOption('', 'No supplier', icon: Icons.block_rounded),
-        for (final s in cubit.state.suppliers)
-          PickerOption(s.id, s.name,
-              icon: Icons.local_shipping_outlined,
-              tag: s.phone.isEmpty ? null : s.phone),
-      ],
-      actionLabel: 'New supplier',
-      onAction: () => wantsNew = true,
+  Future<void> _editExpiry(_Line line) async {
+    final choice = await showExpirySheet(
+      context,
+      product: line.product,
+      expiry: line.expiry,
+      batchNo: line.batchNo,
+      now: widget.now,
     );
-    if (!mounted) return;
-    if (picked != null) {
-      setState(() => _supplier = picked.isEmpty
-          ? null
-          : cubit.state.suppliers.firstWhere((s) => s.id == picked));
-    } else if (wantsNew) {
-      final name = await showTextPromptSheet(
-        context: context,
-        title: 'New supplier',
-        hint: 'e.g. Bakhresa wholesale',
-        actionLabel: 'Add supplier',
-      );
-      if (name == null || name.trim().isEmpty || !mounted) return;
-      final s = await cubit.addSupplier(name);
-      if (mounted) setState(() => _supplier = s);
-    }
+    if (choice == null || !mounted) return;
+    setState(() {
+      line.expiry = choice.expiry;
+      line.batchNo = choice.batchNo;
+    });
+  }
+
+  /// The same product again, for units with another date.
+  void _splitDate(int index) {
+    final line = _lines[index];
+    final other = _Line(line.product)..cost.text = line.cost.text;
+    setState(() => _lines.insert(index + 1, other));
+  }
+
+  Future<void> _pickSupplier() async {
+    final picked = await pickSupplier(context, _supplier);
+    if (picked != null && mounted) setState(() => _supplier = picked.supplier);
   }
 
   Future<void> _save() async {
@@ -140,11 +174,14 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
       await context.read<InventoryCubit>().receive(
         lines: [
           for (final l in _lines)
-            ReceiveLine(l.product, l.quantity, l.unitCost),
+            ReceiveLine(l.product, l.quantity, l.unitCost,
+                expiry: l.expiry, batchNo: l.batchNo),
         ],
         supplier: _supplier,
         paidFromDrawer: _fromDrawer,
         note: _note.text,
+        place: _place,
+        orderId: widget.order?.id,
         time: widget.now,
       );
     } on InventoryException catch (e) {
@@ -156,7 +193,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
     }
     products.add(LoadProducts());
     if (!mounted) return;
-    _snack('Stock received: $units ${units == 1 ? 'unit' : 'units'}');
+    _snack(trnQty(units, 'Stock received: {n} unit', 'Stock received: {n} units'));
     if (context.canPop()) {
       context.pop(true);
     } else {
@@ -168,69 +205,21 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final total = _total;
+    final hasPlaces =
+        context.select((InventoryCubit c) => c.state.places.isNotEmpty);
     return Scaffold(
       backgroundColor: colors.panel,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: colors.panel,
-          border: Border(top: BorderSide(color: colors.divider)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          formatTzs(total),
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '$_units ${_units == 1 ? 'unit' : 'units'}',
-                        maxLines: 1,
-                        style: TextStyle(
-                            fontSize: 13, color: colors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 3,
-                  child: LayoutBuilder(
-                    builder: (context, box) => AppButton(
-                      label: box.maxWidth < 190 ? 'Receive' : 'Receive stock',
-                      icon: Icons.check_rounded,
-                      height: 56,
-                      onPressed: _units > 0 && !_saving ? _save : null,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      bottomNavigationBar: StockBottomBar(
+        title: formatTzs(total),
+        subtitle: '${formatQty(_units)} ${tr('units')}',
+        label: tr('Receive'),
+        onPressed: _units > 0 && !_saving ? _save : null,
       ),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            const InventoryHeader(title: 'Receive stock'),
+            InventoryHeader(title: widget.order?.number ?? tr('Receive stock')),
             Expanded(
               child: ListView(
                 keyboardDismissBehavior:
@@ -241,15 +230,42 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
                   MenuGroup(children: [
                     MenuTile(
                       icon: Icons.local_shipping_outlined,
-                      title: 'Supplier',
-                      value: _supplier?.name ?? 'None',
+                      title: tr('Supplier'),
+                      value: _supplier?.name ?? tr('None'),
                       onTap: _pickSupplier,
                     ),
                   ]),
-                  const SectionTitle('Items'),
+                  if (hasPlaces) ...[
+                    SectionTitle(tr('Where does it go?')),
+                    PlaceChips(
+                      value: _place?.id,
+                      onChanged: (p) => setState(() => _place = p),
+                    ),
+                  ],
+                  SectionTitle(tr('Items')),
+                  if (widget.order != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                      child: Text(
+                        [
+                          tr('Change the numbers to what really arrived. The '
+                              'rest stays on the order.'),
+                          if (_gone.isNotEmpty)
+                            tr('No longer in your products: {names}', {'names': _gone.join(', ')}),
+                        ].join(' '),
+                        style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.4,
+                            color: colors.textSecondary),
+                      ),
+                    ),
                   for (final (i, l) in _lines.indexed) ...[
                     _LineCard(
+                      key: ObjectKey(l),
                       line: l,
+                      now: widget.now,
+                      onExpiry: () => _editExpiry(l),
+                      onOtherDate: () => _splitDate(i),
                       onChanged: () => setState(() {}),
                       onRemove: () => setState(() {
                         _lines.removeAt(i).dispose();
@@ -258,7 +274,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   AppButton(
-                    label: _lines.isEmpty ? 'Add item' : 'Add another item',
+                    label: _lines.isEmpty ? tr('Add item') : tr('Add another item'),
                     icon: Icons.add_rounded,
                     style: AppButtonStyle.tonal,
                     onPressed: _addItem,
@@ -274,7 +290,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
                       activeThumbColor: Colors.white,
                       activeTrackColor: AppTheme.primaryColor,
                       title: Text(
-                        'Paid from the cash drawer',
+                        tr('Paid from the cash drawer'),
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w600,
@@ -282,7 +298,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
                         ),
                       ),
                       subtitle: Text(
-                        'Shows as cash taken out at end of day',
+                        tr('Shows as cash taken out at end of day'),
                         style: TextStyle(
                             fontSize: 13, color: colors.textSecondary),
                       ),
@@ -293,7 +309,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
                     controller: _note,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
-                      hintText: 'Note (e.g. invoice number)',
+                      hintText: tr('Note (e.g. invoice number)'),
                       filled: true,
                       fillColor: colors.card,
                       border: OutlineInputBorder(
@@ -320,112 +336,63 @@ class _LineCard extends StatelessWidget {
   final _Line line;
   final VoidCallback onChanged;
   final VoidCallback onRemove;
+  final VoidCallback onExpiry;
+  final VoidCallback onOtherDate;
+  final DateTime? now;
 
   const _LineCard({
+    super.key,
     required this.line,
+    required this.onExpiry,
+    required this.onOtherDate,
+    this.now,
     required this.onChanged,
     required this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = PosColors.of(context);
     final p = line.product;
     final qty = line.quantity;
-    return SectionCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      'Now: ${stockLabel(p)}',
-                      style:
-                          TextStyle(fontSize: 13, color: colors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Remove ${p.name}',
-                onPressed: onRemove,
-                icon: Icon(Icons.close_rounded, color: colors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: LayoutBuilder(builder: (context, box) {
-              final stepper = QuantityStepper(
-                controller: line.qty,
-                onMinus: qty > 1
-                    ? () {
-                        line.qty.text = '${qty - 1}';
-                        onChanged();
-                      }
-                    : null,
-                onPlus: () {
-                  line.qty.text = '${qty + 1}';
-                  onChanged();
-                },
-                onChanged: onChanged,
-              );
-              final cost = TextField(
-                controller: line.cost,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                onChanged: (_) => onChanged(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  labelText: 'Cost',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.chip),
-                  ),
-                ),
-              );
-              // Side by side when the cost field still gets ~110px.
-              if (box.maxWidth >= 290) {
-                return Row(children: [
-                  stepper,
-                  const SizedBox(width: 12),
-                  Expanded(child: cost),
-                ]);
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [stepper, const SizedBox(height: 10), cost],
-              );
-            }),
-          ),
-          if (line.unitCost > 0 && qty > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              '$qty × ${formatTzs(line.unitCost)} = '
-              '${formatTzs(qty * line.unitCost)}',
-              style: TextStyle(fontSize: 13.5, color: colors.textSecondary),
+    return StockLineCard(
+      name: p.name,
+      subtitle: tr('Now: {p}', {'p': stockLabel(p)}),
+      quantity: line.qty,
+      decimal: p.allowsDecimals,
+      cost: line.cost,
+      onChanged: onChanged,
+      onRemove: onRemove,
+      children: [
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ExpiryButton(
+              key: ValueKey('expiry-${p.id}'),
+              expiry: line.expiry,
+              batchNo: line.batchNo,
+              now: now,
+              onTap: onExpiry,
             ),
+            if (line.expiry != null)
+              TextButton(
+                onPressed: onOtherDate,
+                child: Text(tr('Some have another date')),
+              ),
           ],
+        ),
+        if (line.unitCost > 0 && qty > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            '${qtyWithUnit(qty, p.unit)} × ${formatTzs(line.unitCost)} = '
+            '${formatTzs(qty * line.unitCost)}',
+            style: TextStyle(
+                fontSize: 13.5, color: PosColors.of(context).textSecondary),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

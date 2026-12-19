@@ -161,9 +161,9 @@ void main() {
       expect(find.text('Tomatoes'), findsOneWidget);
       expect(find.text('Bread'), findsNothing);
 
-      int tomatoes() => billingBloc.state.cartItems
+      double tomatoes() => billingBloc.state.cartItems
           .where((i) => i.product.id == '1')
-          .fold(0, (sum, i) => sum + i.quantity);
+          .fold(0.0, (sum, i) => sum + i.quantity);
 
       await tester.tap(find.byTooltip('Add Tomatoes'));
       await tester.pumpAndSettle();

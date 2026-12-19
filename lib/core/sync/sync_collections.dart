@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../features/expenses/data/models/expense_model.dart';
@@ -6,6 +8,8 @@ import '../../features/product/data/models/product_model.dart';
 import '../../features/product/domain/entities/product.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_transaction_model.dart';
+import '../../features/sales/domain/entities/sale_charge.dart';
+import '../../features/sales/domain/entities/sale_points.dart';
 import '../../features/sales/domain/entities/sale_transaction.dart';
 import '../../features/shop/data/models/shop_model.dart';
 import '../../features/shop/data/repositories/shop_repository_impl.dart';
@@ -36,11 +40,22 @@ class SyncCollections {
     const _ProductsSync(),
     const _MapSync('customers', HiveDatabase.customersBoxName, 'c:'),
     const _MapSync('suppliers', HiveDatabase.inventoryBoxName, 's:'),
+    const _MapSync('stock_places', HiveDatabase.inventoryBoxName, 'l:'),
+    const _MapSync('purchase_orders', HiveDatabase.inventoryBoxName, 'o:'),
     const _SalesSync(),
     const _MapSync('debt_payments', HiveDatabase.customersBoxName, 'p:'),
     const _ExpensesSync(),
     const _MapSync('stock_moves', HiveDatabase.inventoryBoxName, 'm:'),
     const _DayBookSync(),
+    const _MapSync('workers', HiveDatabase.dayBookBoxName, 'w:'),
+    const _MapSync('attendance', HiveDatabase.dayBookBoxName, 'd:'),
+    const _MapSync('pay_adjustments', HiveDatabase.dayBookBoxName, 'y:'),
+    const _MapSync('accounts', HiveDatabase.dayBookBoxName, 'b:'),
+    const _MapSync('account_entries', HiveDatabase.dayBookBoxName, 'x:'),
+    const _MapSync('loyalty', HiveDatabase.dayBookBoxName, 'l:'),
+    const _MapSync('invoices', HiveDatabase.invoicesBoxName, 'i:'),
+    const _MapSync('trash', HiveDatabase.safetyBoxName, 't:'),
+    const _MapSync('activity', HiveDatabase.safetyBoxName, 'a:'),
   ];
 
   static SyncCollection? byName(String name) {
@@ -90,7 +105,7 @@ DateTime _time(dynamic v) => DateTime.tryParse('$v') ?? DateTime.now();
 
 // ---------------------------------------------------------------- products
 
-Map<String, dynamic> productToSync(Product p, {int? stockDelta}) => {
+Map<String, dynamic> productToSync(Product p, {double? stockDelta}) => {
       'id': p.id,
       'name': p.name,
       'barcode': p.barcode,
@@ -101,8 +116,25 @@ Map<String, dynamic> productToSync(Product p, {int? stockDelta}) => {
       'unit': p.unit,
       'category': p.category,
       'reorder_level': p.reorderLevel,
+      'wholesale_price': p.wholesalePrice,
+      'mrp': p.mrp,
+      'pack_name': p.packName,
+      'pack_size': p.packSize,
+      'pack_price': p.packPrice,
+      'shelf': p.shelf,
+      'description': p.description,
+      'photo': p.photoId,
       if (stockDelta != null) 'stock_delta': stockDelta,
     };
+
+/// Best effort: a leftover file is harmless.
+void _deletePhoto(String? path) {
+  if (path == null) return;
+  try {
+    final file = File(path);
+    if (file.existsSync()) file.deleteSync();
+  } catch (_) {}
+}
 
 class _ProductsSync extends SyncCollection {
   const _ProductsSync();
@@ -118,8 +150,18 @@ class _ProductsSync extends SyncCollection {
 
   @override
   Future<void> apply(String id, Map<String, dynamic>? data) async {
-    if (data == null) return _box.delete(id);
     final local = _box.get(id);
+    if (data == null) {
+      _deletePhoto(local?.imagePath);
+      return _box.delete(id);
+    }
+    // The photo file stays when the photo is the same; a new one is
+    // downloaded after the pull (PhotoSync). Older servers don't send it.
+    final photo = data.containsKey('photo')
+        ? (_str(data['photo']).isEmpty ? null : _str(data['photo']))
+        : local?.photoId;
+    final samePhoto = local != null && photo == local.photoId;
+    if (!samePhoto) _deletePhoto(local?.imagePath);
     await _box.put(
       id,
       ProductModel(
@@ -127,14 +169,21 @@ class _ProductsSync extends SyncCollection {
         name: _str(data['name']),
         barcode: _str(data['barcode']),
         price: _num(data['price']),
-        stock: _int(data['stock']) ?? 0,
+        stock: _num(data['stock']),
         trackStock: _bool(data['track_stock'], true),
         unit: _str(data['unit'], Product.defaultUnit),
         costPrice: _num(data['cost_price']),
         category: _str(data['category']),
-        // Photos stay on the phone that took them.
-        imagePath: local?.imagePath,
-        reorderLevel: _int(data['reorder_level']),
+        imagePath: samePhoto ? local.imagePath : null,
+        photoId: photo,
+        reorderLevel: data['reorder_level'] == null ? null : _num(data['reorder_level']),
+        wholesalePrice: _num(data['wholesale_price']),
+        mrp: _num(data['mrp']),
+        packName: _str(data['pack_name']),
+        packSize: _num(data['pack_size']),
+        packPrice: _num(data['pack_price']),
+        shelf: _str(data['shelf']),
+        description: _str(data['description']),
       ),
     );
   }
@@ -147,11 +196,15 @@ Map<String, dynamic> saleToSync(SaleTransaction s) => {
       'date_time': s.dateTime.toIso8601String(),
       'total_amount': s.totalAmount,
       'discount_amount': s.discountAmount,
+      'charges': [for (final c in s.charges) c.toMap()],
+      if (s.points != null) 'points': s.points!.toMap(),
       'payment_method': s.paymentMethod,
       'customer_id': s.customerId,
       'customer_name': s.customerName,
       'served_by_id': s.servedById,
       'served_by_name': s.servedByName,
+      'return_of_id': s.returnOfId,
+      'return_note': s.returnNote,
       'items': [
         for (final i in s.items)
           {
@@ -161,6 +214,8 @@ Map<String, dynamic> saleToSync(SaleTransaction s) => {
             'quantity': i.quantity,
             'total': i.total,
             'cost_price': i.costPrice,
+            'unit': i.unit,
+            'per_unit': i.perUnit,
           },
       ],
     };
@@ -185,6 +240,8 @@ class _SalesSync extends SyncCollection {
     final customerName = data['customer_name'];
     final servedById = data['served_by_id'];
     final servedByName = data['served_by_name'];
+    final returnOfId = data['return_of_id'];
+    final returnNote = data['return_note'];
     await _box.put(
       id,
       SaleTransactionModel(
@@ -196,9 +253,11 @@ class _SalesSync extends SyncCollection {
               productId: _str(i['product_id']),
               productName: _str(i['product_name']),
               price: _num(i['price']),
-              quantity: _int(i['quantity']) ?? 1,
+              quantity: i['quantity'] == null ? 1 : _num(i['quantity']),
               total: _num(i['total']),
               costPrice: _num(i['cost_price']),
+              unit: _str(i['unit']),
+              perUnit: i['per_unit'] == null ? 1 : _num(i['per_unit']),
             ),
         ],
         totalAmount: _num(data['total_amount']),
@@ -208,6 +267,12 @@ class _SalesSync extends SyncCollection {
         customerName: customerName == null ? null : '$customerName',
         servedById: servedById == null ? null : '$servedById',
         servedByName: servedByName == null ? null : '$servedByName',
+        returnOfId: returnOfId == null ? null : '$returnOfId',
+        returnNote: returnNote == null ? null : '$returnNote',
+        chargeMaps: [
+          for (final c in SaleCharge.listFrom(data['charges'])) c.toMap(),
+        ],
+        pointsMap: SalePoints.tryParse(data['points'])?.toMap(),
       ),
     );
   }
@@ -227,6 +292,10 @@ Map<String, dynamic> expenseToSync(Expense e) => {
       'custom_period_days': e.customPeriodDays,
       'paid_by': e.paidBy,
       'from_drawer': e.fromDrawer,
+      if (e.workerId != null) 'worker_id': e.workerId,
+      if (e.payMonth != null) 'pay_month': e.payMonth,
+      if (e.isAdvance) 'advance': true,
+      if (e.accountId != null) 'account_id': e.accountId,
     };
 
 class _ExpensesSync extends SyncCollection {
@@ -260,6 +329,10 @@ class _ExpensesSync extends SyncCollection {
         fromDrawer: _bool(data['from_drawer'], false),
         // Receipt photos stay on the phone that took them.
         photoPath: _box.get(id)?.photoPath,
+        workerId: data['worker_id'] as String?,
+        payMonth: data['pay_month'] as String?,
+        isAdvance: _bool(data['advance'], false),
+        accountId: data['account_id'] as String?,
       ),
     );
   }
@@ -284,6 +357,8 @@ Map<String, dynamic> shopToSync(Shop s) => {
       'vat_registered': s.vatRegistered,
       'tin': s.tin,
       'vrn': s.vrn,
+      'receipt_layout': s.receiptLayout,
+      'receipt_hidden': s.receiptHidden,
     };
 
 class _ShopSync extends SyncCollection {
@@ -305,6 +380,9 @@ class _ShopSync extends SyncCollection {
     if (id != shopSyncId || data == null) return;
     final methods = data['payment_methods'];
     final lipa = data['lipa_numbers'];
+    final hidden = data['receipt_hidden'];
+    // Phones with an older app don't send the receipt look: keep ours.
+    final local = _box.get(ShopRepositoryImpl.shopKey);
     await _box.put(
       ShopRepositoryImpl.shopKey,
       ShopModel.fromEntity(Shop(
@@ -323,6 +401,12 @@ class _ShopSync extends SyncCollection {
         vatRegistered: _bool(data['vat_registered'], false),
         tin: _str(data['tin']),
         vrn: _str(data['vrn']),
+        receiptLayout: data.containsKey('receipt_layout')
+            ? _str(data['receipt_layout'])
+            : local?.receiptLayout ?? '',
+        receiptHidden: hidden is List
+            ? [for (final h in hidden) '$h']
+            : local?.receiptHidden ?? const [],
       )),
     );
   }
@@ -331,7 +415,7 @@ class _ShopSync extends SyncCollection {
 // ---------------------------------------------- map-based boxes (prefixed)
 
 /// Items already stored as maps under `<prefix><id>` keys: customers,
-/// credit payments, suppliers and stock moves.
+/// credit payments, suppliers, stock moves, staff and invoices.
 class _MapSync extends SyncCollection {
   @override
   final String name;
@@ -344,6 +428,7 @@ class _MapSync extends SyncCollection {
 
   @override
   Iterable<MapEntry<String, Map<String, dynamic>>> snapshot() sync* {
+    if (!Hive.isBoxOpen(box)) return;
     for (final key in _box.keys) {
       final value = _box.get(key);
       if (key is String && key.startsWith(prefix) && value is Map) {
@@ -369,11 +454,15 @@ class _DayBookSync extends SyncCollection {
 
   Box get _box => Hive.box(HiveDatabase.dayBookBoxName);
 
+  /// Days are kept under their date; other records in the box have a
+  /// prefix and are collections of their own.
+  static final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
   @override
   Iterable<MapEntry<String, Map<String, dynamic>>> snapshot() sync* {
     for (final key in _box.keys) {
       final value = _box.get(key);
-      if (key is String && value is Map) {
+      if (key is String && _day.hasMatch(key) && value is Map) {
         yield MapEntry(key, {..._plain(value), 'id': key});
       }
     }

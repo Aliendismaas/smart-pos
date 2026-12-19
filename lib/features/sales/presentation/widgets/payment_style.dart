@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/l10n/l10n.dart';
 import '../dashboard_summary.dart';
 
 /// Icon and colours for a payment method, the same on every screen.
@@ -18,17 +19,17 @@ class PaymentStyle {
     final name = PaymentSplit.normalize(method);
     return switch (name.toLowerCase()) {
       'cash' => PaymentStyle(
-          name, Icons.payments_outlined, colors.success, colors.successSoft),
+          trData(name), Icons.payments_outlined, colors.success, colors.successSoft),
       'mobile money' => PaymentStyle(
-          name, Icons.phone_android_rounded, colors.accent, colors.accentSoft),
+          trData(name), Icons.phone_android_rounded, colors.accent, colors.accentSoft),
       'card' => PaymentStyle(
-          name, Icons.credit_card_rounded, colors.coral, colors.coralSoft),
-      'bank transfer' => PaymentStyle(name, Icons.account_balance_outlined,
+          trData(name), Icons.credit_card_rounded, colors.coral, colors.coralSoft),
+      'bank transfer' => PaymentStyle(trData(name), Icons.account_balance_outlined,
           colors.warning, colors.warningSoft),
       'pay later' => PaymentStyle(
-          name, Icons.schedule_rounded, colors.danger, colors.dangerSoft),
+          trData(name), Icons.schedule_rounded, colors.danger, colors.dangerSoft),
       _ => PaymentStyle(
-          name, Icons.receipt_outlined, colors.textSecondary, colors.stepperBg),
+          trData(name), Icons.receipt_outlined, colors.textSecondary, colors.stepperBg),
     };
   }
 }

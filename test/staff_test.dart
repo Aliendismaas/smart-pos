@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:billing_app/config/routes/app_routes.dart';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/error/failure.dart';
@@ -5,6 +7,7 @@ import 'package:billing_app/core/services/google_auth.dart';
 import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/sync/sync_collections.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/features/account/account_photo.dart';
 import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/sales/data/repositories/sales_repository_impl.dart';
 import 'package:billing_app/features/sales/domain/entities/sale_item.dart';
@@ -579,6 +582,30 @@ void main() {
       await tap(tester, find.widgetWithText(AppButton, 'Save changes'));
       expect(find.text('Home stub'), findsOneWidget);
       expect(session.store.byId(owner.id)!.checkPin('8642'), isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(Hive.close);
+    });
+
+    testWidgets('the owner shows the Google photo on the lock screen',
+        (tester) async {
+      final c = layoutCases[2];
+      setScreen(tester, c.size, c.scale);
+      await tester.runAsync(() async {
+        await Hive.openBox(HiveDatabase.settingsBoxName, bytes: Uint8List(0));
+        await HiveDatabase.settingsBox.put(
+            SyncService.photoKey,
+            base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl'
+                'EQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+      });
+      await _team();
+      await pump(tester, c);
+
+      expect(find.byType(StaffAvatar), findsNWidgets(3));
+      expect(find.byType(Image), findsOneWidget, reason: 'only the owner');
+      expect(find.text('B'), findsOneWidget);
+      expect(find.text('N'), findsOneWidget);
+      expectNoOverflow(tester, 'photo');
 
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(Hive.close);

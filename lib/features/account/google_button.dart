@@ -5,17 +5,18 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/widgets/ui/app_ui.dart';
+import '../../core/l10n/l10n.dart';
 
 /// "Continue with Google": white (dark grey in dark mode) with the
 /// four-colour G, as Google asks sign-in buttons to look.
 class GoogleButton extends StatelessWidget {
-  final String label;
+  final String? label;
   final VoidCallback? onPressed;
   final bool busy;
 
   const GoogleButton({
     super.key,
-    this.label = 'Continue with Google',
+    this.label,
     required this.onPressed,
     this.busy = false,
   });
@@ -51,7 +52,7 @@ class GoogleButton extends StatelessWidget {
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(
-                    busy ? 'Please wait…' : label,
+                    busy ? tr('Please wait…') : label ?? tr('Continue with Google'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -74,8 +75,8 @@ class GoogleButton extends StatelessWidget {
 
 /// A line with "or" in the middle, between Google and the email form.
 class OrDivider extends StatelessWidget {
-  final String text;
-  const OrDivider({super.key, this.text = 'or'});
+  final String? text;
+  const OrDivider({super.key, this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +91,7 @@ class OrDivider extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
-                text,
+                text ?? tr('or'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: colors.textSecondary),
               ),

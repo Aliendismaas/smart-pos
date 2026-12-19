@@ -149,7 +149,7 @@ void main() {
       ]) {
         billing
           ..add(AddProductToCartEvent(product))
-          ..add(UpdateQuantityEvent(product.id, qty));
+          ..add(UpdateQuantityEvent(product.id, qty.toDouble()));
       }
       billing.add(const ApplyDiscountEvent(10));
 

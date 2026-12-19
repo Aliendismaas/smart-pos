@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
@@ -11,6 +10,8 @@ import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/sync/sync_collections.dart';
 import '../domain/entities/product.dart';
+import 'photo_tools.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// A way of selling: by the piece, by weight, by volume, by the box...
 class ProductUnit {
@@ -120,34 +121,48 @@ class ProductCatalogPrefs {
 class ProductPhotos {
   /// Returns the saved file's path, or null when cancelled. Throws a
   /// [ProductPhotoException] with a message for the cashier on failure.
-  static Future<String?> pick(ImageSource source) async {
+  static Future<String?> Function(ImageSource source) pick = _pick;
+
+  @visibleForTesting
+  static void resetPick() => pick = _pick;
+
+  static Future<String?> _pick(ImageSource source) async {
     if (source == ImageSource.camera) {
       // The app declares the camera permission (for scanning), so Android
       // requires it to be granted before taking a photo too.
       final status = await Permission.camera.request();
       if (!status.isGranted) {
-        throw const ProductPhotoException(
-            'Camera permission is needed to take a photo.');
+        throw ProductPhotoException(
+            tr('Camera permission is needed to take a photo.'));
       }
     }
     final XFile? picked;
     try {
       picked = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 900,
-        maxHeight: 900,
-        imageQuality: 80,
+        // Big enough to crop into; the crop screen makes it smaller.
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
       );
     } catch (e) {
-      throw ProductPhotoException('Could not open the photo: $e');
+      throw ProductPhotoException(tr('Could not open the photo: {e}', {'e': e}));
     }
     if (picked == null) return null;
 
-    final docs = await getApplicationDocumentsDirectory();
+    final String? cropped;
+    try {
+      cropped = await PhotoTools.crop(picked.path);
+    } catch (e) {
+      throw ProductPhotoException(tr('Could not crop the photo: {e}', {'e': e}));
+    }
+    if (cropped == null) return null;
+
+    final docs = await HiveDatabase.businessDirectory();
     final dir = Directory('${docs.path}/product_photos');
     await dir.create(recursive: true);
     final path = '${dir.path}/${const Uuid().v4()}.jpg';
-    await File(picked.path).copy(path);
+    await File(cropped).copy(path);
     return path;
   }
 
@@ -155,8 +170,9 @@ class ProductPhotos {
   static Future<void> delete(String? path) async {
     if (path == null) return;
     try {
+      // Small files: done at once, so nothing is left half-way.
       final file = File(path);
-      if (await file.exists()) await file.delete();
+      if (file.existsSync()) file.deleteSync();
     } catch (_) {}
   }
 }

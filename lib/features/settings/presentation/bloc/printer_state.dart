@@ -10,7 +10,8 @@ enum PrinterStatus {
   connected,
   connectionFailure,
   disconnected,
-  testPrinting
+  testPrinting,
+  testPrinted
 }
 
 class PrinterState extends Equatable {

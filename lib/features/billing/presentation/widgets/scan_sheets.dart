@@ -6,14 +6,15 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Asks for a barcode typed by hand (for damaged or unreadable codes).
 /// Returns the trimmed code, or null when closed.
 Future<String?> showTypeCodeSheet(BuildContext context) {
   return showAppSheet<String>(
     context: context,
-    title: 'Type a barcode',
-    subtitle: 'For codes the camera can\'t read.',
+    title: tr('Type a barcode'),
+    subtitle: tr('For codes the camera can\'t read.'),
     builder: (_) => const _TypeCodeBody(),
   );
 }
@@ -60,7 +61,7 @@ class _TypeCodeBodyState extends State<_TypeCodeBody> {
               color: colors.textPrimary,
             ),
             decoration: InputDecoration(
-              hintText: 'Barcode number',
+              hintText: tr('Barcode number'),
               filled: true,
               fillColor: colors.stepperBg,
               prefixIcon: Icon(Icons.barcode_reader, color: colors.textMuted),
@@ -76,7 +77,7 @@ class _TypeCodeBodyState extends State<_TypeCodeBody> {
           ),
           const SizedBox(height: 16),
           AppButton(
-            label: 'Find product',
+            label: tr('Find product'),
             icon: Icons.search_rounded,
             onPressed: _controller.text.trim().isEmpty ? null : _submit,
           ),
@@ -108,7 +109,7 @@ Future<QuickAddResult?> showQuickAddProductSheet(
 }) {
   return showAppSheet<QuickAddResult>(
     context: context,
-    title: 'Add product',
+    title: tr('Add product'),
     builder: (_) => _QuickAddBody(barcode: barcode),
   );
 }
@@ -176,7 +177,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
             textInputAction: TextInputAction.next,
             onChanged: (_) => setState(() {}),
             style: TextStyle(fontSize: 16, color: colors.textPrimary),
-            decoration: _decoration(colors, 'Product name'),
+            decoration: _decoration(colors, tr('Product name')),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -189,7 +190,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _save(),
             style: TextStyle(fontSize: 16, color: colors.textPrimary),
-            decoration: _decoration(colors, 'Selling price', suffix: 'TZS'),
+            decoration: _decoration(colors, tr('Selling price'), suffix: 'TZS'),
           ),
           const SizedBox(height: 12),
           Container(
@@ -231,7 +232,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'More details',
+                        tr('More details'),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -240,7 +241,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Stock tracking and labels',
+                        tr('Stock tracking and labels'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -255,7 +256,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
           ),
           const SizedBox(height: 16),
           AppButton(
-            label: 'Save and add to cart',
+            label: tr('Save and add to cart'),
             onPressed: _valid ? _save : null,
           ),
         ],

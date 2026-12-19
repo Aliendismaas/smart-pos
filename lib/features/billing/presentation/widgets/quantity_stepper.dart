@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/motion.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// − qty + control. At quantity 1 the minus turns into a red bin, since
 /// tapping it removes the item.
 class QuantityStepper extends StatelessWidget {
-  final int quantity;
+  final double quantity;
   final PosColors colors;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
@@ -36,12 +37,12 @@ class QuantityStepper extends StatelessWidget {
             icon: quantity > 1
                 ? Icons.remove_rounded
                 : Icons.delete_outline_rounded,
-            tooltip: quantity > 1 ? 'One less' : 'Remove item',
+            tooltip: quantity > 1 ? tr('One less') : tr('Remove item'),
             color: quantity > 1 ? colors.textSecondary : AppTheme.errorColor,
             onTap: onDecrement,
           ),
-          SizedBox(
-            width: 30,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 30),
             child: RollingCount(
               value: quantity,
               style: TextStyle(
@@ -53,7 +54,7 @@ class QuantityStepper extends StatelessWidget {
           ),
           _StepButton(
             icon: Icons.add_rounded,
-            tooltip: 'One more',
+            tooltip: tr('One more'),
             color: colors.accent,
             onTap: onIncrement,
           ),

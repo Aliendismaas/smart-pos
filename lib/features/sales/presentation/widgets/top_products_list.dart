@@ -3,19 +3,20 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/theme/pos_colors.dart';
 import '../bloc/sales_bloc.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Best sellers by revenue, with a bar showing each one against the top
 /// seller. Meant to sit inside a card.
 class TopProductsList extends StatelessWidget {
   final List<TopProduct> products;
   final PosColors colors;
-  final String emptyMessage;
+  final String? emptyMessage;
 
   const TopProductsList({
     super.key,
     required this.products,
     required this.colors,
-    this.emptyMessage = 'No sales recorded yet',
+    this.emptyMessage,
   });
 
   static final NumberFormat _money = NumberFormat('#,##0');
@@ -37,7 +38,7 @@ class TopProductsList extends StatelessWidget {
                 size: 32, color: colors.textSecondary.withValues(alpha: 0.6)),
             const SizedBox(height: 8),
             Text(
-              emptyMessage,
+              emptyMessage ?? tr('No sales recorded yet'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
@@ -146,7 +147,7 @@ class TopProductsList extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '${_money.format(product.totalUnits)} sold',
+                      tr('{amount} sold', {'amount': _money.format(product.totalUnits)}),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,

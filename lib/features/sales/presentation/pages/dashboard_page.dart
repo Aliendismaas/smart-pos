@@ -11,12 +11,13 @@ import '../bloc/sales_bloc.dart';
 import '../dashboard_summary.dart';
 import '../widgets/daily_sales_chart.dart';
 import '../widgets/top_products_list.dart';
+import '../../../../core/l10n/l10n.dart';
 
 final NumberFormat _money = NumberFormat('#,##0');
 
 /// "TZS 1,250" or "−TZS 1,250" for losses.
 String _tzs(double v) =>
-    v < 0 ? '−TZS ${_money.format(-v)}' : 'TZS ${_money.format(v)}';
+    v < 0 ? tr('−TZS {amount}', {'amount': _money.format(-v)}) : 'TZS ${_money.format(v)}';
 
 const Color _profitGreen = Color(0xFF059669);
 const Color _expenseRed = Color(0xFFE11D48);
@@ -84,7 +85,7 @@ class _DashboardPageState extends State<DashboardPage> {
       backgroundColor: colors.panel,
       appBar: AppBar(
         title: Text(
-          'Dashboard',
+          tr('Dashboard'),
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -97,13 +98,13 @@ class _DashboardPageState extends State<DashboardPage> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: () => context.pop(),
         ),
         actions: [
           IconButton(
             icon: Icon(Icons.receipt_long_rounded, color: colors.textPrimary),
-            tooltip: 'Receipt history',
+            tooltip: tr('Receipt history'),
             onPressed: () => context.push('/receipt-history'),
           ),
         ],
@@ -149,19 +150,19 @@ class _DashboardPageState extends State<DashboardPage> {
                       _TodayCard(colors: colors, summary: summary),
                     ],
                     const SizedBox(height: 24),
-                    _SectionTitle('How customers paid', colors: colors),
+                    _SectionTitle(tr('How customers paid'), colors: colors),
                     const SizedBox(height: 10),
                     _PaymentBreakdownCard(colors: colors, summary: summary),
                     const SizedBox(height: 24),
-                    _SectionTitle('$monthName at a glance', colors: colors),
+                    _SectionTitle(tr('{monthName} at a glance', {'monthName': monthName}), colors: colors),
                     const SizedBox(height: 10),
                     _StatGrid(colors: colors, summary: summary),
                     const SizedBox(height: 24),
-                    _SectionTitle('Daily sales', colors: colors),
+                    _SectionTitle(tr('Daily sales'), colors: colors),
                     const SizedBox(height: 10),
                     _ChartCard(colors: colors, summary: summary),
                     const SizedBox(height: 24),
-                    _SectionTitle('Top products · $monthName', colors: colors),
+                    _SectionTitle(tr('Top products · {monthName}', {'monthName': monthName}), colors: colors),
                     const SizedBox(height: 10),
                     _Card(
                       colors: colors,
@@ -169,8 +170,8 @@ class _DashboardPageState extends State<DashboardPage> {
                       child: TopProductsList(
                         products: summary.topProducts,
                         colors: colors,
-                        emptyMessage: 'No products sold in '
-                            '${DateFormat('MMMM yyyy').format(summary.month)}',
+                        emptyMessage: tr('No products sold in '
+                            '{date}', {'date': DateFormat('MMMM yyyy').format(summary.month)}),
                       ),
                     ),
                   ],
@@ -297,7 +298,7 @@ class _MonthSwitcher extends StatelessWidget {
             onPressed: canGoBack ? onPrevious : null,
             icon: const Icon(Icons.chevron_left_rounded),
             color: colors.textPrimary,
-            tooltip: 'Previous month',
+            tooltip: tr('Previous month'),
           ),
           Expanded(
             child: InkWell(
@@ -328,7 +329,7 @@ class _MonthSwitcher extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      isThisMonth ? 'This month' : 'Tap to choose a month',
+                      isThisMonth ? tr('This month') : tr('Tap to choose a month'),
                       style: TextStyle(
                           fontSize: 11.5, color: colors.textSecondary),
                     ),
@@ -341,7 +342,7 @@ class _MonthSwitcher extends StatelessWidget {
             onPressed: canGoForward ? onNext : null,
             icon: const Icon(Icons.chevron_right_rounded),
             color: colors.textPrimary,
-            tooltip: 'Next month',
+            tooltip: tr('Next month'),
           ),
         ],
       ),
@@ -385,7 +386,7 @@ class _MonthPickerSheetState extends State<_MonthPickerSheet> {
                       ? () => setState(() => _year--)
                       : null,
                   icon: const Icon(Icons.chevron_left_rounded),
-                  tooltip: 'Previous year',
+                  tooltip: tr('Previous year'),
                 ),
                 Expanded(
                   child: Text(
@@ -403,7 +404,7 @@ class _MonthPickerSheetState extends State<_MonthPickerSheet> {
                       ? () => setState(() => _year++)
                       : null,
                   icon: const Icon(Icons.chevron_right_rounded),
-                  tooltip: 'Next year',
+                  tooltip: tr('Next year'),
                 ),
               ],
             ),
@@ -507,8 +508,8 @@ class _SalesHeroCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   summary.isCurrentMonth
-                      ? 'Sales this month'
-                      : 'Sales in ${DateFormat('MMMM').format(summary.month)}',
+                      ? tr('Sales this month')
+                      : tr('Sales in {date}', {'date': DateFormat('MMMM').format(summary.month)}),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -537,15 +538,15 @@ class _SalesHeroCard extends StatelessWidget {
             children: [
               _HeroChip(
                 icon: Icons.receipt_rounded,
-                text: '${_money.format(summary.saleCount)} '
-                    'sale${summary.saleCount == 1 ? '' : 's'}',
+                text: trn(summary.saleCount, '{amount} sale', '{amount} sales',
+                    {'amount': _money.format(summary.saleCount)}),
               ),
               if (change != null)
                 _HeroChip(
                   icon: change >= 0
                       ? Icons.arrow_upward_rounded
                       : Icons.arrow_downward_rounded,
-                  text: '${_percent(change.abs())} vs $previousName',
+                  text: tr('{change} vs {previousName}', {'change': _percent(change.abs()), 'previousName': previousName}),
                   emphasised: true,
                   positive: change >= 0,
                 ),
@@ -626,7 +627,7 @@ class _TodayCard extends StatelessWidget {
               Icon(Icons.today_rounded, size: 18, color: colors.accent),
               const SizedBox(width: 8),
               Text(
-                'Today',
+                tr('Today'),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14.5,
@@ -647,23 +648,24 @@ class _TodayCard extends StatelessWidget {
           const SizedBox(height: 6),
           _TodayRow(
             colors: colors,
-            label: 'Sales',
-            note: '${summary.todaySaleCount} '
-                'receipt${summary.todaySaleCount == 1 ? '' : 's'}',
+            label: tr('Sales'),
+            note: trn(summary.todaySaleCount, '{n} '
+                'receipt', '{n} '
+                'receipts'),
             value: _tzs(summary.todaySales),
             color: colors.textPrimary,
           ),
           Divider(height: 1, color: colors.border),
           _TodayRow(
             colors: colors,
-            label: 'Expenses',
+            label: tr('Expenses'),
             value: _tzs(summary.todayExpenses),
             color: colors.textPrimary,
           ),
           Divider(height: 1, color: colors.border),
           _TodayRow(
             colors: colors,
-            label: 'Net',
+            label: tr('Net'),
             value: _tzs(net),
             color: net < 0 ? _expenseRed : _profitGreen,
             bold: true,
@@ -797,7 +799,7 @@ class _PaymentBreakdownCardState extends State<_PaymentBreakdownCard> {
                     Expanded(
                       child: _SegmentButton(
                         colors: colors,
-                        label: today ? 'Today' : 'This month',
+                        label: today ? tr('Today') : tr('This month'),
                         selected: showToday == today,
                         onTap: () => setState(() => _today = today),
                       ),
@@ -844,7 +846,7 @@ class _PaymentBreakdownCardState extends State<_PaymentBreakdownCard> {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                showToday ? 'No sales yet today' : 'No sales in this month',
+                showToday ? tr('No sales yet today') : tr('No sales in this month'),
                 style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
               ),
             ),
@@ -937,7 +939,7 @@ class _PaymentRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  split.method,
+                  paymentLabel(split.method),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -948,7 +950,7 @@ class _PaymentRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${split.count} sale${split.count == 1 ? '' : 's'}',
+                  trn(split.count, '{n} sale', '{n} sales'),
                   style: TextStyle(fontSize: 12, color: colors.textSecondary),
                 ),
               ],
@@ -1008,37 +1010,38 @@ class _StatGrid extends StatelessWidget {
         colors: colors,
         icon: Icons.account_balance_wallet_rounded,
         color: _expenseRed,
-        label: 'Expenses',
+        label: tr('Expenses'),
         value: _tzs(summary.expenses),
-        note: '${summary.expenseCount} '
-            'record${summary.expenseCount == 1 ? '' : 's'}',
+        note: trn(summary.expenseCount, '{n} '
+            'record', '{n} '
+            'records'),
       ),
       _StatTile(
         colors: colors,
         icon: Icons.savings_rounded,
         color: _profitGreen,
-        label: 'Net profit',
+        label: tr('Net profit'),
         value: _tzs(net),
         valueColor: net < 0 ? _expenseRed : null,
         note: margin == null
-            ? 'No sales yet'
-            : 'Margin ${margin.toStringAsFixed(0)}%',
+            ? tr('No sales yet')
+            : tr('Margin {margin}%', {'margin': margin.toStringAsFixed(0)}),
       ),
       _StatTile(
         colors: colors,
         icon: Icons.shopping_bag_rounded,
         color: _salesBlue,
-        label: 'Average sale',
+        label: tr('Average sale'),
         value: _tzs(summary.averageSale),
-        note: 'per receipt',
+        note: tr('per receipt'),
       ),
       _StatTile(
         colors: colors,
         icon: Icons.inventory_2_rounded,
         color: _unitsAmber,
-        label: 'Items sold',
+        label: tr('Items sold'),
         value: _money.format(summary.unitsSold),
-        note: 'units this month',
+        note: tr('units this month'),
       ),
     ];
 
@@ -1165,10 +1168,10 @@ class _ChartCard extends StatelessWidget {
                 Expanded(
                   child: _ChartFact(
                     colors: colors,
-                    label: 'Best day',
+                    label: tr('Best day'),
                     value: best == null ? '—' : _tzs(best.value),
                     note: best == null
-                        ? 'No sales yet'
+                        ? tr('No sales yet')
                         : DateFormat('EEE d MMM').format(DateTime(
                             summary.month.year, summary.month.month, best.key)),
                   ),
@@ -1177,12 +1180,12 @@ class _ChartCard extends StatelessWidget {
                 Expanded(
                   child: _ChartFact(
                     colors: colors,
-                    label: 'Daily average',
+                    label: tr('Daily average'),
                     value: activeDays == 0
                         ? '—'
                         : _tzs(summary.sales / activeDays),
                     note:
-                        '$activeDays trading day${activeDays == 1 ? '' : 's'}',
+                        trn(activeDays, '{n} trading day', '{n} trading days'),
                   ),
                 ),
               ],
@@ -1194,8 +1197,8 @@ class _ChartCard extends StatelessWidget {
               height: 120,
               child: Center(
                 child: Text(
-                  'No sales in '
-                  '${DateFormat('MMMM yyyy').format(summary.month)}',
+                  tr('No sales in '
+                  '{date}', {'date': DateFormat('MMMM yyyy').format(summary.month)}),
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontWeight: FontWeight.w600,

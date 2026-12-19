@@ -8,12 +8,17 @@ import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../billing/presentation/bloc/billing_bloc.dart';
+import '../../../catalogue/catalogue.dart';
 import '../../../shell/presentation/app_shell.dart';
+import '../../../shop/domain/entities/shop.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 import '../product_catalog.dart';
 import '../../../staff/staff.dart';
 import '../widgets/product_thumb.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 /// Category filter value for products without a category.
 const _uncategorised = '\u0000none';
@@ -99,16 +104,16 @@ class _ProductListPageState extends State<ProductListPage> {
     // The picker can't return null for "all", so it uses ''.
     final picked = await showAppPickerSheet<String>(
       context: context,
-      title: 'Category',
+      title: tr('Category'),
       selected: _category ?? '',
-      searchHint: 'Search categories',
+      searchHint: tr('Search categories'),
       options: [
-        PickerOption('', 'All categories',
+        PickerOption('', tr('All categories'),
             icon: Icons.apps_rounded, tag: '${all.length}'),
         for (final c in names)
           PickerOption(c, c, icon: Icons.grid_view_rounded, tag: '${count(c)}'),
         if (uncategorised > 0 && names.isNotEmpty)
-          PickerOption(_uncategorised, 'No category',
+          PickerOption(_uncategorised, tr('No category'),
               icon: Icons.block_rounded, tag: '$uncategorised'),
       ],
     );
@@ -140,11 +145,13 @@ class _ProductListPageState extends State<ProductListPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text('Added ${product.name} to the cart'),
+        content: Text(tr('Added {name} to the cart', {'name': product.name})),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 3),
+        // A bar with a button would otherwise stay until it is tapped.
+        persist: false,
         action: SnackBarAction(
-          label: 'View cart',
+          label: tr('View cart'),
           onPressed: () => context.push('/checkout'),
         ),
       ));
@@ -162,22 +169,27 @@ class _ProductListPageState extends State<ProductListPage> {
           child: MenuGroup(children: [
             MenuTile(
               icon: Icons.edit_outlined,
-              title: 'Edit',
+              title: tr('Edit'),
               onTap: () => pick('edit'),
             ),
             MenuTile(
               icon: Icons.add_shopping_cart_rounded,
-              title: 'Add to cart',
+              title: tr('Add to cart'),
               onTap: () => pick('cart'),
             ),
             MenuTile(
               icon: Icons.print_outlined,
-              title: 'Print label',
+              title: tr('Print label'),
               onTap: () => pick('label'),
             ),
             MenuTile(
+              icon: Icons.share_outlined,
+              title: tr('Send to a customer'),
+              onTap: () => pick('share'),
+            ),
+            MenuTile(
               icon: Icons.delete_outline_rounded,
-              title: 'Delete',
+              title: tr('Delete'),
               iconColor: colors.danger,
               iconBackground: colors.dangerSoft,
               showChevron: false,
@@ -195,6 +207,10 @@ class _ProductListPageState extends State<ProductListPage> {
         _addToCart(product);
       case 'label':
         context.push('/products/labels', extra: [product.id]);
+      case 'share':
+        final shop = context.read<ShopBloc>().state;
+        await CatalogueShare.product(
+            product, shop is ShopLoaded ? shop.shop : const Shop());
       case 'delete':
         _confirmDelete(product);
     }
@@ -203,16 +219,16 @@ class _ProductListPageState extends State<ProductListPage> {
   Future<void> _confirmDelete(Product product) async {
     final ok = await showAppSheet<bool>(
       context: context,
-      title: 'Delete product?',
-      subtitle: '"${product.name}" will be removed. Past receipts keep '
-          'their records.',
+      title: tr('Delete product?'),
+      subtitle: tr('"{name}" goes to the recycle bin for 30 days. Past '
+          'receipts keep their records.', {'name': product.name}),
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Row(
           children: [
             Expanded(
               child: AppButton(
-                label: 'Keep',
+                label: tr('Keep'),
                 style: AppButtonStyle.secondary,
                 onPressed: () => Navigator.of(sheetContext).pop(false),
               ),
@@ -220,7 +236,7 @@ class _ProductListPageState extends State<ProductListPage> {
             const SizedBox(width: 12),
             Expanded(
               child: AppButton(
-                label: 'Delete',
+                label: tr('Delete'),
                 icon: Icons.delete_outline_rounded,
                 style: AppButtonStyle.danger,
                 onPressed: () => Navigator.of(sheetContext).pop(true),
@@ -232,7 +248,6 @@ class _ProductListPageState extends State<ProductListPage> {
     );
     if (ok == true && mounted) {
       context.read<ProductBloc>().add(DeleteProduct(product.id));
-      ProductPhotos.delete(product.imagePath);
     }
   }
 
@@ -272,19 +287,19 @@ class _ProductListPageState extends State<ProductListPage> {
             child: Column(
               children: [
                 TabHeader(
-                  title: 'Products',
+                  title: tr('Products'),
                   leading: canPop
                       ? Row(
                           children: [
                             IconButton(
-                              tooltip: 'Back',
+                              tooltip: tr('Back'),
                               onPressed: () => context.pop(),
                               icon: Icon(Icons.arrow_back_ios_new_rounded,
                                   size: 22, color: colors.textPrimary),
                             ),
                             Flexible(
                               child: Text(
-                                'Products',
+                                tr('Products'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -301,19 +316,19 @@ class _ProductListPageState extends State<ProductListPage> {
                     if (_canEdit) ...[
                     HeaderAction(
                       icon: Icons.qr_code_2_rounded,
-                      tooltip: 'Print barcode labels',
+                      tooltip: tr('Print barcode labels'),
                       onPressed: () => context.push('/products/labels'),
                     ),
                     HeaderAction(
                       icon: Icons.ios_share_rounded,
-                      tooltip: 'Export catalog as CSV',
+                      tooltip: tr('Export catalog as CSV'),
                       onPressed: all.isEmpty
                           ? null
                           : () => CsvExportService().exportProducts(all),
                     ),
                     HeaderAction(
                       icon: Icons.add_rounded,
-                      tooltip: 'Add product',
+                      tooltip: tr('Add product'),
                       filled: true,
                       onPressed: () => context.push('/products/add'),
                     ),
@@ -324,7 +339,7 @@ class _ProductListPageState extends State<ProductListPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: AppSearchField(
                     controller: _searchController,
-                    hint: 'Search products or scan code',
+                    hint: tr('Search products or scan code'),
                     onChanged: (v) =>
                         setState(() => _query = v.trim().toLowerCase()),
                     onScan: () => _scanBarcode(all),
@@ -344,8 +359,8 @@ class _ProductListPageState extends State<ProductListPage> {
                                 child: _FilterPill(
                                   icon: Icons.grid_view_rounded,
                                   label: switch (_category) {
-                                    null => 'All categories',
-                                    _uncategorised => 'No category',
+                                    null => tr('All categories'),
+                                    _uncategorised => tr('No category'),
                                     final c => c,
                                   },
                                   selected: _category != null,
@@ -356,7 +371,7 @@ class _ProductListPageState extends State<ProductListPage> {
                               if (restockCount > 0 || _restockOnly) ...[
                                 const SizedBox(width: 8),
                                 Tooltip(
-                                  message: 'Needs restock',
+                                  message: tr('Needs restock'),
                                   child: _FilterPill(
                                     icon: Icons.warning_amber_rounded,
                                     label: '$restockCount',
@@ -400,18 +415,27 @@ class _ProductListPageState extends State<ProductListPage> {
           EmptyState(
             icon: Icons.inventory_2_outlined,
             title: state.status == ProductStatus.error
-                ? 'Could not load products'
-                : 'No products yet',
+                ? tr('Could not load products')
+                : tr('No products yet'),
             message: state.status == ProductStatus.error
                 ? (state.message ?? '')
-                : 'Add your first product, or scan one to start selling.',
+                : tr('Add your first product, or scan one to start selling.'),
             action: AppButton(
-              label: 'Add product',
+              label: tr('Add product'),
               icon: Icons.add_rounded,
               expand: false,
               onPressed: () => context.push('/products/add'),
             ),
           ),
+          if (state.status != ProductStatus.error && _canEdit)
+            Center(
+              child: TextButton.icon(
+                key: const ValueKey('import-products'),
+                onPressed: () => context.push('/inventory/import'),
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(tr('Import from Excel')),
+              ),
+            ),
         ],
       );
     }
@@ -421,12 +445,12 @@ class _ProductListPageState extends State<ProductListPage> {
         children: [
           EmptyState(
             icon: Icons.search_off_rounded,
-            title: 'Nothing matches',
+            title: tr('Nothing matches'),
             message: _query.isNotEmpty
-                ? 'No product matches "${_searchController.text.trim()}".'
-                : 'No products in this filter.',
+                ? tr('No product matches "{text}".', {'text': _searchController.text.trim()})
+                : tr('No products in this filter.'),
             action: AppButton(
-              label: 'Show all products',
+              label: tr('Show all products'),
               style: AppButtonStyle.tonal,
               expand: false,
               onPressed: () {
@@ -574,7 +598,7 @@ class _ViewToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Tooltip(
-      message: grid ? 'List view' : 'Grid view',
+      message: grid ? tr('List view') : tr('Grid view'),
       child: Material(
         color: colors.card,
         shape: CircleBorder(side: BorderSide(color: colors.border, width: 1.5)),
@@ -600,14 +624,14 @@ class _ViewToggle extends StatelessWidget {
 /// "Low · 3 left" etc., or null when stock isn't tracked.
 (String, Color)? _stockStatus(Product p, PosColors colors) {
   if (!p.trackStock) return null;
-  if (p.isOutOfStock) return ('Out of stock', colors.danger);
-  if (p.isLowStock) return ('Low · ${p.stock} left', colors.warning);
-  return ('${p.stock} in stock', colors.success);
+  if (p.isOutOfStock) return (tr('Out of stock'), colors.danger);
+  if (p.isLowStock) return (tr('Low · {stock} left', {'stock': qtyWithUnit(p.stock, p.unit)}), colors.warning);
+  return (tr('{stock} in stock', {'stock': qtyWithUnit(p.stock, p.unit)}), colors.success);
 }
 
 String _priceLabel(Product p) => p.unit == Product.defaultUnit
     ? formatTzs(p.price)
-    : '${formatTzs(p.price)} / ${p.unit}';
+    : '${formatTzs(p.price)} / ${unitLabel(p.unit)}';
 
 class _AddButton extends StatelessWidget {
   final String name;
@@ -619,7 +643,7 @@ class _AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Tooltip(
-      message: 'Add $name to cart',
+      message: tr('Add {name} to cart', {'name': name}),
       child: Material(
         color: colors.coral,
         shape: const CircleBorder(),
@@ -757,7 +781,8 @@ class _ProductTile extends StatelessWidget {
         status != null && (product.isLowStock || product.isOutOfStock);
     final subtitle = [
       if (product.category.isNotEmpty) product.category,
-      if (product.unit != Product.defaultUnit) 'per ${product.unit}',
+      if (product.unit != Product.defaultUnit) tr('per {unit}', {'unit': unitLabel(product.unit)}),
+      if (product.shelf.isNotEmpty) product.shelf,
     ].join(' · ');
 
     return Material(
@@ -795,8 +820,8 @@ class _ProductTile extends StatelessWidget {
                         ),
                         child: Text(
                           product.isOutOfStock
-                              ? 'Out'
-                              : '${product.stock} left',
+                              ? tr('Out')
+                              : tr('{stock} left', {'stock': qtyWithUnit(product.stock, product.unit)}),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

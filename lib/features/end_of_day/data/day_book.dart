@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
+import '../../safety/activity_log.dart';
 
 /// Money put into or taken out of the drawer by hand (not a sale).
 class CashMove {
@@ -13,12 +14,17 @@ class CashMove {
   final String reason;
   final DateTime time;
 
+  /// The money account it was put into or came from (bank, mobile money),
+  /// or null when it left or joined the shop's money.
+  final String? accountId;
+
   const CashMove({
     required this.id,
     required this.isIn,
     required this.amount,
     required this.reason,
     required this.time,
+    this.accountId,
   });
 
   factory CashMove.create({
@@ -26,6 +32,7 @@ class CashMove {
     required double amount,
     required String reason,
     DateTime? time,
+    String? accountId,
   }) =>
       CashMove(
         id: const Uuid().v4(),
@@ -33,6 +40,7 @@ class CashMove {
         amount: amount,
         reason: reason,
         time: time ?? DateTime.now(),
+        accountId: accountId,
       );
 
   Map<String, dynamic> toMap() => {
@@ -41,6 +49,7 @@ class CashMove {
         'amount': amount,
         'reason': reason,
         'time': time.millisecondsSinceEpoch,
+        if (accountId != null) 'account': accountId,
       };
 
   factory CashMove.fromMap(Map map) => CashMove(
@@ -50,6 +59,7 @@ class CashMove {
         reason: map['reason'] as String? ?? '',
         time: DateTime.fromMillisecondsSinceEpoch(
             (map['time'] as num?)?.toInt() ?? 0),
+        accountId: map['account'] as String?,
       );
 }
 
@@ -207,12 +217,60 @@ class DayBookStore {
     return raw is Map ? DayRecord.fromMap(day, raw) : DayRecord(day: day);
   }
 
+  /// Every day something was written down for, oldest first.
+  List<DayRecord> all() {
+    final days = <DayRecord>[];
+    for (final key in _box?.keys ?? const []) {
+      final day = '$key'.length == 10 ? DateTime.tryParse('$key') : null;
+      final raw = _box!.get(key);
+      if (day != null && raw is Map) days.add(DayRecord.fromMap(day, raw));
+    }
+    return days..sort((a, b) => a.day.compareTo(b.day));
+  }
+
   Future<void> save(DayRecord record) async {
     final box = _box;
     if (box == null) return;
     final key = keyFor(record.day);
+    final before = load(record.day);
     final map = record.toMap();
     await box.put(key, map);
     await SyncService.record('day_book', key, map);
+    await _log(before, record, key);
+  }
+
+  static Future<void> _log(DayRecord old, DayRecord now, String day) async {
+    final had = {for (final m in old.moves) m.id};
+    final has = {for (final m in now.moves) m.id};
+    for (final m in now.moves.where((m) => !had.contains(m.id))) {
+      await ActivityLog.add(m.isIn ? ActivityKind.cashIn : ActivityKind.cashOut,
+          amount: m.amount, note: m.reason);
+    }
+    for (final m in old.moves.where((m) => !has.contains(m.id))) {
+      await ActivityLog.add(ActivityKind.cashMoveRemoved,
+          amount: m.amount, note: m.reason);
+    }
+    if (old.openingFloat != now.openingFloat) {
+      await ActivityLog.add(ActivityKind.floatChanged, subject: day, changes: [
+        (field: 'Amount', from: old.openingFloat, to: now.openingFloat),
+      ]);
+    }
+    if (!old.isClosed && now.isClosed) {
+      await ActivityLog.add(
+        ActivityKind.dayClosed,
+        subject: day,
+        changes: [
+          if (now.close!.counted != null)
+            (
+              field: 'Expected and counted',
+              from: now.close!.expected,
+              to: now.close!.counted
+            ),
+        ],
+        note: now.close!.note,
+      );
+    } else if (old.isClosed && !now.isClosed) {
+      await ActivityLog.add(ActivityKind.dayReopened, subject: day);
+    }
   }
 }

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/pos_colors.dart';
 import 'sheets.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// First day of [date]'s month.
 DateTime monthOf(DateTime date) => DateTime(date.year, date.month);
@@ -13,11 +14,11 @@ Future<DateTime?> showMonthPicker(
   BuildContext context, {
   required DateTime selected,
   DateTime? now,
-  String title = 'Choose month',
+  String? title,
 }) {
   return showAppSheet<DateTime>(
     context: context,
-    title: title,
+    title: title ?? tr('Choose month'),
     builder: (_) => _MonthPickerBody(
       selected: monthOf(selected),
       now: monthOf(now ?? DateTime.now()),
@@ -58,7 +59,7 @@ class _MonthPickerBodyState extends State<_MonthPickerBody> {
         children: [
           Row(
             children: [
-              arrow(Icons.chevron_left_rounded, 'Previous year',
+              arrow(Icons.chevron_left_rounded, tr('Previous year'),
                   () => setState(() => _year--)),
               Expanded(
                 child: Text(
@@ -71,7 +72,7 @@ class _MonthPickerBodyState extends State<_MonthPickerBody> {
                   ),
                 ),
               ),
-              arrow(Icons.chevron_right_rounded, 'Next year',
+              arrow(Icons.chevron_right_rounded, tr('Next year'),
                   canGoForward ? () => setState(() => _year++) : null),
             ],
           ),

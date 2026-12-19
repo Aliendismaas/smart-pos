@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../utils/qty.dart';
 
 /// Shared timings and curves, so every screen moves the same way.
 class Motion {
@@ -293,7 +294,8 @@ class SwapIn extends StatelessWidget {
 /// A whole number that rolls up when it grows and down when it shrinks,
 /// like a counter (cart quantities).
 class RollingCount extends StatefulWidget {
-  final int value;
+  /// Whole or decimal (1.5); shown without trailing zeros.
+  final num value;
   final TextStyle? style;
 
   const RollingCount({super.key, required this.value, this.style});
@@ -327,7 +329,7 @@ class _RollingCountState extends State<RollingCount> {
           );
         },
         child: Text(
-          '${widget.value}',
+          formatQty(widget.value),
           key: ValueKey(widget.value),
           textAlign: TextAlign.center,
           style: widget.style,

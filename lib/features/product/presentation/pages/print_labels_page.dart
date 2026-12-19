@@ -12,6 +12,7 @@ import '../../../billing/presentation/widgets/quantity_stepper.dart';
 import '../../../settings/presentation/bloc/printer_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
+import '../../../../core/l10n/l10n.dart';
 
 final NumberFormat _money = NumberFormat('#,##0.##');
 
@@ -131,7 +132,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
     setState(() => _busy = false);
     _showMessage(
       error ??
-          'Sent $_labelCount label${_labelCount == 1 ? '' : 's'} to the printer',
+          trn(_labelCount, 'Sent {n} label to the printer', 'Sent {n} labels to the printer'),
       success: error == null,
     );
   }
@@ -155,20 +156,21 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Text(
-                  '${_layout.title} · $_labelCount '
-                  'label${_labelCount == 1 ? '' : 's'}',
+                  trn(_labelCount, '{title} · {n} '
+                  'label', '{title} · {n} '
+                  'labels', {'title': _layout.title}),
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, fontSize: 16),
                 ),
               ),
               ListTile(
                 leading: const Icon(Icons.print_rounded),
-                title: const Text('Print or save as PDF'),
+                title: Text(tr('Print or save as PDF')),
                 onTap: () => Navigator.pop(ctx, _PdfAction.print),
               ),
               ListTile(
                 leading: const Icon(Icons.share_rounded),
-                title: const Text('Share (WhatsApp, email…)'),
+                title: Text(tr('Share (WhatsApp, email…)')),
                 onTap: () => Navigator.pop(ctx, _PdfAction.share),
               ),
             ],
@@ -191,7 +193,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
         await _labelService.sharePdf(bytes);
       }
     } catch (e) {
-      if (mounted) _showMessage('Could not create the PDF: $e', success: false);
+      if (mounted) _showMessage(tr('Could not create the PDF: {e}', {'e': e}), success: false);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -218,11 +220,11 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
             elevation: 0,
             leading: IconButton(
               icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
-              tooltip: 'Back',
+              tooltip: tr('Back'),
               onPressed: () => context.pop(),
             ),
             title: Text(
-              'Print labels',
+              tr('Print labels'),
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 18,
@@ -236,7 +238,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
                   onPressed: () => _toggleAll(visible, allVisibleSelected),
                   style: TextButton.styleFrom(foregroundColor: colors.accent),
                   child: Text(
-                    allVisibleSelected ? 'Clear' : 'Select all',
+                    allVisibleSelected ? tr('Clear') : tr('Select all'),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -263,7 +265,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
                     Expanded(
                       child: _FilterPill(
                         colors: colors,
-                        label: 'In-store codes',
+                        label: tr('In-store codes'),
                         count: inStoreCount,
                         selected: _inStoreOnly,
                         onTap: () => setState(() => _inStoreOnly = true),
@@ -273,7 +275,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
                     Expanded(
                       child: _FilterPill(
                         colors: colors,
-                        label: 'All products',
+                        label: tr('All products'),
                         count: all.length,
                         selected: !_inStoreOnly,
                         onTap: () => setState(() => _inStoreOnly = false),
@@ -360,7 +362,7 @@ class _SearchField extends StatelessWidget {
       textInputAction: TextInputAction.search,
       style: TextStyle(color: colors.textPrimary, fontSize: 15),
       decoration: InputDecoration(
-        hintText: 'Search name or barcode',
+        hintText: tr('Search name or barcode'),
         hintStyle: TextStyle(color: colors.textSecondary),
         prefixIcon: Icon(Icons.search_rounded, color: colors.textSecondary),
         suffixIcon: controller.text.isEmpty
@@ -369,7 +371,7 @@ class _SearchField extends StatelessWidget {
                 onPressed: onClear,
                 icon: const Icon(Icons.cancel_rounded, size: 20),
                 color: colors.textSecondary,
-                tooltip: 'Clear search',
+                tooltip: tr('Clear search'),
               ),
         filled: true,
         fillColor: colors.card,
@@ -554,14 +556,14 @@ class _LabelProductRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     QuantityStepper(
-                      quantity: copies,
+                      quantity: copies.toDouble(),
                       colors: colors,
                       onIncrement: () => onCopiesChanged(copies + 1),
                       onDecrement: () => onCopiesChanged(copies - 1),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      copies == 1 ? '1 copy' : '$copies copies',
+                      copies == 1 ? tr('1 copy') : tr('{copies} copies', {'copies': copies}),
                       style:
                           TextStyle(fontSize: 11, color: colors.textSecondary),
                     ),
@@ -651,7 +653,7 @@ class _OutputPanel extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Show price on label',
+                          tr('Show price on label'),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
@@ -660,7 +662,7 @@ class _OutputPanel extends StatelessWidget {
                         ),
                         if (showPrice)
                           Text(
-                            'Reprint labels when prices change',
+                            tr('Reprint labels when prices change'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -695,8 +697,8 @@ class _OutputPanel extends StatelessWidget {
                             borderRadius: BorderRadius.circular(16)),
                       ),
                       icon: const Icon(Icons.print_rounded, size: 20),
-                      label: const Text('Thermal',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      label: Text(tr('Thermal'),
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -730,9 +732,10 @@ class _OutputPanel extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             labelCount == 0
-                                ? 'Select products'
-                                : 'PDF · $labelCount '
-                                    'label${labelCount == 1 ? '' : 's'}',
+                                ? tr('Select products')
+                                : trn(labelCount, 'PDF · {n} '
+                                    'label', 'PDF · {n} '
+                                    'labels'),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 15),
                           ),
@@ -745,9 +748,8 @@ class _OutputPanel extends StatelessWidget {
               if (labelCount > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  '$productCount product${productCount == 1 ? '' : 's'} · '
-                  '${_pages(labelCount)} A4 '
-                  'page${_pages(labelCount) == 1 ? '' : 's'} for PDF',
+                  '${trn(productCount, '{n} product', '{n} products')} · '
+                  '${trn(_pages(labelCount), '{n} A4 page for PDF', '{n} A4 pages for PDF')}',
                   style: TextStyle(fontSize: 12, color: colors.textSecondary),
                 ),
               ],
@@ -809,7 +811,7 @@ class _LayoutOption extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isStickers ? 'Stickers' : 'Counter sheet',
+                      isStickers ? tr('Stickers') : tr('Counter sheet'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -819,7 +821,7 @@ class _LayoutOption extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${layout.columns * layout.rows} per A4 page',
+                      tr('{rows} per A4 page', {'rows': layout.columns * layout.rows}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -868,8 +870,8 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               inStoreOnly
-                  ? 'No in-store codes yet'
-                  : 'No products match your search',
+                  ? tr('No in-store codes yet')
+                  : tr('No products match your search'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
@@ -880,8 +882,8 @@ class _EmptyState extends StatelessWidget {
             if (inStoreOnly) ...[
               const SizedBox(height: 6),
               Text(
-                'When adding a product without a barcode, tap "Generate" '
-                'to create one.',
+                tr('When adding a product without a barcode, tap "Generate" '
+                'to create one.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
@@ -894,7 +896,7 @@ class _EmptyState extends StatelessWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('Show all products'),
+                child: Text(tr('Show all products')),
               ),
             ],
           ],

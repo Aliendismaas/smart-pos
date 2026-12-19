@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/pos_colors.dart';
 import 'motion.dart';
+import '../../../core/l10n/l10n.dart';
 
 enum AppButtonStyle {
   /// Filled indigo, for the main action.
@@ -83,15 +84,18 @@ class AppButton extends StatelessWidget {
           Icon(icon, size: 20, color: fg),
           const SizedBox(width: 8),
         ],
+        // A long label gets a little smaller instead of being cut off.
         Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: fg,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
             ),
           ),
         ),
@@ -241,16 +245,18 @@ class PillToggle<T> extends StatelessWidget {
                                 const SizedBox(width: 6),
                               ],
                               Flexible(
-                                child: Text(
-                                  option.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: option.value == value
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: color,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: option.value == value
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: color,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -344,7 +350,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         prefixIconConstraints: const BoxConstraints(minWidth: 46),
         suffixIcon: _controller.text.isNotEmpty
             ? IconButton(
-                tooltip: 'Clear search',
+                tooltip: tr('Clear search'),
                 icon: Icon(Icons.close_rounded,
                     color: colors.textSecondary, size: 20),
                 onPressed: () {
@@ -355,7 +361,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
             : widget.onScan == null
                 ? null
                 : IconButton(
-                    tooltip: 'Scan barcode',
+                    tooltip: tr('Scan barcode'),
                     icon: Icon(Icons.qr_code_scanner_rounded,
                         color: colors.accent, size: 22),
                     onPressed: widget.onScan,
@@ -475,7 +481,9 @@ class HeaderAction extends StatelessWidget {
         Positioned(
           top: -2,
           right: -2,
-          child: AnimatedScale(
+          // Taps on the count are for the button under it.
+          child: IgnorePointer(
+            child: AnimatedScale(
             scale: badge > 0 ? 1 : 0,
             duration: Motion.of(context, Motion.medium),
             curve: badge > 0 ? Curves.easeOutBack : Curves.easeIn,
@@ -497,6 +505,7 @@ class HeaderAction extends StatelessWidget {
                   fontSize: 10,
                   fontWeight: FontWeight.w700),
             ),
+          ),
           ),
           ),
         ),
@@ -565,32 +574,40 @@ class HeroStatTile extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: Colors.white.withValues(alpha: 0.85)),
           const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: SwapIn(
-              child: Text(
-                value,
-                key: ValueKey(value),
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+          // Tiles next to each other stay the same height when one has a
+          // long value or label.
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(18) * 1.25,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: SwapIn(
+                child: Text(
+                  value,
+                  key: ValueKey(value),
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.white.withValues(alpha: 0.8),
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(13) * 1.3,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
               ),
             ),
           ),

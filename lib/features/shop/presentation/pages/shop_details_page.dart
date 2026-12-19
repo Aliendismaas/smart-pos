@@ -11,6 +11,7 @@ import '../../../product/presentation/product_catalog.dart';
 import '../../domain/entities/shop.dart';
 import '../bloc/shop_bloc.dart';
 import '../widgets/shop_fields.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Shop name and contacts, what it sells, ways to pay, VAT and the receipt
 /// footer. Route: /shop.
@@ -88,12 +89,12 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
   Future<void> _pickBusiness() async {
     final picked = await showAppPickerSheet<String>(
       context: context,
-      title: 'What do you sell?',
+      title: tr('What do you sell?'),
       selected: _business,
-      searchHint: 'Search',
+      searchHint: tr('Search'),
       options: [
         for (final t in BusinessTypes.all)
-          PickerOption(t.name, t.name, icon: t.icon),
+          PickerOption(t.name, t.label, icon: t.icon),
       ],
     );
     if (picked == null || !mounted) return;
@@ -123,15 +124,16 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
     );
     context.read<ShopBloc>().add(UpdateShopEvent(shop));
     if (_business != base.businessType) {
-      for (final c in BusinessTypes.byName(_business)?.categories ?? const []) {
+      for (final c
+          in BusinessTypes.byName(_business)?.localCategories ?? const []) {
         await ProductCatalogPrefs.addCategory(c);
       }
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-        content: Text('Shop details saved'),
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Shop details saved')),
         backgroundColor: AppTheme.successColor,
         behavior: SnackBarBehavior.floating,
       ));
@@ -157,7 +159,7 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: AppButton(
-                label: 'Save changes',
+                label: tr('Save changes'),
                 icon: Icons.check_rounded,
                 onPressed: _valid && !_saving ? _save : null,
               ),
@@ -173,7 +175,7 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Back',
+                      tooltip: tr('Back'),
                       onPressed: () => context.canPop()
                           ? context.pop()
                           : context.go('/manage'),
@@ -182,7 +184,7 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                     ),
                     Expanded(
                       child: Text(
-                        'Shop details',
+                        tr('Shop details'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -206,11 +208,11 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       decoration: shopField(
-                              context, 'Shop name', 'e.g. Mama Neema Shop',
+                              context, tr('Shop name'), tr('e.g. Mama Neema Shop'),
                               icon: Icons.storefront_outlined)
                           .copyWith(
                         errorText: _name.text.trim().isEmpty
-                            ? 'Your shop needs a name'
+                            ? tr('Your shop needs a name')
                             : null,
                       ),
                     ),
@@ -219,7 +221,7 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       decoration: shopField(
-                          context, 'Phone', 'e.g. 0712 345 678',
+                          context, tr('Phone'), 'e.g. 0712 345 678',
                           icon: Icons.call_outlined),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -227,34 +229,34 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                       controller: _address1,
                       textCapitalization: TextCapitalization.words,
                       decoration: shopField(
-                          context, 'Area', 'e.g. Kariakoo, Dar es Salaam',
+                          context, tr('Area'), tr('e.g. Kariakoo, Dar es Salaam'),
                           icon: Icons.place_outlined),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextField(
                       controller: _address2,
                       textCapitalization: TextCapitalization.words,
-                      decoration: shopField(context, 'Street or landmark',
-                          'Optional, e.g. Opposite the market',
+                      decoration: shopField(context, tr('Street or landmark'),
+                          tr('Optional, e.g. Opposite the market'),
                           icon: Icons.signpost_outlined),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     MenuGroup(children: [
                       MenuTile(
                         icon: type?.icon ?? Icons.category_outlined,
-                        title: 'What you sell',
-                        value: _business.isEmpty ? 'Choose' : _business,
+                        title: tr('What you sell'),
+                        value: _business.isEmpty ? tr('Choose') : _business,
                         onTap: _pickBusiness,
                       ),
                     ]),
-                    const SectionTitle('Ways to pay'),
+                    SectionTitle(tr('Ways to pay')),
                     if (_shop?.paymentMethods == null && !_paymentsTouched)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                         child: Text(
-                          'Checkout shows every way to pay. Turn on your '
+                          tr('Checkout shows every way to pay. Turn on your '
                           'mobile money networks to add Lipa numbers to '
-                          'receipts.',
+                          'receipts.'),
                           style: TextStyle(
                             fontSize: 14,
                             height: 1.35,
@@ -266,21 +268,21 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                       choices: _payments,
                       onChanged: () => setState(() => _paymentsTouched = true),
                     ),
-                    const SectionTitle('VAT'),
+                    SectionTitle(tr('VAT')),
                     VatOptions(
                       registered: _vat,
                       tin: _tin,
                       vrn: _vrn,
                       onChanged: (v) => setState(() => _vat = v),
                     ),
-                    const SectionTitle('Receipt message'),
+                    SectionTitle(tr('Receipt message')),
                     TextField(
                       controller: _footer,
                       maxLines: 2,
                       inputFormatters: [LengthLimitingTextInputFormatter(150)],
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: shopField(context, 'Bottom of the receipt',
-                          'e.g. Asante, karibu tena!'),
+                      decoration: shopField(context, tr('Bottom of the receipt'),
+                          tr('e.g. Asante, karibu tena!')),
                     ),
                   ],
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/repositories/printer_repository.dart';
 import 'printer_event.dart';
 import 'printer_state.dart';
+import '../../../../core/l10n/l10n.dart';
 
 class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
   final PrinterRepository repository;
@@ -33,7 +34,7 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
       if (devices.isEmpty) {
         emit(state.copyWith(
           status: PrinterStatus.scanFailure,
-          errorMessage: 'No paired devices found.',
+          errorMessage: tr('No paired devices found.'),
           devices: [],
         ));
         return;
@@ -59,7 +60,7 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
       if (!connected) {
         emit(state.copyWith(
           status: PrinterStatus.scanFailure,
-          errorMessage: 'Could not connect to any paired device.',
+          errorMessage: tr('Could not connect to any paired device.'),
           devices: devices,
         ));
       }
@@ -76,6 +77,14 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
     emit(state.copyWith(status: PrinterStatus.scanning, clearError: true));
     try {
       final devices = await repository.scanDevices();
+      if (devices.isEmpty) {
+        emit(state.copyWith(
+          status: PrinterStatus.scanFailure,
+          errorMessage: tr('No paired devices found.'),
+          devices: [],
+        ));
+        return;
+      }
       emit(state.copyWith(
         status: PrinterStatus.scanSuccess,
         devices: devices,
@@ -102,7 +111,7 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
     } else {
       emit(state.copyWith(
         status: PrinterStatus.connectionFailure,
-        errorMessage: 'Failed to connect to printer',
+        errorMessage: tr('Failed to connect to printer'),
       ));
     }
   }
@@ -119,8 +128,13 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
 
   Future<void> _onTestPrint(
       TestPrintEvent event, Emitter<PrinterState> emit) async {
-    emit(state.copyWith(status: PrinterStatus.testPrinting));
-    await repository.testPrint(event.shopName);
-    emit(state.copyWith(status: PrinterStatus.scanSuccess));
+    emit(state.copyWith(status: PrinterStatus.testPrinting, clearError: true));
+    final ok = await repository.testPrint(event.shopName);
+    emit(ok
+        ? state.copyWith(status: PrinterStatus.testPrinted, clearError: true)
+        : state.copyWith(
+            status: PrinterStatus.connectionFailure,
+            errorMessage: tr('The printer did not answer. Is it switched on '
+                'and close by?')));
   }
 }

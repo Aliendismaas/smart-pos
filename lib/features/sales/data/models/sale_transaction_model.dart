@@ -1,4 +1,6 @@
 import 'package:hive/hive.dart';
+import '../../domain/entities/sale_charge.dart';
+import '../../domain/entities/sale_points.dart';
 import '../../domain/entities/sale_transaction.dart';
 import 'sale_item_model.dart';
 
@@ -45,6 +47,22 @@ class SaleTransactionModel extends SaleTransaction {
   @HiveField(9)
   final String? servedByName;
 
+  @override
+  @HiveField(10)
+  final String? returnOfId;
+
+  @override
+  @HiveField(11)
+  final String? returnNote;
+
+  /// [charges] as plain maps, so no extra adapter is needed.
+  @HiveField(12)
+  final List<Map> chargeMaps;
+
+  /// [points] as a plain map.
+  @HiveField(13)
+  final Map? pointsMap;
+
   SaleTransactionModel({
     required this.id,
     required this.dateTime,
@@ -56,6 +74,10 @@ class SaleTransactionModel extends SaleTransaction {
     this.customerName,
     this.servedById,
     this.servedByName,
+    this.returnOfId,
+    this.returnNote,
+    this.chargeMaps = const [],
+    this.pointsMap,
   }) : super(
           id: id,
           dateTime: dateTime,
@@ -67,6 +89,10 @@ class SaleTransactionModel extends SaleTransaction {
           customerName: customerName,
           servedById: servedById,
           servedByName: servedByName,
+          returnOfId: returnOfId,
+          returnNote: returnNote,
+          charges: SaleCharge.listFrom(chargeMaps),
+          points: SalePoints.tryParse(pointsMap),
         );
 
   factory SaleTransactionModel.fromEntity(SaleTransaction transaction) {
@@ -83,6 +109,10 @@ class SaleTransactionModel extends SaleTransaction {
       customerName: transaction.customerName,
       servedById: transaction.servedById,
       servedByName: transaction.servedByName,
+      returnOfId: transaction.returnOfId,
+      returnNote: transaction.returnNote,
+      chargeMaps: [for (final c in transaction.charges) c.toMap()],
+      pointsMap: transaction.points?.toMap(),
     );
   }
 }

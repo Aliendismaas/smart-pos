@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/error/failure.dart';
+import 'package:billing_app/core/services/google_auth.dart';
+import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
 import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
@@ -15,6 +17,9 @@ import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/product/domain/usecases/product_usecases.dart';
 import 'package:billing_app/features/product/presentation/bloc/product_bloc.dart';
 import 'package:billing_app/features/product/presentation/product_catalog.dart';
+import 'package:billing_app/features/expenses/data/models/expense_model.dart';
+import 'package:billing_app/features/sales/data/models/sale_item_model.dart';
+import 'package:billing_app/features/sales/data/models/sale_transaction_model.dart';
 import 'package:billing_app/features/sales/domain/entities/sale_item.dart';
 import 'package:billing_app/features/sales/domain/entities/sale_transaction.dart';
 import 'package:billing_app/features/sales/domain/repositories/sales_repository.dart';
@@ -37,6 +42,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'support/memory_products.dart';
+import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
 
 class _Shops implements ShopRepository {
@@ -129,6 +135,36 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 AppButton _button(WidgetTester tester, String label) =>
     tester.widget<AppButton>(find.widgetWithText(AppButton, label));
 
+/// Every box signing in and the first sync touch, in memory. Returns the
+/// settings box.
+Future<Box?> _openSyncBoxes(WidgetTester tester) => tester.runAsync(() async {
+      Hive.registerAdapter(ProductModelAdapter(), override: true);
+      Hive.registerAdapter(ShopModelAdapter(), override: true);
+      Hive.registerAdapter(SaleItemModelAdapter(), override: true);
+      Hive.registerAdapter(SaleTransactionModelAdapter(), override: true);
+      Hive.registerAdapter(ExpenseModelAdapter(), override: true);
+      final empty = Uint8List(0);
+      await Hive.openBox<ProductModel>(HiveDatabase.productBoxName,
+          bytes: empty);
+      await Hive.openBox<ShopModel>(HiveDatabase.shopBoxName, bytes: empty);
+      await Hive.openBox<SaleTransactionModel>(HiveDatabase.salesBoxName,
+          bytes: empty);
+      await Hive.openBox<ExpenseModel>(HiveDatabase.expensesBoxName,
+          bytes: empty);
+      for (final name in [
+        HiveDatabase.syncQueueBoxName,
+        HiveDatabase.dayBookBoxName,
+        HiveDatabase.customersBoxName,
+        HiveDatabase.inventoryBoxName,
+        HiveDatabase.staffBoxName,
+        HiveDatabase.invoicesBoxName,
+        HiveDatabase.safetyBoxName,
+      ]) {
+        await Hive.openBox(name, bytes: empty);
+      }
+      return Hive.openBox(HiveDatabase.settingsBoxName, bytes: empty);
+    });
+
 void main() {
   group('shop settings', () {
     test('payment methods, VAT and receipt lines', () {
@@ -149,13 +185,6 @@ void main() {
       expect(ReceiptExtras.taxIds(_vatShop.copyWith(vatRegistered: false)),
           isEmpty);
       expect(ReceiptExtras.lipaLines(_vatShop), ['Lipa M-Pesa: 5123456']);
-      expect(
-        ReceiptExtras.printFooter(_vatShop, 11800),
-        'TIN: 123-456-789\nVRN: 40-012345-A\n'
-        'VAT 18% included: TZS 1,800\nLipa M-Pesa: 5123456\n'
-        'Asante, karibu tena!',
-      );
-      expect(ReceiptExtras.printFooter(legacy, 5000), '');
     });
 
     test('payment choices round trip', () {
@@ -248,13 +277,16 @@ void main() {
     for (final c in layoutCases) {
       testWidgets('onboarding works and fits: ${c.name}', (tester) async {
         setScreen(tester, c.size, c.scale);
+        final server = FakeSyncServer();
+        SyncService.client = server.client;
+        SyncService.autoSync = false;
+        addTearDown(GoogleAuth.reset);
         final shops = _Shops();
         final shopBloc = ShopBloc(
           getShopUseCase: GetShopUseCase(shops),
           updateShopUseCase: UpdateShopUseCase(shops),
         )..add(LoadShopEvent());
-        final settings = await tester.runAsync(() =>
-            Hive.openBox(HiveDatabase.settingsBoxName, bytes: Uint8List(0)));
+        final settings = await _openSyncBoxes(tester);
 
         final router = GoRouter(
           initialLocation: '/welcome',
@@ -320,12 +352,12 @@ void main() {
 
         // VAT: registered needs a 9-digit TIN.
         expect(find.text('Are you registered for VAT?'), findsOneWidget);
-        expect(_button(tester, 'Start selling').onPressed, isNull);
+        expect(_button(tester, 'Continue').onPressed, isNull);
         await _tap(tester, find.text('Yes, registered'));
         await tester.enterText(find.widgetWithText(TextField, 'TIN'), '1234');
         await tester.pumpAndSettle();
         expect(find.text('A TIN has 9 digits'), findsOneWidget);
-        expect(_button(tester, 'Start selling').onPressed, isNull);
+        expect(_button(tester, 'Continue').onPressed, isNull);
         await tester.enterText(
             find.widgetWithText(TextField, 'TIN'), '123-456-789');
         await tester.pumpAndSettle();
@@ -336,11 +368,39 @@ void main() {
         await _tap(tester, find.byTooltip('Back'));
         expect(find.text('5123456'), findsOneWidget);
         await _tap(tester, find.text('Continue'));
-        await _tap(tester, find.text('Start selling'));
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await _tap(tester, find.text('Continue'));
+
+        // The online account: Continue with Google starts the free trial.
+        expect(find.text('Create your free account'), findsOneWidget);
+        expect(find.text('Free trial'), findsOneWidget);
+        expectNoOverflow(tester, 'account');
+        await screenshot(tester, shot, 'onb_account_${c.name}');
+
+        // Google says no: the error shows and nothing is finished.
+        GoogleAuth.getIdToken = () async => throw const GoogleAuthError(
+            "Google sign-in isn't set up for this version of the app yet.");
+        await _tap(tester, find.byKey(const ValueKey('google-button')));
+        expect(find.byKey(const ValueKey('onboarding-account-error')),
+            findsOneWidget);
+        expect(settings!.get(Onboarding.doneKey), isNull);
+        expectNoOverflow(tester, 'account error');
+
+        GoogleAuth.getIdToken =
+            () async => 'google|g7|neema@gmail.com|Neema Mushi';
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('google-button')));
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        });
         await tester.pumpAndSettle();
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pumpAndSettle(const Duration(seconds: 3));
 
         expect(find.text('Home stub'), findsOneWidget);
+        expect(SyncService.isConnected, isTrue);
+        // The account is made with the shop's name and phone.
+        expect(server.accounts['neema@gmail.com']!['business'],
+            'Mama Neema Shop');
         final s = shops.saved!;
         expect(s.name, 'Mama Neema Shop');
         expect(s.phoneNumber, '0712345678');
@@ -350,14 +410,15 @@ void main() {
         expect(s.lipaNumbers, {'M-Pesa': '5123456'});
         expect(s.vatRegistered, isTrue);
         expect(s.tin, '123-456-789');
-        expect(settings!.get(Onboarding.doneKey), isTrue);
+        expect(settings.get(Onboarding.doneKey), isTrue);
         expect(ProductCatalogPrefs.categories(const []),
             containsAll(['Cooking oil', 'Soap & cleaning']));
 
+        await tester.runAsync(SyncService.disconnect);
         await tester.pumpWidget(const SizedBox());
         await tester.runAsync(() async {
           await shopBloc.close();
-          await settings.close();
+          await Hive.close();
         });
       });
     }

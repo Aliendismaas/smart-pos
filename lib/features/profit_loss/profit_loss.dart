@@ -38,6 +38,9 @@ class ProfitLoss {
   /// Cost of stock damaged, expired, lost or used by the shop.
   final double writeOffs;
 
+  /// Money given back on returns (positive), already taken off [sales].
+  final double returns;
+
   const ProfitLoss({
     required this.month,
     required this.sales,
@@ -50,6 +53,7 @@ class ProfitLoss {
     required this.unitsWithoutCost,
     required this.salesWithoutCost,
     this.writeOffs = 0,
+    this.returns = 0,
   });
 
   double get grossProfit => sales - costOfItems;
@@ -69,20 +73,26 @@ class ProfitLoss {
     List<StockMove> stockMoves = const [],
   }) {
     var total = 0.0, cost = 0.0, credit = 0.0, uncostedSales = 0.0;
+    var returned = 0.0;
     var bills = 0, uncosted = 0;
     for (final sale in sales) {
       if (!_inMonth(sale.dateTime, month)) continue;
       total += sale.totalAmount;
-      bills++;
+      // Returns come off sales and cost; they aren't bills.
+      if (sale.isReturn) {
+        returned -= sale.totalAmount;
+      } else {
+        bills++;
+      }
       if (sale.isPayLater) credit += sale.totalAmount;
       // Line totals are before the discount; scale them to what was paid.
       final lines = sale.items.fold<double>(0, (sum, i) => sum + i.total);
-      final paidRatio = lines > 0 ? sale.totalAmount / lines : 1.0;
+      final paidRatio = lines != 0 ? sale.itemsPaid / lines : 1.0;
       for (final item in sale.items) {
         if (item.costPrice > 0) {
           cost += item.costPrice * item.quantity;
         } else {
-          uncosted += item.quantity;
+          uncosted += item.count;
           uncostedSales += item.total * paidRatio;
         }
       }
@@ -112,6 +122,7 @@ class ProfitLoss {
     return ProfitLoss(
       month: DateTime(month.year, month.month),
       writeOffs: writeOffs,
+      returns: returned,
       sales: total,
       bills: bills,
       costOfItems: cost,

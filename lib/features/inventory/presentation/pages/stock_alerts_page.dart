@@ -8,9 +8,13 @@ import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
+import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
 import '../stock_summary.dart';
 import '../widgets/inventory_widgets.dart';
+import 'move_stock_page.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 /// Products that are out of stock or running low, with how fast they sell.
 /// Route: /inventory/alerts.
@@ -24,10 +28,10 @@ class StockAlertsPage extends StatelessWidget {
     final cubit = context.read<InventoryCubit>();
     final products = context.read<ProductBloc>();
     final messenger = ScaffoldMessenger.of(context);
-    final result = await showAppSheet<int>(
+    final result = await showAppSheet<double>(
       context: context,
-      title: 'Alert for ${p.name}',
-      subtitle: 'Warn me when stock is at or below this many.',
+      title: tr('Alert for {name}', {'name': p.name}),
+      subtitle: tr('Warn me when stock is at or below this many.'),
       builder: (_) => _LevelBody(product: p),
     );
     if (result == null) return;
@@ -37,8 +41,8 @@ class StockAlertsPage extends StatelessWidget {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(result < 0
-            ? 'Alert level reset for ${p.name}'
-            : 'Alert at $result for ${p.name}'),
+            ? tr('Alert level reset for {name}', {'name': p.name})
+            : tr('Alert at {result} for {name}', {'result': formatQty(result), 'name': p.name})),
         backgroundColor: AppTheme.successColor,
         behavior: SnackBarBehavior.floating,
       ));
@@ -52,6 +56,17 @@ class StockAlertsPage extends StatelessWidget {
     final s = StockSummary.of(products);
     final sold = unitsSold(sales, now: now ?? DateTime.now());
     final all = [...s.out, ...s.low];
+    final bring = context
+        .select((InventoryCubit c) => c.state.book)
+        .toBring(products);
+
+    /// Enough to get the shop back above the alert level, from each place.
+    void moveFrom(StockPlace place) => context.push('/inventory/move',
+        extra: MoveStart(from: place, units: {
+          for (final b in bring)
+            if (b.from.id == place.id)
+              b.product: (b.product.alertLevel * 2).clamp(1, double.infinity),
+        }));
 
     Widget row(Product p) => _AlertRow(
           product: p,
@@ -66,40 +81,70 @@ class StockAlertsPage extends StatelessWidget {
         bottom: false,
         child: Column(
           children: [
-            const InventoryHeader(title: 'Stock alerts'),
+            InventoryHeader(title: tr('Stock alerts')),
             Expanded(
-              child: all.isEmpty
-                  ? const Center(
+              child: all.isEmpty && bring.isEmpty
+                  ? Center(
                       child: EmptyState(
                         icon: Icons.check_circle_outline_rounded,
-                        title: 'Everything is stocked',
-                        message: 'Products that run low will show here.',
+                        title: tr('Everything is stocked'),
+                        message: tr('Products that run low will show here.'),
                       ),
                     )
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(
                           AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
                       children: [
+                        if (bring.isNotEmpty) ...[
+                          SectionTitle(tr('Bring to the shop ({count})', {'count': bring.length}),
+                              padding: const EdgeInsets.fromLTRB(4, 4, 4, 12)),
+                          MenuGroup(children: [
+                            for (final b in bring)
+                              MenuTile(
+                                key: ValueKey('bring-${b.product.id}'),
+                                icon: Icons.swap_horiz_rounded,
+                                title: b.product.name,
+                                subtitle: tr('{n} in {place}', {
+                                  'n': qtyWithUnit(b.there, b.product.unit),
+                                  'place': b.from.name,
+                                }),
+                                onTap: () => moveFrom(b.from),
+                              ),
+                          ]),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        if (all.isNotEmpty) ...[
                         AppButton(
+                          key: const ValueKey('order-low'),
+                          label: tr('Order from a supplier'),
+                          icon: Icons.local_shipping_outlined,
+                          onPressed: () => context
+                              .push('/inventory/orders/new', extra: all),
+                        ),
+                        const SizedBox(height: 10),
+                        AppButton(
+                          style: AppButtonStyle.secondary,
                           label: all.length == 1
-                              ? 'Restock it'
-                              : 'Restock all ${all.length}',
+                              ? tr('Restock it')
+                              : tr('Restock all {count}', {'count': all.length}),
                           icon: Icons.move_to_inbox_outlined,
                           onPressed: () =>
                               context.push('/inventory/receive', extra: all),
                         ),
+                        ],
                         if (s.out.isNotEmpty) ...[
-                          SectionTitle('Out of stock (${s.out.length})'),
+                          SectionTitle(tr('Out of stock ({count})', {'count': s.out.length})),
                           MenuGroup(children: [for (final p in s.out) row(p)]),
                         ],
                         if (s.low.isNotEmpty) ...[
-                          SectionTitle('Running low (${s.low.length})'),
+                          SectionTitle(tr('Running low ({count})', {'count': s.low.length})),
                           MenuGroup(children: [for (final p in s.low) row(p)]),
                         ],
+                        if (all.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(6, 14, 6, 0),
                           child: Text(
-                            'Tap a product to change when it alerts.',
+                            tr('Tap a product to change when it alerts.'),
                             style: TextStyle(
                                 fontSize: 13, color: colors.textSecondary),
                           ),
@@ -116,7 +161,7 @@ class StockAlertsPage extends StatelessWidget {
 
 class _AlertRow extends StatelessWidget {
   final Product product;
-  final int soldLately;
+  final double soldLately;
   final VoidCallback onTap;
   final VoidCallback onRestock;
 
@@ -161,7 +206,7 @@ class _AlertRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${stockLabel(p)} · alert at ${p.alertLevel}',
+                    tr('{p} · alert at {alertLevel}', {'p': stockLabel(p), 'alertLevel': formatQty(p.alertLevel)}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -171,8 +216,8 @@ class _AlertRow extends StatelessWidget {
                   ),
                   Text(
                     soldLately == 0
-                        ? 'No sales in 30 days'
-                        : 'Sold $soldLately in 30 days',
+                        ? tr('No sales in 30 days')
+                        : tr('Sold {soldLately} in 30 days', {'soldLately': qtyWithUnit(soldLately, product.unit)}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: colors.textSecondary),
@@ -182,7 +227,7 @@ class _AlertRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             IconButton(
-              tooltip: 'Restock ${p.name}',
+              tooltip: tr('Restock {name}', {'name': p.name}),
               onPressed: onRestock,
               style: IconButton.styleFrom(backgroundColor: colors.accentSoft),
               icon: Icon(Icons.add_rounded, color: colors.accent),
@@ -205,10 +250,13 @@ class _LevelBody extends StatefulWidget {
 }
 
 class _LevelBodyState extends State<_LevelBody> {
-  late final _level =
-      TextEditingController(text: '${widget.product.alertLevel}');
+  late final _level = TextEditingController(
+      text: plainQty(widget.product.alertLevel));
 
-  int get _value => int.tryParse(_level.text.trim()) ?? 0;
+  double get _value => parseQty(_level.text) ?? 0;
+
+  void _set(double v) =>
+      setState(() => _level.text = plainQty(v < 0 ? 0 : v));
 
   @override
   void dispose() {
@@ -228,16 +276,15 @@ class _LevelBodyState extends State<_LevelBody> {
           Center(
             child: QuantityStepper(
               controller: _level,
-              onMinus: _value > 0
-                  ? () => setState(() => _level.text = '${_value - 1}')
-                  : null,
-              onPlus: () => setState(() => _level.text = '${_value + 1}'),
+              decimal: widget.product.allowsDecimals,
+              onMinus: _value > 0 ? () => _set(_value - 1) : null,
+              onPlus: () => _set(_value + 1),
               onChanged: () => setState(() {}),
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Now ${stockLabel(widget.product)}.',
+            tr('Now {product}.', {'product': stockLabel(widget.product)}),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: colors.textSecondary),
           ),
@@ -247,7 +294,7 @@ class _LevelBodyState extends State<_LevelBody> {
               if (widget.product.reorderLevel != null) ...[
                 Expanded(
                   child: AppButton(
-                    label: 'Use ${Product.lowStockThreshold}',
+                    label: tr('Use {lowStockThreshold}', {'lowStockThreshold': Product.lowStockThreshold}),
                     style: AppButtonStyle.secondary,
                     onPressed: () => Navigator.of(context).pop(-1),
                   ),
@@ -256,7 +303,7 @@ class _LevelBodyState extends State<_LevelBody> {
               ],
               Expanded(
                 child: AppButton(
-                  label: 'Save',
+                  label: tr('Save'),
                   icon: Icons.check_rounded,
                   onPressed: () => Navigator.of(context).pop(_value),
                 ),

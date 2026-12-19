@@ -538,7 +538,11 @@ void main() {
         _clearSnacks(tester);
         await tester.pumpAndSettle();
         expect(find.text('TZS 6,000'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('Paid · Mobile money'), 200,
+            scrollable: find.byType(Scrollable).last);
         expect(find.text('Paid · Mobile money'), findsOneWidget);
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, 5000));
+        await tester.pumpAndSettle();
         expect(customers.state.payments.single.method, 'Mobile Money');
 
         // Paying too much is allowed, with a warning; then she pays the rest

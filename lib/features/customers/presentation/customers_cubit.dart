@@ -43,6 +43,19 @@ class CustomersCubit extends Cubit<CustomersState> {
     return customer;
   }
 
+  /// Adds several at once, e.g. from the phone's contacts.
+  Future<List<Customer>> addAll(
+      List<({String name, String phone})> people) async {
+    final added = [
+      for (final p in people) Customer.create(name: p.name, phone: p.phone),
+    ];
+    for (final c in added) {
+      await _store.saveCustomer(c);
+    }
+    load();
+    return added;
+  }
+
   Future<void> update(Customer customer) async {
     await _store.saveCustomer(customer);
     load();
@@ -52,9 +65,6 @@ class CustomersCubit extends Cubit<CustomersState> {
   /// name saved on each sale.
   Future<void> delete(String id) async {
     await _store.deleteCustomer(id);
-    for (final p in state.payments.where((p) => p.customerId == id)) {
-      await _store.deletePayment(p.id);
-    }
     load();
   }
 
@@ -64,6 +74,7 @@ class CustomersCubit extends Cubit<CustomersState> {
     required String method,
     String note = '',
     DateTime? time,
+    String? invoiceId,
   }) async {
     final payment = DebtPayment.create(
       customerId: customerId,
@@ -71,6 +82,7 @@ class CustomersCubit extends Cubit<CustomersState> {
       method: method,
       note: note,
       time: time,
+      invoiceId: invoiceId,
     );
     await _store.savePayment(payment);
     load();

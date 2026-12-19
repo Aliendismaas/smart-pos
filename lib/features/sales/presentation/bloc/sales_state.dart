@@ -4,7 +4,9 @@ class TopProduct {
   final String productId;
   final String productName;
   final double totalRevenue;
-  final int totalUnits;
+
+  /// In product units (a box of 24 counts 24).
+  final double totalUnits;
 
   const TopProduct({
     required this.productId,
@@ -59,7 +61,8 @@ class SalesState extends Equatable {
         .where((s) =>
             s.dateTime.year == now.year &&
             s.dateTime.month == now.month &&
-            s.dateTime.day == now.day)
+            s.dateTime.day == now.day &&
+            !s.isReturn)
         .length;
   }
 
@@ -74,8 +77,10 @@ class SalesState extends Equatable {
   int get monthCount {
     final now = DateTime.now();
     return allSales
-        .where(
-            (s) => s.dateTime.year == now.year && s.dateTime.month == now.month)
+        .where((s) =>
+            s.dateTime.year == now.year &&
+            s.dateTime.month == now.month &&
+            !s.isReturn)
         .length;
   }
 
@@ -88,13 +93,16 @@ class SalesState extends Equatable {
 
   int get yearCount {
     final now = DateTime.now();
-    return allSales.where((s) => s.dateTime.year == now.year).length;
+    return allSales
+        .where((s) => s.dateTime.year == now.year && !s.isReturn)
+        .length;
   }
 
   double get allTimeTotal =>
       allSales.fold(0.0, (sum, s) => sum + s.totalAmount);
 
-  int get allTimeCount => allSales.length;
+  /// Sales only; returns lower the totals but aren't orders.
+  int get allTimeCount => allSales.where((s) => !s.isReturn).length;
 
   List<TopProduct> get topProducts {
     final Map<String, TopProduct> map = {};
@@ -102,7 +110,7 @@ class SalesState extends Equatable {
       // Line totals are before any discount; scale them so revenue matches
       // what was actually paid (also corrects older discounted sales).
       final linesTotal = sale.items.fold<double>(0, (sum, i) => sum + i.total);
-      final paidRatio = linesTotal > 0 ? sale.totalAmount / linesTotal : 1.0;
+      final paidRatio = linesTotal != 0 ? sale.itemsPaid / linesTotal : 1.0;
       for (final item in sale.items) {
         final revenue = item.total * paidRatio;
         final existing = map[item.productId];
@@ -111,14 +119,14 @@ class SalesState extends Equatable {
             productId: item.productId,
             productName: item.productName,
             totalRevenue: existing.totalRevenue + revenue,
-            totalUnits: existing.totalUnits + item.quantity,
+            totalUnits: existing.totalUnits + item.stockUnits,
           );
         } else {
           map[item.productId] = TopProduct(
             productId: item.productId,
             productName: item.productName,
             totalRevenue: revenue,
-            totalUnits: item.quantity,
+            totalUnits: item.stockUnits,
           );
         }
       }

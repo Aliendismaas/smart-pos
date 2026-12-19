@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'config/routes/app_routes.dart';
 import 'core/data/hive_database.dart';
+import 'core/l10n/l10n.dart';
 import 'core/service_locator.dart' as di;
+import 'core/services/device_name.dart';
 import 'core/sync/sync_refresher.dart';
 import 'core/theme/app_theme.dart';
+import 'features/backup/backup_service.dart';
+import 'features/backup/drive_backup.dart';
+import 'features/businesses/business_scope.dart';
+import 'features/safety/activity_log.dart';
+import 'features/safety/recycle_bin.dart';
 import 'features/staff/staff.dart';
 import 'core/widgets/theme_reveal.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
@@ -18,17 +27,40 @@ import 'features/sales/presentation/bloc/sales_bloc.dart';
 import 'features/expenses/presentation/bloc/expense_bloc.dart';
 import 'features/customers/presentation/customers_cubit.dart';
 import 'features/inventory/presentation/inventory_cubit.dart';
+import 'features/invoices/data/invoice_service.dart';
+import 'features/invoices/presentation/invoices_cubit.dart';
+import 'features/reminders/reminder_watcher.dart';
+import 'features/subscription/subscription.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   await HiveDatabase.init();
+  await L10n.load();
+  SubscriptionStore.load();
   await di.init();
-  runApp(const MyApp());
+  await loadDeviceName();
+  runApp(BusinessScope(
+    makeRouter: (location) => buildAppRouter(initialLocation: location),
+    builder: (context, router) => MyApp(router: router),
+    chores: _dailyChores,
+  ));
 }
 
+/// Once a day, after the app has settled: a restore point on this phone
+/// and, if turned on, a Google Drive backup.
+Future<void> _dailyChores() async {
+  await BackupService.dailyRestorePoint();
+  await DriveBackup.dailyBackup();
+  await RecycleBin.prune();
+  await ActivityLog.prune();
+}
+
+/// The app for the business that is open (see [BusinessScope]).
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final GoRouter router;
+
+  const MyApp({super.key, required this.router});
 
   @override
   Widget build(BuildContext context) {
@@ -53,16 +85,26 @@ class MyApp extends StatelessWidget {
         BlocProvider<CustomersCubit>(create: (context) => CustomersCubit()),
         BlocProvider<InventoryCubit>(
             create: (context) => InventoryCubit(products: di.sl())),
+        BlocProvider<InvoicesCubit>(
+            create: (context) => InvoicesCubit(
+                InvoiceService(sales: di.sl(), products: di.sl()))),
       ],
-      child: SyncRefresher(
+      child: ReminderWatcher(
+        router: router,
+        child: SyncRefresher(
         child: StaffLockWatcher(
         child: ThemeReveal(
         child: ValueListenableBuilder(
         valueListenable: Hive.box(HiveDatabase.settingsBoxName).listenable(keys: ['dark_mode']),
         builder: (context, box, child) {
           final isDarkMode = box.get('dark_mode', defaultValue: false) as bool;
-          return MaterialApp.router(
+          return ValueListenableBuilder<AppLanguage>(
+            valueListenable: L10n.language,
+            builder: (context, language, _) => MaterialApp.router(
             title: 'Smart POS',
+            locale: language.locale,
+            supportedLocales: [for (final l in AppLanguage.values) l.locale],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
@@ -70,10 +112,14 @@ class MyApp extends StatelessWidget {
             themeAnimationCurve: Curves.easeInOutCubic,
             routerConfig: router,
             debugShowCheckedModeBanner: false,
+            builder: (context, child) =>
+                LanguageRebuilder(child: child ?? const SizedBox()),
+            ),
           );
         },
       ),
         ),
+      ),
       ),
       ),
     );

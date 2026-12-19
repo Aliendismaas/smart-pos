@@ -19,7 +19,7 @@ class SaleItemModel extends SaleItem {
 
   @override
   @HiveField(3)
-  final int quantity;
+  final double quantity;
 
   @override
   @HiveField(4)
@@ -29,6 +29,14 @@ class SaleItemModel extends SaleItem {
   @HiveField(5)
   final double costPrice;
 
+  @override
+  @HiveField(6)
+  final String unit;
+
+  @override
+  @HiveField(7)
+  final double perUnit;
+
   const SaleItemModel({
     required this.productId,
     required this.productName,
@@ -36,6 +44,8 @@ class SaleItemModel extends SaleItem {
     required this.quantity,
     required this.total,
     this.costPrice = 0,
+    this.unit = '',
+    this.perUnit = 1,
   }) : super(
           productId: productId,
           productName: productName,
@@ -43,6 +53,8 @@ class SaleItemModel extends SaleItem {
           quantity: quantity,
           total: total,
           costPrice: costPrice,
+          unit: unit,
+          perUnit: perUnit,
         );
 
   factory SaleItemModel.fromEntity(SaleItem item) {
@@ -53,6 +65,8 @@ class SaleItemModel extends SaleItem {
       quantity: item.quantity,
       total: item.total,
       costPrice: item.costPrice,
+      unit: item.unit,
+      perUnit: item.perUnit,
     );
   }
 }

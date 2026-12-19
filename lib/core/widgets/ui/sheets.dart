@@ -5,6 +5,7 @@ import '../../theme/pos_colors.dart';
 import 'controls.dart';
 import 'motion.dart';
 import 'surfaces.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Opens a floating rounded sheet with a drag handle, a title and a close
 /// button. [builder] builds the content below the title; long content
@@ -130,7 +131,7 @@ class SheetCloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Tooltip(
-      message: 'Close',
+      message: tr('Close'),
       child: Material(
         color: colors.stepperBg,
         shape: const CircleBorder(),
@@ -168,7 +169,7 @@ Future<T?> showAppPickerSheet<T>({
   required String title,
   required List<PickerOption<T>> options,
   T? selected,
-  String searchHint = 'Search',
+  String? searchHint,
   String? actionLabel,
   IconData actionIcon = Icons.add_rounded,
   VoidCallback? onAction,
@@ -179,7 +180,7 @@ Future<T?> showAppPickerSheet<T>({
     builder: (_) => _PickerBody<T>(
       options: options,
       selected: selected,
-      searchHint: searchHint,
+      searchHint: searchHint ?? tr('Search'),
       actionLabel: actionLabel,
       actionIcon: actionIcon,
       onAction: onAction,
@@ -239,7 +240,7 @@ class _PickerBodyState<T> extends State<_PickerBody<T>> {
               ? Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Nothing matches "$_query"',
+                    tr('Nothing matches "{query}"', {'query': _query}),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: colors.textSecondary),
                   ),
@@ -319,10 +320,14 @@ class _PickerRow<T> extends StatelessWidget {
               ),
               if (option.tag != null) ...[
                 const SizedBox(width: 8),
-                StatusTag(
-                  label: option.tag!,
-                  color: colors.textSecondary,
-                  background: colors.stepperBg,
+                // The name keeps at least half of a narrow row.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 130),
+                  child: StatusTag(
+                    label: option.tag!,
+                    color: colors.textSecondary,
+                    background: colors.stepperBg,
+                  ),
                 ),
               ],
               const SizedBox(width: 10),
@@ -369,27 +374,41 @@ Future<String?> showTextPromptSheet({
   required String hint,
   required String actionLabel,
   String? subtitle,
+  String initial = '',
+  TextInputType? keyboardType,
 }) {
   return showAppSheet<String>(
     context: context,
     title: title,
     subtitle: subtitle,
-    builder: (_) => _TextPromptBody(hint: hint, actionLabel: actionLabel),
+    builder: (_) => _TextPromptBody(
+      hint: hint,
+      actionLabel: actionLabel,
+      initial: initial,
+      keyboardType: keyboardType,
+    ),
   );
 }
 
 class _TextPromptBody extends StatefulWidget {
   final String hint;
   final String actionLabel;
+  final String initial;
+  final TextInputType? keyboardType;
 
-  const _TextPromptBody({required this.hint, required this.actionLabel});
+  const _TextPromptBody({
+    required this.hint,
+    required this.actionLabel,
+    this.initial = '',
+    this.keyboardType,
+  });
 
   @override
   State<_TextPromptBody> createState() => _TextPromptBodyState();
 }
 
 class _TextPromptBodyState extends State<_TextPromptBody> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void dispose() {
@@ -417,7 +436,11 @@ class _TextPromptBodyState extends State<_TextPromptBody> {
           TextField(
             controller: _controller,
             autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
+            keyboardType: widget.keyboardType,
+            autocorrect: widget.keyboardType != TextInputType.url,
+            textCapitalization: widget.keyboardType == TextInputType.url
+                ? TextCapitalization.none
+                : TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submit(),
@@ -456,7 +479,8 @@ Future<bool> showConfirmSheet({
   required String title,
   required String message,
   required String actionLabel,
-  String keepLabel = 'Keep',
+  String? keepLabel,
+  AppButtonStyle actionStyle = AppButtonStyle.danger,
 }) async {
   final yes = await showAppSheet<bool>(
     context: context,
@@ -468,7 +492,7 @@ Future<bool> showConfirmSheet({
         children: [
           Expanded(
             child: AppButton(
-              label: keepLabel,
+              label: keepLabel ?? tr('Keep'),
               style: AppButtonStyle.secondary,
               onPressed: () => Navigator.of(sheetContext).pop(false),
             ),
@@ -477,7 +501,7 @@ Future<bool> showConfirmSheet({
           Expanded(
             child: AppButton(
               label: actionLabel,
-              style: AppButtonStyle.danger,
+              style: actionStyle,
               onPressed: () => Navigator.of(sheetContext).pop(true),
             ),
           ),

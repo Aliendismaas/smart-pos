@@ -46,7 +46,7 @@ SaleTransaction _sale(String id, DateTime at, List<(String, int, double)> lines,
         productId: name,
         productName: name,
         price: price,
-        quantity: qty,
+        quantity: qty.toDouble(),
         total: qty * price,
       ),
   ];

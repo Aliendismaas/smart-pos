@@ -41,6 +41,12 @@ class ShopModel extends Shop {
   @override
   @HiveField(11)
   final String vrn;
+  @override
+  @HiveField(12)
+  final String receiptLayout;
+  @override
+  @HiveField(13)
+  final List<String> receiptHidden;
 
   const ShopModel({
     required this.name,
@@ -55,6 +61,8 @@ class ShopModel extends Shop {
     this.vatRegistered = false,
     this.tin = '',
     this.vrn = '',
+    this.receiptLayout = '',
+    this.receiptHidden = const [],
   }) : super(
           name: name,
           addressLine1: addressLine1,
@@ -68,6 +76,8 @@ class ShopModel extends Shop {
           vatRegistered: vatRegistered,
           tin: tin,
           vrn: vrn,
+          receiptLayout: receiptLayout,
+          receiptHidden: receiptHidden,
         );
 
   factory ShopModel.fromEntity(Shop shop) {
@@ -84,6 +94,8 @@ class ShopModel extends Shop {
       vatRegistered: shop.vatRegistered,
       tin: shop.tin,
       vrn: shop.vrn,
+      receiptLayout: shop.receiptLayout,
+      receiptHidden: shop.receiptHidden,
     );
   }
 

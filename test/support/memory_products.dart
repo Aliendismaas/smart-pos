@@ -45,10 +45,10 @@ class MemoryProductRepository implements ProductRepository {
   }
 
   @override
-  Future<Either<Failure, void>> adjustStock(String productId, int delta) async {
+  Future<Either<Failure, void>> adjustStock(String productId, double delta) async {
     final p = items[productId];
     if (p != null && p.trackStock) {
-      items[productId] = p.copyWith(stock: math.max(0, p.stock + delta));
+      items[productId] = p.copyWith(stock: math.max(0.0, p.stock + delta));
     }
     return const Right(null);
   }

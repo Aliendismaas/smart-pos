@@ -63,7 +63,7 @@ SaleItem _item(String name, double price, int qty, {double cost = 0}) =>
       productId: name,
       productName: name,
       price: price,
-      quantity: qty,
+      quantity: qty.toDouble(),
       total: price * qty,
       costPrice: cost,
     );

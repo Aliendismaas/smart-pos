@@ -7,14 +7,20 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../inventory/presentation/widgets/expiry_widgets.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../reminders/reminders.dart';
+import '../../../reminders/reminders_page.dart';
 import '../../../sales/domain/entities/sale_transaction.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../sales/presentation/dashboard_summary.dart';
 import '../../../staff/staff.dart';
 import '../../../onboarding/onboarding.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../subscription/subscription_banner.dart';
+import '../../../workers/pages/my_attendance_page.dart';
 
 /// First tab: today's numbers, stock alerts, shortcuts and recent sales.
 class HomeTabPage extends StatelessWidget {
@@ -37,25 +43,24 @@ class HomeTabPage extends StatelessWidget {
                   final name =
                       state is ShopLoaded ? state.shop.name.trim() : '';
                   return TabHeader(
-                    title: 'Home',
+                    title: tr('Home'),
                     leading: _ShopBadge(name: name),
                     actions: [
                       if (StaffSession.instance.enabled)
                         HeaderAction(
                           icon: Icons.lock_outline_rounded,
-                          tooltip: 'Lock and switch person',
+                          tooltip: tr('Lock and switch person'),
                           onPressed: StaffSession.instance.lock,
                         ),
-                      BlocBuilder<ProductBloc, ProductState>(
-                        buildWhen: (p, c) => p.products != c.products,
-                        builder: (context, state) => HeaderAction(
-                          icon: Icons.notifications_none_rounded,
-                          tooltip: 'Stock alerts',
-                          badge: _needsRestock(state.products).length,
-                          onPressed: () => context.go(
-                              _needsRestock(state.products).isEmpty
-                                  ? '/products'
-                                  : '/products?filter=restock'),
+                      ListenableBuilder(
+                        listenable: ReminderSettings.changes,
+                        builder: (context, _) => Builder(
+                          builder: (context) => HeaderAction(
+                            icon: Icons.notifications_none_rounded,
+                            tooltip: tr('Reminders'),
+                            badge: remindersNow(context, now: now).length,
+                            onPressed: () => context.push('/reminders'),
+                          ),
                         ),
                       ),
                     ],
@@ -68,13 +73,17 @@ class HomeTabPage extends StatelessWidget {
                   AppSpacing.page, 4, AppSpacing.page, bottom + 24),
               sliver: SliverList.list(
                 children: [
+                  const SubscriptionBanner(),
+                  const ClockInCard(),
                   if (StaffSession.instance.can(Permission.manageShop))
                     const _SetupCard(),
                   BlocBuilder<ProductBloc, ProductState>(
                     buildWhen: (p, c) => p.products != c.products,
                     builder: (context, state) => _StockBanner(
-                        needRestock: _needsRestock(state.products)),
+                        needRestock: _needsRestock(state.products), now: now),
                   ),
+                  if (StaffSession.instance.can(Permission.manageStock))
+                    _ExpiryBanner(now: now),
                   const SizedBox(height: 16),
                   BlocBuilder<SalesBloc, SalesState>(
                     buildWhen: (p, c) => p.allSales != c.allSales,
@@ -83,11 +92,11 @@ class HomeTabPage extends StatelessWidget {
                       now: now ?? DateTime.now(),
                     ),
                   ),
-                  const SectionTitle('Quick actions'),
+                  SectionTitle(tr('Quick actions')),
                   const _QuickActions(),
                   SectionTitle(
-                    'Recent sales',
-                    actionLabel: 'View all',
+                    tr('Recent sales'),
+                    actionLabel: tr('View all'),
                     onAction: () => context.go('/sales'),
                   ),
                   BlocBuilder<SalesBloc, SalesState>(
@@ -148,7 +157,7 @@ class _ShopBadge extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                name.isEmpty ? 'My shop' : name,
+                name.isEmpty ? tr('My shop') : name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -175,23 +184,31 @@ class _ShopBadge extends StatelessWidget {
 class _StockBanner extends StatelessWidget {
   final List<Product> needRestock;
 
-  const _StockBanner({required this.needRestock});
+  final DateTime? now;
+
+  const _StockBanner({required this.needRestock, this.now});
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final ok = needRestock.isEmpty;
+    // Not "all caught up" above the warning about expired stock.
+    if (ok &&
+        StaffSession.instance.can(Permission.manageStock) &&
+        expiryBook(context).expired(now ?? DateTime.now()).isNotEmpty) {
+      return const SizedBox.shrink();
+    }
     final out = needRestock.where((p) => p.isOutOfStock).length;
     final title = ok
-        ? 'You\'re all caught up'
+        ? tr('You\'re all caught up')
         : needRestock.length == 1
-            ? '1 product needs restocking'
-            : '${needRestock.length} products need restocking';
+            ? tr('1 product needs restocking')
+            : tr('{count} products need restocking', {'count': needRestock.length});
     final subtitle = ok
-        ? 'Stock levels look healthy'
+        ? tr('Stock levels look healthy')
         : out > 0
-            ? '$out out of stock · tap to see them'
-            : 'Running low · tap to see them';
+            ? tr('{out} out of stock · tap to see them', {'out': out})
+            : tr('Running low · tap to see them');
 
     return SectionCard(
       color: ok ? colors.successSoft : colors.warningSoft,
@@ -240,6 +257,74 @@ class _StockBanner extends StatelessWidget {
   }
 }
 
+/// Red or amber strip when stock has expired or soon will.
+class _ExpiryBanner extends StatelessWidget {
+  final DateTime? now;
+
+  const _ExpiryBanner({this.now});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final at = now ?? DateTime.now();
+    final book = expiryBook(context);
+    final expired = book.expired(at);
+    final soon = book.soon(at, ExpiryWarning.days);
+    if (expired.isEmpty && soon.isEmpty) return const SizedBox.shrink();
+    final bad = expired.isNotEmpty;
+    final names =
+        {for (final l in bad ? expired : soon) l.product.name}.join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SectionCard(
+        key: const ValueKey('expiry-banner'),
+        color: bad ? colors.dangerSoft : colors.warningSoft,
+        radius: AppRadius.field + 2,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => context.push('/inventory/expiry'),
+        child: Row(
+          children: [
+            Icon(
+              bad ? Icons.event_busy_rounded : Icons.event_note_rounded,
+              color: bad ? colors.danger : colors.warning,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    bad
+                        ? tr('Expired stock on the shelf')
+                        : trn(soon.length, '{n} batch expires soon',
+                            '{n} batches expire soon'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    names,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: colors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: colors.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TodayCard extends StatelessWidget {
   final List<SaleTransaction> sales;
   final DateTime now;
@@ -250,27 +335,30 @@ class _TodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
     final units = sales.fold<int>(
-        0, (sum, s) => sum + s.items.fold<int>(0, (n, i) => n + i.quantity));
-    final average = sales.isEmpty ? null : total / sales.length;
+        0, (sum, s) => sum + s.items.fold<int>(0, (n, i) => n + i.count));
+    // Returns lower the total but aren't orders.
+    final orders = sales.where((s) => !s.isReturn).length;
+    final average = orders == 0 ? null : total / orders;
 
     return HeroCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
-                child: Text(
-                  'Today',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                ),
+              Text(
+                tr('Today'),
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
-              HeroPill(label: DateFormat('EEE, d MMM').format(now)),
+              const SizedBox(width: 12),
+              Flexible(
+                  child: HeroPill(label: DateFormat('EEE, d MMM').format(now))),
             ],
           ),
           const SizedBox(height: 14),
           Text(
-            'Total sales',
+            tr('Total sales'),
             style: TextStyle(
                 fontSize: 14, color: Colors.white.withValues(alpha: 0.8)),
           ),
@@ -293,7 +381,7 @@ class _TodayCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(
-                'No sales yet today',
+                tr('No sales yet today'),
                 style: TextStyle(
                     fontSize: 13, color: Colors.white.withValues(alpha: 0.75)),
               ),
@@ -306,8 +394,8 @@ class _TodayCard extends StatelessWidget {
                 Expanded(
                   child: HeroStatTile(
                     icon: Icons.receipt_long_outlined,
-                    value: '${sales.length}',
-                    label: sales.length == 1 ? 'order' : 'orders',
+                    value: '$orders',
+                    label: orders == 1 ? tr('order') : tr('orders'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -315,7 +403,7 @@ class _TodayCard extends StatelessWidget {
                   child: HeroStatTile(
                     icon: Icons.inventory_2_outlined,
                     value: '$units',
-                    label: units == 1 ? 'item' : 'items',
+                    label: units == 1 ? tr('item') : tr('items'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -323,7 +411,7 @@ class _TodayCard extends StatelessWidget {
                   child: HeroStatTile(
                     icon: Icons.trending_up_rounded,
                     value: average == null ? '—' : formatAmount(average),
-                    label: 'avg. sale',
+                    label: tr('avg. sale'),
                   ),
                 ),
               ],
@@ -344,28 +432,28 @@ class _QuickActions extends StatelessWidget {
     final actions = [
       (
         Icons.qr_code_scanner_rounded,
-        'New sale',
+        tr('New sale'),
         '/scan',
         colors.accent,
         colors.accentSoft
       ),
       (
         Icons.add_box_outlined,
-        'Add product',
+        tr('Add product'),
         '/products/add',
         colors.success,
         colors.successSoft
       ),
       (
         Icons.account_balance_wallet_outlined,
-        'Expense',
+        tr('Expense'),
         '/expenses/add',
         colors.coral,
         colors.coralSoft
       ),
       (
         Icons.point_of_sale_rounded,
-        'End of day',
+        tr('End of day'),
         '/end-of-day',
         colors.warning,
         colors.warningSoft
@@ -380,21 +468,21 @@ class _QuickActions extends StatelessWidget {
     for (final extra in [
       (
         Icons.people_alt_outlined,
-        'Customers',
+        tr('Customers'),
         '/customers',
         colors.warning,
         colors.warningSoft
       ),
       (
         Icons.inventory_2_outlined,
-        'Products',
+        tr('Products'),
         '/products',
         colors.success,
         colors.successSoft
       ),
       (
         Icons.receipt_long_rounded,
-        'Sales',
+        tr('Sales'),
         '/sales',
         colors.coral,
         colors.coralSoft
@@ -461,10 +549,10 @@ class _RecentSales extends StatelessWidget {
       return SectionCard(
         child: EmptyState(
           icon: Icons.receipt_long_rounded,
-          title: 'No sales yet',
-          message: 'Scan a product or search by name to make your first sale.',
+          title: tr('No sales yet'),
+          message: tr('Scan a product or search by name to make your first sale.'),
           action: AppButton(
-            label: 'New sale',
+            label: tr('New sale'),
             icon: Icons.add_rounded,
             expand: false,
             height: 44,
@@ -491,8 +579,8 @@ class _RecentSaleTile extends StatelessWidget {
 
   String _when() {
     final diff = now.difference(sale.dateTime);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inMinutes < 1) return tr('Just now');
+    if (diff.inMinutes < 60) return tr('{inMinutes} min ago', {'inMinutes': diff.inMinutes});
     final sameDay = now.year == sale.dateTime.year &&
         now.month == sale.dateTime.month &&
         now.day == sale.dateTime.day;
@@ -517,7 +605,7 @@ class _RecentSaleTile extends StatelessWidget {
         ),
       _ => (Icons.receipt_outlined, colors.warning, colors.warningSoft),
     };
-    final units = sale.items.fold<int>(0, (n, i) => n + i.quantity);
+    final units = sale.items.fold<int>(0, (n, i) => n + i.count);
 
     return InkWell(
       onTap: () => context.push('/sales/receipt/${sale.id}', extra: sale),
@@ -543,7 +631,7 @@ class _RecentSaleTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$units ${units == 1 ? 'item' : 'items'} · ${_when()}',
+                  '${trn(units, '{n} item', '{n} items')} · ${_when()}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, color: colors.textSecondary),
@@ -608,19 +696,19 @@ class _SetupCardState extends State<_SetupCard> {
     final name = shop is ShopLoaded ? shop.shop.name.trim() : '';
     final steps = [
       (
-        'Add your shop details',
+        tr('Add your shop details'),
         name.isNotEmpty && name != 'My Shop',
         Icons.storefront_outlined,
         '/shop',
       ),
       (
-        'Add your first product',
+        tr('Add your first product'),
         products.isNotEmpty,
         Icons.inventory_2_outlined,
         '/products/add',
       ),
       (
-        'Make your first sale',
+        tr('Make your first sale'),
         sales.isNotEmpty,
         Icons.point_of_sale_rounded,
         '/scan',
@@ -643,7 +731,7 @@ class _SetupCardState extends State<_SetupCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Get set up',
+                        tr('Get set up'),
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -651,7 +739,7 @@ class _SetupCardState extends State<_SetupCard> {
                         ),
                       ),
                       Text(
-                        '$done of ${steps.length} done',
+                        tr('{done} of {count} done', {'done': done, 'count': steps.length}),
                         style: TextStyle(
                             fontSize: 13, color: colors.textSecondary),
                       ),
@@ -659,7 +747,7 @@ class _SetupCardState extends State<_SetupCard> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Hide set-up steps',
+                  tooltip: tr('Hide set-up steps'),
                   onPressed: () {
                     Onboarding.hideChecklist();
                     setState(() => _hidden = true);

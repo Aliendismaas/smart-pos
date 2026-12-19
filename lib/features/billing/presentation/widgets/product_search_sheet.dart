@@ -10,6 +10,8 @@ import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../bloc/billing_bloc.dart';
 import 'quantity_stepper.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 final NumberFormat _money = NumberFormat('#,##0.##');
 
@@ -79,7 +81,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
     context.read<BillingBloc>().add(AddProductToCartEvent(product));
   }
 
-  void _setQuantity(Product product, int quantity) {
+  void _setQuantity(Product product, double quantity) {
     HapticFeedback.selectionClick();
     final bloc = context.read<BillingBloc>();
     if (quantity <= 0) {
@@ -132,7 +134,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                     builder: (context, billingState) {
                       final inCart = {
                         for (final item in billingState.cartItems)
-                          item.product.id: item.quantity,
+                          if (!item.asPack) item.product.id: item.quantity,
                       };
                       return ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -174,7 +176,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Add items',
+                  tr('Add items'),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -184,7 +186,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Tap a product to add it · − / + to adjust',
+                  tr('Tap a product to add it · − / + to adjust'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
@@ -196,7 +198,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
             onPressed: () => Navigator.pop(context, ProductSearchResult.done),
             icon: const Icon(Icons.close_rounded),
             color: colors.textSecondary,
-            tooltip: 'Close',
+            tooltip: tr('Close'),
           ),
         ],
       ),
@@ -217,7 +219,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
         onChanged: (v) => setState(() => _query = v),
         style: TextStyle(color: colors.textPrimary, fontSize: 15),
         decoration: InputDecoration(
-          hintText: 'Search name or barcode',
+          hintText: tr('Search name or barcode'),
           hintStyle: TextStyle(color: colors.textSecondary),
           prefixIcon: Icon(Icons.search_rounded, color: colors.textSecondary),
           suffixIcon: _query.isEmpty
@@ -226,7 +228,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                   onPressed: _clearSearch,
                   icon: const Icon(Icons.cancel_rounded, size: 20),
                   color: colors.textSecondary,
-                  tooltip: 'Clear search',
+                  tooltip: tr('Clear search'),
                 ),
           filled: true,
           fillColor: colors.card,
@@ -263,7 +265,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
             ),
             const SizedBox(height: 14),
             Text(
-              q.isEmpty ? 'No products yet' : 'No product matches "$q"',
+              q.isEmpty ? tr('No products yet') : tr('No product matches "{q}"', {'q': q}),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
@@ -273,7 +275,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Add it to your products, then it will show up here.',
+              tr('Add it to your products, then it will show up here.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: colors.textSecondary),
             ),
@@ -290,7 +292,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               ),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add new product'),
+              label: Text(tr('Add new product')),
             ),
           ],
         ),
@@ -302,8 +304,9 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
     return BlocBuilder<BillingBloc, BillingState>(
       buildWhen: (p, c) => p.cartItems != c.cartItems,
       builder: (context, state) {
-        final count =
-            state.cartItems.fold<int>(0, (sum, i) => sum + i.quantity);
+        // 1.5 kg of sugar is one item; 3 sodas are three.
+        final count = state.cartItems.fold<int>(
+            0, (sum, i) => sum + (i.allowsDecimals ? 1 : i.quantity.round()));
         return Container(
           decoration: BoxDecoration(
             color: colors.panel,
@@ -322,8 +325,8 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                       children: [
                         Text(
                           count == 0
-                              ? 'CART IS EMPTY'
-                              : 'IN CART · $count ITEM${count == 1 ? '' : 'S'}',
+                              ? tr('CART IS EMPTY')
+                              : trn(count, 'IN CART · {n} ITEM', 'IN CART · {n} ITEMS'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -365,7 +368,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(count == 0 ? 'Close' : 'Done',
+                          Text(count == 0 ? tr('Close') : tr('Done'),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w700, fontSize: 15)),
                           if (count > 0) ...[
@@ -388,10 +391,10 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
 
 class _ProductRow extends StatelessWidget {
   final Product product;
-  final int quantity;
+  final double quantity;
   final PosColors colors;
   final VoidCallback onAdd;
-  final ValueChanged<int> onQuantityChanged;
+  final ValueChanged<double> onQuantityChanged;
 
   const _ProductRow({
     super.key,
@@ -467,7 +470,9 @@ class _ProductRow extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'TZS ${_money.format(product.price)}',
+                          product.unit == Product.defaultUnit
+                              ? 'TZS ${_money.format(product.price)}'
+                              : 'TZS ${_money.format(product.price)} / ${unitLabel(product.unit)}',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -488,13 +493,15 @@ class _ProductRow extends StatelessWidget {
                         key: const ValueKey('stepper'),
                         quantity: quantity,
                         colors: colors,
-                        onIncrement: () => onQuantityChanged(quantity + 1),
-                        onDecrement: () => onQuantityChanged(quantity - 1),
+                        onIncrement: () =>
+                            onQuantityChanged(roundQty(quantity + 1)),
+                        onDecrement: () => onQuantityChanged(
+                            quantity > 1 ? roundQty(quantity - 1) : 0),
                       )
                     : _AddButton(
                         key: const ValueKey('add'),
                         colors: colors,
-                        tooltip: 'Add ${product.name}',
+                        tooltip: tr('Add {name}', {'name': product.name}),
                         onPressed: onAdd,
                       ),
               ),
@@ -510,13 +517,13 @@ class _ProductRow extends StatelessWidget {
     final String text;
     if (product.isOutOfStock) {
       color = AppTheme.errorColor;
-      text = 'Out of stock';
+      text = tr('Out of stock');
     } else if (product.isLowStock) {
       color = const Color(0xFFD97706);
-      text = 'Low · ${product.stock} left';
+      text = tr('Low · {stock} left', {'stock': qtyWithUnit(product.stock, product.unit)});
     } else {
       color = AppTheme.successColor;
-      text = '${product.stock} in stock';
+      text = tr('{stock} in stock', {'stock': qtyWithUnit(product.stock, product.unit)});
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),

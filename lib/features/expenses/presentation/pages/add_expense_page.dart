@@ -17,6 +17,7 @@ import '../../../sales/presentation/widgets/payment_style.dart';
 import '../../domain/entities/expense.dart';
 import '../bloc/expense_bloc.dart';
 import '../expense_types.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Records an expense, or edits [expense]. [template] pre-fills a new one
 /// (e.g. this month's rent from last month's).
@@ -44,6 +45,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
   String? _photoPath;
 
   Expense? get _editing => widget.expense;
+  bool get _isSalary => _editing?.isSalary ?? false;
   DateTime get _now => widget.now ?? DateTime.now();
 
   @override
@@ -94,13 +96,13 @@ class _AddExpensePageState extends State<AddExpensePage> {
     final expenses = context.read<ExpenseBloc>().state.allExpenses;
     final picked = await showAppPickerSheet<String>(
       context: context,
-      title: 'Spent on',
+      title: tr('Spent on'),
       selected: _type,
       options: [
         for (final t in ExpenseTypes.all(expenses))
-          PickerOption(t.name, t.name, icon: t.icon),
+          PickerOption(t.name, trData(t.name), icon: t.icon),
       ],
-      actionLabel: 'New type',
+      actionLabel: tr('New type'),
       onAction: () => wantsNew = true,
     );
     if (!mounted) return;
@@ -109,9 +111,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
     } else if (wantsNew) {
       final name = await showTextPromptSheet(
         context: context,
-        title: 'New type',
-        hint: 'e.g. Security guard',
-        actionLabel: 'Add type',
+        title: tr('New type'),
+        hint: tr('e.g. Security guard'),
+        actionLabel: tr('Add type'),
       );
       if (name == null || name.trim().isEmpty || !mounted) return;
       await ExpenseTypes.add(name);
@@ -122,11 +124,11 @@ class _AddExpensePageState extends State<AddExpensePage> {
   Future<void> _pickPaidBy() async {
     final picked = await showAppPickerSheet<String>(
       context: context,
-      title: 'Paid by',
+      title: tr('Paid by'),
       selected: _paidBy,
       options: [
         for (final (value, label) in expensePaidBy)
-          PickerOption(value, label,
+          PickerOption(value, tr(label),
               icon: PaymentStyle.of(context, value).icon),
       ],
     );
@@ -156,26 +158,26 @@ class _AddExpensePageState extends State<AddExpensePage> {
     final colors = PosColors.of(context);
     final choice = await showAppSheet<Object>(
       context: context,
-      title: "Photo of the supplier's bill",
+      title: tr("Photo of the supplier's bill"),
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: MenuGroup(children: [
           MenuTile(
             icon: Icons.photo_camera_outlined,
-            title: 'Take photo',
+            title: tr('Take photo'),
             showChevron: false,
             onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
           ),
           MenuTile(
             icon: Icons.photo_library_outlined,
-            title: 'Choose from library',
+            title: tr('Choose from library'),
             showChevron: false,
             onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
           ),
           if (_photoPath != null)
             MenuTile(
               icon: Icons.delete_outline_rounded,
-              title: 'Remove photo',
+              title: tr('Remove photo'),
               iconColor: colors.danger,
               iconBackground: colors.dangerSoft,
               showChevron: false,
@@ -228,14 +230,23 @@ class _AddExpensePageState extends State<AddExpensePage> {
       paidBy: _paidBy,
       fromDrawer: _paidBy == 'Cash' && _fromDrawer,
       photoPath: _photoPath,
+      workerId: old?.workerId,
+      payMonth: old?.payMonth,
+      isAdvance: old?.isAdvance ?? false,
+      // Paid some other way now: no longer from that account.
+      accountId: old != null &&
+              old.paidBy == _paidBy &&
+              old.fromDrawer == (_paidBy == 'Cash' && _fromDrawer)
+          ? old.accountId
+          : null,
     );
     if (old?.photoPath != null && old!.photoPath != _photoPath) {
       ProductPhotos.delete(old.photoPath);
     }
     context.read<ExpenseBloc>().add(AddExpenseEvent(expense));
     _snack(old == null
-        ? 'Expense of ${formatTzs(value)} recorded'
-        : 'Expense updated');
+        ? tr('Expense of {amount} recorded', {'amount': formatTzs(value)})
+        : tr('Expense updated'));
     if (context.canPop()) {
       context.pop(true);
     } else {
@@ -251,7 +262,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
         _date.month == today.month &&
         _date.day == today.day;
     final dateLabel = isToday
-        ? 'Today · ${DateFormat('d MMM y').format(_date)}'
+        ? tr('Today · {date}', {'date': DateFormat('d MMM y').format(_date)})
         : DateFormat('EEE, d MMM y').format(_date);
     final payStyle = PaymentStyle.of(context, _paidBy);
 
@@ -267,7 +278,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: AppButton(
-              label: _editing == null ? 'Save expense' : 'Save changes',
+              label: _editing == null ? tr('Save expense') : tr('Save changes'),
               icon: Icons.check_rounded,
               height: 56,
               onPressed: _canSave ? _save : null,
@@ -284,7 +295,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     onPressed: () => context.canPop()
                         ? context.pop()
                         : context.go('/expenses'),
@@ -293,7 +304,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   ),
                   Expanded(
                     child: Text(
-                      _editing == null ? 'Add expense' : 'Edit expense',
+                      _editing == null ? tr('Add expense') : tr('Edit expense'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -313,27 +324,41 @@ class _AddExpensePageState extends State<AddExpensePage> {
                 padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg, 4, AppSpacing.lg, AppSpacing.xl),
                 children: [
-                  const _Label('Amount spent'),
+                  _Label(tr('Amount spent')),
                   _AmountField(
                     controller: _amount,
                     autofocus: _editing == null && widget.template == null,
                     onChanged: () => setState(() {}),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  const _Label('Spent on'),
+                  _Label(tr('Spent on')),
                   _SelectRow(
-                    semanticsLabel: 'Spent on: ${_type ?? 'Choose a type'}',
+                    semanticsLabel: tr('Spent on: {type}',
+                        {'type': _type == null ? tr('Choose a type') : trData(_type!)}),
                     icon: _type == null
                         ? Icons.category_outlined
                         : ExpenseTypes.iconFor(_type!),
-                    value: _type ?? 'Choose a type',
+                    value: _type == null ? tr('Choose a type') : trData(_type!),
                     placeholder: _type == null,
-                    onTap: _pickType,
+                    trailing: _isSalary
+                        ? Icons.lock_outline_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    onTap: _isSalary ? null : _pickType,
                   ),
+                  if (_isSalary)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(
+                        tr('This is a salary payment. Changing the amount '
+                            'changes what is left to pay them.'),
+                        style: TextStyle(
+                            fontSize: 13, color: colors.textSecondary),
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.lg),
-                  const _Label('Paid by'),
+                  _Label(tr('Paid by')),
                   _SelectRow(
-                    semanticsLabel: 'Paid by: ${paidByLabel(_paidBy)}',
+                    semanticsLabel: tr('Paid by: {paidBy}', {'paidBy': paidByLabel(_paidBy)}),
                     icon: payStyle.icon,
                     iconColor: payStyle.color,
                     value: paidByLabel(_paidBy),
@@ -342,38 +367,40 @@ class _AddExpensePageState extends State<AddExpensePage> {
                   if (_paidBy == 'Cash') ...[
                     const SizedBox(height: AppSpacing.sm),
                     _SwitchRow(
-                      title: 'Taken from the cash drawer',
-                      subtitle: 'End of day will expect this much less cash',
+                      title: tr('Taken from the cash drawer'),
+                      subtitle: tr('End of day will expect this much less cash'),
                       value: _fromDrawer,
                       onChanged: (v) => setState(() => _fromDrawer = v),
                     ),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  const _Label('Date'),
+                  _Label(tr('Date')),
                   _SelectRow(
-                    semanticsLabel: 'Date: $dateLabel',
+                    semanticsLabel: tr('Date: {dateLabel}', {'dateLabel': dateLabel}),
                     icon: Icons.calendar_today_outlined,
                     value: dateLabel,
                     trailing: Icons.chevron_right_rounded,
                     onTap: _pickDate,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  const _Label('Note'),
+                  _Label(tr('Note')),
                   TextField(
                     controller: _note,
                     textCapitalization: TextCapitalization.sentences,
                     style: TextStyle(fontSize: 16, color: colors.textPrimary),
                     decoration:
-                        _fieldDecoration(colors, 'Note (e.g. October rent)'),
+                        _fieldDecoration(colors, tr('Note (e.g. October rent)')),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  _SwitchRow(
-                    title: 'Repeats every month',
-                    subtitle: 'Reminds you to add it next month',
-                    value: _repeats,
-                    onChanged: (v) => setState(() => _repeats = v),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                  if (!_isSalary) ...[
+                    _SwitchRow(
+                      title: tr('Repeats every month'),
+                      subtitle: tr('Reminds you to add it next month'),
+                      value: _repeats,
+                      onChanged: (v) => setState(() => _repeats = v),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _PhotoRow(path: _photoPath, onTap: _pickPhoto),
                 ],
               ),
@@ -439,7 +466,7 @@ class _AmountField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Semantics(
-      label: 'Amount spent',
+      label: tr('Amount spent'),
       child: TextField(
         controller: controller,
         autofocus: autofocus,
@@ -475,7 +502,7 @@ class _SelectRow extends StatelessWidget {
   final String value;
   final bool placeholder;
   final IconData trailing;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _SelectRow({
     required this.semanticsLabel,
@@ -637,7 +664,7 @@ class _PhotoRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  p == null ? 'Add a photo of the bill' : 'Bill photo added',
+                  p == null ? tr('Add a photo of the bill') : tr('Bill photo added'),
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
@@ -646,8 +673,8 @@ class _PhotoRow extends StatelessWidget {
                 ),
                 Text(
                   p == null
-                      ? 'Optional, keeps proof of the cost'
-                      : 'Tap to change',
+                      ? tr('Optional, keeps proof of the cost')
+                      : tr('Tap to change'),
                   style: TextStyle(fontSize: 13, color: colors.textSecondary),
                 ),
               ],

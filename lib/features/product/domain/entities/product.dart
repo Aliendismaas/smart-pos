@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/qty.dart';
+
 class Product extends Equatable {
   /// Products at or below this stock level count as "low stock".
   static const int lowStockThreshold = 5;
@@ -12,7 +14,9 @@ class Product extends Equatable {
   final String name;
   final String barcode;
   final double price;
-  final int stock;
+
+  /// In [unit]s; can be a decimal (12.5 kg).
+  final double stock;
 
   /// Whether stock is counted for this product. When false, [stock] is
   /// ignored and the item can always be sold. Defaults to tracking when a
@@ -33,7 +37,31 @@ class Product extends Equatable {
   final String? imagePath;
 
   /// Stock level at which to restock; null uses [lowStockThreshold].
-  final int? reorderLevel;
+  final double? reorderLevel;
+
+  /// Price per unit for wholesale buyers; 0 when there is none.
+  final double wholesalePrice;
+
+  /// Printed / recommended price (MRP) per unit; 0 when not set.
+  final double mrp;
+
+  /// What a pack is called ("Box", "Carton", "Dozen"); empty for no pack.
+  final String packName;
+
+  /// How many [unit]s are in one pack; 0 for no pack.
+  final double packSize;
+
+  /// Retail price of a whole pack; 0 means [packSize] × [price].
+  final double packPrice;
+
+  /// Where it sits in the shop ("Shelf B2").
+  final String shelf;
+
+  final String description;
+
+  /// The photo's name on the server ("<sha256>.jpg"), so other phones can
+  /// fetch it. Null when there is no photo or it hasn't been named yet.
+  final String? photoId;
 
   const Product({
     required this.id,
@@ -47,10 +75,18 @@ class Product extends Equatable {
     this.category = '',
     this.imagePath,
     this.reorderLevel,
+    this.wholesalePrice = 0,
+    this.mrp = 0,
+    this.packName = '',
+    this.packSize = 0,
+    this.packPrice = 0,
+    this.shelf = '',
+    this.description = '',
+    this.photoId,
   }) : trackStock = trackStock ?? stock > 0;
 
   /// The stock level that counts as low for this product.
-  int get alertLevel => reorderLevel ?? lowStockThreshold;
+  double get alertLevel => reorderLevel ?? lowStockThreshold.toDouble();
 
   bool get isOutOfStock => trackStock && stock <= 0;
   bool get isLowStock => trackStock && stock > 0 && stock <= alertLevel;
@@ -58,19 +94,46 @@ class Product extends Equatable {
   /// Profit on one unit, or null when the cost price isn't known.
   double? get unitProfit => costPrice > 0 ? price - costPrice : null;
 
+  /// Whether quantities can be parts of a unit (1.5 kg).
+  bool get allowsDecimals => unitAllowsDecimals(unit);
+
+  bool get hasWholesale => wholesalePrice > 0;
+
+  /// Sold by the pack as well as by the [unit].
+  bool get hasPack => packName.isNotEmpty && packSize > 1;
+
+  /// Price of one [unit], at wholesale when asked and there is one.
+  double unitPrice({bool wholesale = false}) =>
+      wholesale && hasWholesale ? wholesalePrice : price;
+
+  /// Price of one whole pack. A set [packPrice] is the retail pack price;
+  /// wholesale packs are [packSize] × the wholesale price.
+  double packPriceFor({bool wholesale = false}) {
+    if (wholesale && hasWholesale) return roundMoney(packSize * wholesalePrice);
+    return packPrice > 0 ? packPrice : roundMoney(packSize * price);
+  }
+
   Product copyWith({
     String? name,
     String? barcode,
     double? price,
-    int? stock,
+    double? stock,
     bool? trackStock,
     String? unit,
     double? costPrice,
     String? category,
     String? imagePath,
     bool clearImage = false,
-    int? reorderLevel,
+    double? reorderLevel,
     bool clearReorderLevel = false,
+    double? wholesalePrice,
+    double? mrp,
+    String? packName,
+    double? packSize,
+    double? packPrice,
+    String? shelf,
+    String? description,
+    String? photoId,
   }) {
     return Product(
       id: id,
@@ -83,8 +146,19 @@ class Product extends Equatable {
       costPrice: costPrice ?? this.costPrice,
       category: category ?? this.category,
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
+      // A new or removed photo gets its name again when saved.
+      photoId: clearImage || imagePath != null
+          ? photoId
+          : (photoId ?? this.photoId),
       reorderLevel:
           clearReorderLevel ? null : (reorderLevel ?? this.reorderLevel),
+      wholesalePrice: wholesalePrice ?? this.wholesalePrice,
+      mrp: mrp ?? this.mrp,
+      packName: packName ?? this.packName,
+      packSize: packSize ?? this.packSize,
+      packPrice: packPrice ?? this.packPrice,
+      shelf: shelf ?? this.shelf,
+      description: description ?? this.description,
     );
   }
 
@@ -101,5 +175,16 @@ class Product extends Equatable {
         category,
         imagePath,
         reorderLevel,
+        wholesalePrice,
+        mrp,
+        packName,
+        packSize,
+        packPrice,
+        shelf,
+        description,
+        photoId,
       ];
 }
+
+/// Shillings to two decimal places (prices per kg × 0.375 kg).
+double roundMoney(num value) => (value * 100).round() / 100;

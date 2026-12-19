@@ -7,9 +7,18 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../loyalty/loyalty.dart';
+import '../../../loyalty/points_ui.dart';
+import '../../../shop/domain/entities/shop.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
+import '../../../staff/staff.dart';
+import '../../debt_reminder.dart';
 import '../../domain/customer.dart';
 import '../customers_cubit.dart';
 import '../widgets/customer_sheets.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../help/tips.dart';
+import '../../../inventory/presentation/widgets/stock_ui.dart';
 
 /// Everyone the shop sells to, and how much is owed in total.
 class CustomersPage extends StatefulWidget {
@@ -24,7 +33,14 @@ class _CustomersPageState extends State<CustomersPage> {
   bool _owingOnly = false;
 
   Future<void> _add() async {
-    final created = await showCustomerForm(context);
+    final created = await showCustomerForm(
+      context,
+      onManyAdded: (n) {
+        if (!mounted) return;
+        showStockMessage(context,
+            trn(n, '{n} customer added', '{n} customers added'));
+      },
+    );
     if (created != null && mounted) {
       context.push('/customers/${created.id}');
     }
@@ -57,11 +73,11 @@ class _CustomersPageState extends State<CustomersPage> {
           return Column(
             children: [
               _Header(
-                title: 'Customers',
+                title: tr('Customers'),
                 actions: [
                   HeaderAction(
                     icon: Icons.person_add_alt_1_rounded,
-                    tooltip: 'Add customer',
+                    tooltip: tr('Add customer'),
                     filled: true,
                     onPressed: _add,
                   ),
@@ -72,8 +88,9 @@ class _CustomersPageState extends State<CustomersPage> {
                   padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
                   children: [
+                    const TipCard(Tip.customers),
                     AppSearchField(
-                      hint: 'Search name or phone',
+                      hint: tr('Search name or phone'),
                       onChanged: (v) => setState(() => _query = v),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -82,7 +99,7 @@ class _CustomersPageState extends State<CustomersPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Owed to you',
+                            tr('Owed to you'),
                             style: TextStyle(
                               fontSize: 15,
                               color: Colors.white.withValues(alpha: 0.85),
@@ -113,8 +130,8 @@ class _CustomersPageState extends State<CustomersPage> {
                                     icon: Icons.schedule_rounded,
                                     value: '${owing.length}',
                                     label: owing.length == 1
-                                        ? 'owes money'
-                                        : 'owe money',
+                                        ? tr('owes money')
+                                        : tr('owe money'),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -123,8 +140,8 @@ class _CustomersPageState extends State<CustomersPage> {
                                     icon: Icons.people_alt_outlined,
                                     value: '${all.length}',
                                     label: all.length == 1
-                                        ? 'customer'
-                                        : 'customers',
+                                        ? tr('customer')
+                                        : tr('customers'),
                                   ),
                                 ),
                               ],
@@ -135,9 +152,9 @@ class _CustomersPageState extends State<CustomersPage> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     PillToggle<bool>(
-                      options: const [
-                        PillOption(false, 'All'),
-                        PillOption(true, 'Owe money'),
+                      options: [
+                        PillOption(false, tr('Everyone')),
+                        PillOption(true, tr('Owe money')),
                       ],
                       value: _owingOnly,
                       onChanged: (v) => setState(() => _owingOnly = v),
@@ -148,11 +165,11 @@ class _CustomersPageState extends State<CustomersPage> {
                         child: all.isEmpty
                             ? EmptyState(
                                 icon: Icons.people_alt_outlined,
-                                title: 'No customers yet',
-                                message: 'Add customers to sell on credit and '
-                                    'keep track of who owes you.',
+                                title: tr('No customers yet'),
+                                message: tr('Add customers to sell on credit and '
+                                    'keep track of who owes you.'),
                                 action: AppButton(
-                                  label: 'Add customer',
+                                  label: tr('Add customer'),
                                   icon: Icons.person_add_alt_1_rounded,
                                   expand: false,
                                   height: 44,
@@ -164,11 +181,11 @@ class _CustomersPageState extends State<CustomersPage> {
                                     ? Icons.check_circle_outline_rounded
                                     : Icons.search_off_rounded,
                                 title: _owingOnly && q.isEmpty
-                                    ? 'Nobody owes you'
-                                    : 'Nothing matches',
+                                    ? tr('Nobody owes you')
+                                    : tr('Nothing matches'),
                                 message: _owingOnly && q.isEmpty
-                                    ? 'All credit has been paid back.'
-                                    : 'Try another name or phone number.',
+                                    ? tr('All credit has been paid back.')
+                                    : tr('Try another name or phone number.'),
                               ),
                       )
                     else
@@ -216,16 +233,16 @@ class CustomerPage extends StatelessWidget {
       if (account == null) {
         return Scaffold(
           backgroundColor: PosColors.of(context).panel,
-          body: const SafeArea(
+          body: SafeArea(
             child: Column(
               children: [
-                _Header(title: 'Customer'),
+                _Header(title: tr('Customer')),
                 Expanded(
                   child: Center(
                     child: EmptyState(
                       icon: Icons.person_off_outlined,
-                      title: 'Customer not found',
-                      message: 'They may have been deleted.',
+                      title: tr('Customer not found'),
+                      message: tr('They may have been deleted.'),
                     ),
                   ),
                 ),
@@ -253,7 +270,7 @@ class _Header extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: () => context.pop(),
             icon: Icon(Icons.arrow_back_ios_new_rounded,
                 size: 22, color: colors.textPrimary),
@@ -296,7 +313,64 @@ class _CustomerView extends StatelessWidget {
   Future<void> _recordPayment(BuildContext context) async {
     final payment = await showRecordPaymentSheet(context, account, now: now);
     if (payment != null && context.mounted) {
-      _snack(context, 'Payment of ${formatTzs(payment.amount)} recorded');
+      _snack(context, tr('Payment of {amount} recorded', {'amount': formatTzs(payment.amount)}));
+    }
+  }
+
+  Future<void> _remind(BuildContext context) async {
+    final state = context.read<ShopBloc>().state;
+    final ok = await DebtReminder.send(
+        account, state is ShopLoaded ? state.shop : const Shop());
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Could not open WhatsApp')),
+        backgroundColor: AppTheme.errorColor,
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
+  }
+
+  /// Sets the day they said they would pay, or clears it.
+  Future<void> _pickPromise(BuildContext context) async {
+    final cubit = context.read<CustomersCubit>();
+    final today = now ?? DateTime.now();
+    final current = account.promise;
+    if (current != null) {
+      final change = await showAppPickerSheet<bool>(
+        context: context,
+        title: tr('Promised to pay'),
+        options: [
+          PickerOption(true, tr('Choose another day'),
+              icon: Icons.event_outlined),
+          PickerOption(false, tr('No date'), icon: Icons.event_busy_outlined),
+        ],
+      );
+      if (change == null || !context.mounted) return;
+      if (!change) {
+        await cubit.update(account.customer.copyWith(clearPromised: true));
+        return;
+      }
+    }
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current != null && current.isAfter(today) ? current : today,
+      firstDate: DateTime(today.year, today.month, today.day),
+      lastDate: DateTime(today.year + 2),
+    );
+    if (picked != null) {
+      await cubit.update(account.customer.copyWith(promised: picked));
+    }
+  }
+
+  Future<void> _givePoints(BuildContext context, int balance) async {
+    final entry = await showGivePointsSheet(context, account.customer, balance);
+    if (entry != null && context.mounted) {
+      _snack(
+          context,
+          entry.points > 0
+              ? tr('{points} given', {'points': pointsLabel(entry.points)})
+              : tr('{points} taken off',
+                  {'points': pointsLabel(-entry.points)}));
     }
   }
 
@@ -304,10 +378,10 @@ class _CustomerView extends StatelessWidget {
     final cubit = context.read<CustomersCubit>();
     final yes = await _confirm(
       context,
-      title: 'Delete this payment?',
-      message: '${formatTzs(p.amount)} will be added back to what '
-          '${account.customer.name} owes.',
-      action: 'Delete payment',
+      title: tr('Delete this payment?'),
+      message: tr('{amount} will be added back to what '
+          '{name} owes.', {'amount': formatTzs(p.amount), 'name': account.customer.name}),
+      action: tr('Delete payment'),
     );
     if (yes) await cubit.deletePayment(p.id);
   }
@@ -317,9 +391,9 @@ class _CustomerView extends StatelessWidget {
     final router = GoRouter.of(context);
     final yes = await _confirm(
       context,
-      title: 'Delete ${account.customer.name}?',
-      message: 'Their past sales stay in your records.',
-      action: 'Delete customer',
+      title: tr('Delete {name}?', {'name': account.customer.name}),
+      message: tr('Their past sales stay in your records.'),
+      action: tr('Delete customer'),
     );
     if (!yes) return;
     await cubit.delete(account.customer.id);
@@ -327,21 +401,43 @@ class _CustomerView extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PointsBuilder(
+      builder: (context, rules, points) =>
+          _page(context, rules, points[account.customer.id] ?? 0));
+
+  Widget _page(BuildContext context, LoyaltyRules rules, int points) {
     final colors = PosColors.of(context);
     final c = account.customer;
     final balance = account.balance;
+    final promise = account.promise;
+    final today = now ?? DateTime.now();
+    final late = promise != null &&
+        promise.isBefore(DateTime(today.year, today.month, today.day));
+    final canGive = StaffSession.instance.can(Permission.giveRefunds);
     final history = <({DateTime time, Widget row})>[
       for (final s in account.sales)
         (
           time: s.dateTime,
-          row: _HistoryRow(
+          row: s.isReturn
+              ? _HistoryRow(
+                  icon: Icons.assignment_return_outlined,
+                  color: colors.success,
+                  background: colors.successSoft,
+                  title: s.isPayLater ? tr('Return, taken off debt') : tr('Refund'),
+                  time: s.dateTime,
+                  amount: formatTzs(s.totalAmount),
+                  amountColor:
+                      s.isPayLater ? colors.success : colors.textPrimary,
+                  onTap: () =>
+                      context.push('/sales/receipt/${s.id}', extra: s),
+                )
+              : _HistoryRow(
             icon: s.isPayLater
                 ? Icons.schedule_rounded
                 : Icons.receipt_long_outlined,
             color: s.isPayLater ? colors.danger : colors.accent,
             background: s.isPayLater ? colors.dangerSoft : colors.accentSoft,
-            title: s.isPayLater ? 'Bought on credit' : 'Paid sale',
+            title: s.isPayLater ? tr('Bought on credit') : tr('Paid sale'),
             time: s.dateTime,
             amount: s.isPayLater
                 ? '+${formatTzs(s.totalAmount)}'
@@ -358,7 +454,7 @@ class _CustomerView extends StatelessWidget {
             color: colors.success,
             background: colors.successSoft,
             title:
-                'Paid · ${p.method == 'Mobile Money' ? 'Mobile money' : p.method}',
+                tr('Paid · {method}', {'method': paymentLabel(p.method)}),
             subtitle: p.note,
             time: p.time,
             amount: '−${formatTzs(p.amount)}',
@@ -366,6 +462,21 @@ class _CustomerView extends StatelessWidget {
             onTap: () => _deletePayment(context, p),
           ),
         ),
+      for (final e in LoyaltyStore.entries())
+        if (e.customerId == c.id)
+          (
+            time: e.time,
+            row: _HistoryRow(
+              icon: Icons.stars_outlined,
+              color: colors.accent,
+              background: colors.accentSoft,
+              title: e.points >= 0 ? tr('Points given') : tr('Points taken off'),
+              subtitle: e.note,
+              time: e.time,
+              amount: '${e.points > 0 ? '+' : '−'}${e.points.abs()}',
+              amountColor: colors.textPrimary,
+            ),
+          ),
     ]..sort((a, b) => b.time.compareTo(a.time));
 
     return Scaffold(
@@ -378,7 +489,7 @@ class _CustomerView extends StatelessWidget {
               actions: [
                 HeaderAction(
                   icon: Icons.edit_outlined,
-                  tooltip: 'Edit customer',
+                  tooltip: tr('Edit customer'),
                   onPressed: () => showCustomerForm(context, existing: c),
                 ),
               ],
@@ -403,10 +514,10 @@ class _CustomerView extends StatelessWidget {
                         const SizedBox(height: 14),
                         Text(
                           balance > 0.5
-                              ? 'Owes you'
+                              ? tr('Owes you')
                               : balance < -0.5
-                                  ? 'Paid in advance'
-                                  : 'All paid up',
+                                  ? tr('Paid in advance')
+                                  : tr('All paid up'),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -432,24 +543,66 @@ class _CustomerView extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         AppButton(
-                          label: 'Record payment',
+                          label: tr('Record payment'),
                           icon: Icons.payments_outlined,
                           onPressed: () => _recordPayment(context),
                         ),
+                        if (balance > 0.5) ...[
+                          const SizedBox(height: 10),
+                          AppButton(
+                            key: const ValueKey('remind-debt'),
+                            label: tr('Remind on WhatsApp'),
+                            icon: Icons.chat_outlined,
+                            style: AppButtonStyle.tonal,
+                            onPressed: () => _remind(context),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  if (balance > 0.5) ...[
+                    MenuGroup(children: [
+                      MenuTile(
+                        key: const ValueKey('promise'),
+                        icon: Icons.event_outlined,
+                        title: tr('Promised to pay'),
+                        subtitle: late
+                            ? tr('That day has passed')
+                            : tr('You can be reminded on that day'),
+                        value: promise == null
+                            ? tr('No date')
+                            : DateFormat('d MMM').format(promise),
+                        iconColor: late ? colors.danger : colors.warning,
+                        iconBackground:
+                            late ? colors.dangerSoft : colors.warningSoft,
+                        onTap: () => _pickPromise(context),
+                      ),
+                    ]),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   MenuGroup(children: [
+                    if (rules.on || points != 0)
+                      MenuTile(
+                        key: const ValueKey('customer-points'),
+                        icon: Icons.stars_outlined,
+                        title: tr('Loyalty points'),
+                        subtitle: tr('Worth {amount}',
+                            {'amount': formatTzs(rules.worth(points))}),
+                        value: formatAmount(points.toDouble()),
+                        showChevron: canGive,
+                        onTap:
+                            canGive ? () => _givePoints(context, points) : null,
+                      ),
                     MenuTile(
                       icon: Icons.shopping_bag_outlined,
-                      title: 'Total bought',
+                      title: tr('Total bought'),
                       value: formatTzs(account.totalSpent),
                       showChevron: false,
                     ),
                     MenuTile(
                       icon: Icons.schedule_rounded,
-                      title: 'Bought on credit',
+                      title: tr('Bought on credit'),
                       value: formatTzs(account.onCredit),
                       iconColor: colors.danger,
                       iconBackground: colors.dangerSoft,
@@ -457,28 +610,28 @@ class _CustomerView extends StatelessWidget {
                     ),
                     MenuTile(
                       icon: Icons.check_circle_outline_rounded,
-                      title: 'Paid back',
+                      title: tr('Paid back'),
                       value: formatTzs(account.paid),
                       iconColor: colors.success,
                       iconBackground: colors.successSoft,
                       showChevron: false,
                     ),
                   ]),
-                  const SectionTitle('History'),
+                  SectionTitle(tr('History')),
                   if (history.isEmpty)
-                    const SectionCard(
+                    SectionCard(
                       child: EmptyState(
                         icon: Icons.history_rounded,
-                        title: 'Nothing yet',
-                        message: 'Sales to this customer and payments '
-                            'they make will show here.',
+                        title: tr('Nothing yet'),
+                        message: tr('Sales to this customer and payments '
+                            'they make will show here.'),
                       ),
                     )
                   else
                     MenuGroup(children: [for (final h in history) h.row]),
                   const SizedBox(height: AppSpacing.xl),
                   AppButton(
-                    label: 'Delete customer',
+                    label: tr('Delete customer'),
                     icon: Icons.delete_outline_rounded,
                     style: AppButtonStyle.dangerTonal,
                     onPressed:
@@ -488,7 +641,7 @@ class _CustomerView extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'Customers who owe money can\'t be deleted.',
+                        tr('Customers who owe money can\'t be deleted.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 13, color: colors.textSecondary),
@@ -513,7 +666,7 @@ class _HistoryRow extends StatelessWidget {
   final DateTime time;
   final String amount;
   final Color amountColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _HistoryRow({
     required this.icon,
@@ -523,7 +676,7 @@ class _HistoryRow extends StatelessWidget {
     required this.time,
     required this.amount,
     required this.amountColor,
-    required this.onTap,
+    this.onTap,
     this.subtitle = '',
   });
 
@@ -602,7 +755,7 @@ Future<bool> _confirm(
         children: [
           Expanded(
             child: AppButton(
-              label: 'Keep',
+              label: tr('Keep'),
               style: AppButtonStyle.secondary,
               onPressed: () => Navigator.of(sheetContext).pop(false),
             ),

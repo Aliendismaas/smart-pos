@@ -9,6 +9,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../accounts/account_store.dart';
+import '../../../accounts/money_account.dart';
 import '../../../customers/presentation/customers_cubit.dart';
 import '../../../expenses/presentation/bloc/expense_bloc.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
@@ -17,6 +19,8 @@ import '../../../sales/presentation/widgets/payment_style.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../data/day_book.dart';
 import '../end_of_day_summary.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../help/tips.dart';
 
 /// Closing the day: what was sold and how it was paid, what should be in
 /// the cash drawer, counting it, and closing.
@@ -99,7 +103,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
       initialDate: _record.day,
       firstDate: DateTime(now.year - 2),
       lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Show day',
+      helpText: tr('Show day'),
     );
     if (picked != null && mounted) setState(() => _load(picked));
   }
@@ -107,11 +111,11 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
   Future<void> _editFloat() async {
     final value = await showAppSheet<double>(
       context: context,
-      title: 'Opening float',
-      subtitle: 'Cash in the drawer when the day started',
+      title: tr('Opening float'),
+      subtitle: tr('Cash in the drawer when the day started'),
       builder: (_) => _AmountBody(
         initial: _record.openingFloat,
-        actionLabel: 'Save float',
+        actionLabel: tr('Save float'),
         allowZero: true,
       ),
     );
@@ -121,17 +125,17 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
   Future<void> _addMove(bool isIn) async {
     final move = await showAppSheet<CashMove>(
       context: context,
-      title: isIn ? 'Cash in' : 'Cash out',
+      title: isIn ? tr('Cash in') : tr('Cash out'),
       subtitle: isIn
-          ? 'Money put into the drawer (not a sale)'
-          : 'Money taken from the drawer',
+          ? tr('Money put into the drawer (not a sale)')
+          : tr('Money taken from the drawer'),
       builder: (_) => _CashMoveBody(isIn: isIn, now: widget.now),
     );
     if (move == null) return;
     _update(_record.copyWith(moves: [..._record.moves, move]));
     _snack(isIn
-        ? 'Added ${formatTzs(move.amount)} to the drawer'
-        : 'Took ${formatTzs(move.amount)} from the drawer');
+        ? tr('Added {amount} to the drawer', {'amount': formatTzs(move.amount)})
+        : tr('Took {amount} from the drawer', {'amount': formatTzs(move.amount)}));
   }
 
   void _removeMove(CashMove move) => _update(_record.copyWith(
@@ -146,7 +150,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
     final expected = summary.expectedCash(_record);
     final note = await showAppSheet<String>(
       context: context,
-      title: 'Close the day?',
+      title: tr('Close the day?'),
       subtitle: DateFormat('EEEE, d MMM y').format(_record.day),
       builder: (_) => _CloseBody(
         netSales: summary.netSales,
@@ -163,12 +167,12 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
         note: note,
       ),
     ));
-    _snack('Day closed');
+    _snack(tr('Day closed'));
   }
 
   void _reopen() {
     _update(_record.copyWith(reopen: true));
-    _snack('Day reopened');
+    _snack(tr('Day reopened'));
   }
 
   Future<void> _share(EndOfDaySummary summary) async {
@@ -179,7 +183,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
       shopName: shop is ShopLoaded ? shop.shop.name : '',
     );
     await Share.share(text,
-        subject: 'End of day ${DayBookStore.keyFor(_record.day)}');
+        subject: tr('End of day {day}', {'day': DayBookStore.keyFor(_record.day)}));
   }
 
   // ── Build ──
@@ -193,7 +197,9 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
     return BlocBuilder<SalesBloc, SalesState>(
       builder: (context, state) {
         final summary = EndOfDaySummary.compute(state.allSales, _record.day,
-            debtPayments: debtPayments, expenses: expenses);
+            debtPayments: debtPayments,
+            expenses: expenses,
+            moves: AccountStore.entries());
         final expected = summary.expectedCash(_record);
         final closed = _record.isClosed;
 
@@ -209,6 +215,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                     padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg, 4, AppSpacing.lg, AppSpacing.xl),
                     children: [
+                      const TipCard(Tip.endOfDay),
                       _SummaryHero(
                         summary: summary,
                         isToday: _isToday,
@@ -218,7 +225,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                         const SizedBox(height: AppSpacing.md),
                         _ClosedCard(close: _record.close!, onReopen: _reopen),
                       ],
-                      const SectionTitle('Sales by payment'),
+                      SectionTitle(tr('Sales by payment')),
                       MenuGroup(children: [
                         for (final p in summary.payments) _PaymentRow(split: p),
                       ]),
@@ -227,10 +234,10 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                         MenuGroup(children: [
                           MenuTile(
                             icon: Icons.check_circle_outline_rounded,
-                            title: 'Credit paid back',
+                            title: tr('Credit paid back'),
                             subtitle: summary.debtPaidCash > 0
-                                ? '${formatTzs(summary.debtPaidCash)} in cash'
-                                : 'None in cash',
+                                ? tr('{amount} in cash', {'amount': formatTzs(summary.debtPaidCash)})
+                                : tr('None in cash'),
                             value: formatTzs(summary.debtPaidTotal),
                             iconColor: colors.success,
                             iconBackground: colors.successSoft,
@@ -238,12 +245,16 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                           ),
                         ]),
                       ],
-                      const SectionTitle('Cash drawer'),
+                      SectionTitle(tr('Cash drawer')),
                       _DrawerCard(
                         record: _record,
-                        cashSales: summary.cashSales,
+                        // Sales before refunds; refunds get their own line.
+                        cashSales: summary.cashSales + summary.cashRefunds,
+                        cashRefunds: summary.cashRefunds,
                         debtPaidCash: summary.debtPaidCash,
                         drawerExpenses: summary.drawerExpenses,
+                        movedIn: summary.movedIn,
+                        movedOut: summary.movedOut,
                         onExpenses: () => context.push('/expenses'),
                         expected: expected,
                         onEditFloat: closed ? null : _editFloat,
@@ -263,7 +274,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                         children: [
                           Expanded(
                             child: AppButton(
-                              label: 'Cash in',
+                              label: tr('Cash in'),
                               icon: Icons.south_west_rounded,
                               style: AppButtonStyle.secondary,
                               onPressed: closed ? null : () => _addMove(true),
@@ -272,7 +283,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: AppButton(
-                              label: 'Cash out',
+                              label: tr('Cash out'),
                               icon: Icons.north_east_rounded,
                               style: AppButtonStyle.secondary,
                               onPressed: closed ? null : () => _addMove(false),
@@ -280,11 +291,11 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                           ),
                         ],
                       ),
-                      const SectionTitle('Count the drawer'),
+                      SectionTitle(tr('Count the drawer')),
                       PillToggle<bool>(
-                        options: const [
-                          PillOption(true, 'Count notes'),
-                          PillOption(false, 'Enter total'),
+                        options: [
+                          PillOption(true, tr('Count notes')),
+                          PillOption(false, tr('Enter total')),
                         ],
                         value: _record.countByNotes,
                         onChanged: (v) {
@@ -319,7 +330,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
                                     vertical: AppSpacing.md),
                                 child: _MoneyField(
                                   controller: _totalController,
-                                  label: 'Cash in the drawer',
+                                  label: tr('Cash in the drawer'),
                                   enabled: !closed,
                                   onChanged: (v) => _update(v == null
                                       ? _record.copyWith(
@@ -358,54 +369,73 @@ String endOfDayReport({
   String shopName = '',
 }) {
   final b = StringBuffer();
-  b.writeln('End of day · ${DateFormat('EEE, d MMM y').format(record.day)}');
+  b.writeln(tr('End of day · {date}', {'date': DateFormat('EEE, d MMM y').format(record.day)}));
   if (shopName.trim().isNotEmpty) b.writeln(shopName.trim());
   b
     ..writeln()
-    ..writeln('Net sales: ${formatTzs(summary.netSales)}')
-    ..writeln('Orders: ${summary.orders} · Items: ${summary.itemsSold}');
+    ..writeln(tr('Net sales: {amount}', {'amount': formatTzs(summary.netSales)}))
+    ..writeln(tr('Orders: {orders} · Items: {itemsSold}', {'orders': summary.orders, 'itemsSold': summary.itemsSold}));
   if (summary.profit != null) {
-    b.writeln('Profit: ${formatTzs(summary.profit!)}');
+    b.writeln(tr('Profit: {amount}', {'amount': formatTzs(summary.profit!)}));
+  }
+  if (summary.charges > 0) {
+    b.writeln(tr('Extra charges: {amount}', {'amount': formatTzs(summary.charges)}));
   }
   b.writeln();
   for (final p in summary.payments) {
-    if (p.count > 0) b.writeln('${p.method}: ${formatTzs(p.amount)}');
+    if (p.count > 0) b.writeln('${paymentLabel(p.method)}: ${formatTzs(p.amount)}');
   }
   if (summary.debtPaidTotal > 0) {
-    b.writeln('Credit paid back: ${formatTzs(summary.debtPaidTotal)}');
+    b.writeln(tr('Credit paid back: {amount}', {'amount': formatTzs(summary.debtPaidTotal)}));
+  }
+  if (summary.refunds > 0) {
+    b.writeln(tr('Refunds ({count}): '
+        '{amount}', {'count': summary.refundCount, 'amount': formatTzs(summary.refunds)}));
   }
   final expected = summary.expectedCash(record);
   b
     ..writeln()
-    ..writeln('Opening float: ${formatTzs(record.openingFloat)}')
-    ..writeln('Cash sales: ${formatTzs(summary.cashSales)}');
-  if (summary.debtPaidCash > 0) {
-    b.writeln('Credit paid back in cash: ${formatTzs(summary.debtPaidCash)}');
+    ..writeln(tr('Opening float: {amount}', {'amount': formatTzs(record.openingFloat)}))
+    ..writeln(tr('Cash sales: '
+        '{amount}', {'amount': formatTzs(summary.cashSales + summary.cashRefunds)}));
+  if (summary.cashRefunds > 0) {
+    b.writeln(tr('Cash refunds: {amount}', {'amount': formatTzs(summary.cashRefunds)}));
   }
-  if (record.cashIn > 0) b.writeln('Cash in: ${formatTzs(record.cashIn)}');
-  if (record.cashOut > 0) b.writeln('Cash out: ${formatTzs(record.cashOut)}');
+  if (summary.debtPaidCash > 0) {
+    b.writeln(tr('Credit paid back in cash: {amount}', {'amount': formatTzs(summary.debtPaidCash)}));
+  }
+  if (record.cashIn > 0) b.writeln(tr('Cash in: {amount}', {'amount': formatTzs(record.cashIn)}));
+  if (record.cashOut > 0) b.writeln(tr('Cash out: {amount}', {'amount': formatTzs(record.cashOut)}));
+  if (summary.movedIn > 0) {
+    b.writeln(tr('Moved in from accounts: {amount}',
+        {'amount': formatTzs(summary.movedIn)}));
+  }
+  if (summary.movedOut > 0) {
+    b.writeln(tr('Moved out to accounts: {amount}',
+        {'amount': formatTzs(summary.movedOut)}));
+  }
   if (summary.drawerExpenses > 0) {
     b.writeln(
-        'Expenses from drawer: ${formatTzs(summary.drawerExpenses)}');
+        tr('Expenses from drawer: {amount}', {'amount': formatTzs(summary.drawerExpenses)}));
   }
-  b.writeln('Expected in drawer: ${formatTzs(expected)}');
+  b.writeln(tr('Expected in drawer: {amount}', {'amount': formatTzs(expected)}));
   final counted = record.counted;
   if (counted != null) {
     b
-      ..writeln('Counted: ${formatTzs(counted)}')
+      ..writeln(tr('Counted: {amount}', {'amount': formatTzs(counted)}))
       ..writeln(differenceLabel(counted - expected));
   }
   final note = record.close?.note.trim() ?? '';
-  if (note.isNotEmpty) b.writeln('Note: $note');
+  if (note.isNotEmpty) b.writeln(tr('Note: {note}', {'note': note}));
   return b.toString().trim();
 }
 
 /// "Balanced", "Short by TZS 500" or "Over by TZS 500".
 String differenceLabel(double difference) {
-  if (difference.abs() < 0.5) return 'Balanced';
+  if (difference.abs() < 0.5) return tr('Balanced');
   return difference < 0
-      ? 'Short by ${formatTzs(-difference)}'
-      : 'Over by ${formatTzs(difference)}';
+      ? tr('Short by {amount}', {'amount': formatTzs(-difference)})
+      : tr('Over by {amount}', {'amount': formatTzs(difference)});
 }
 
 // ── Header and summary ──
@@ -424,7 +454,7 @@ class _Header extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: () => context.pop(),
             icon: Icon(Icons.arrow_back_ios_new_rounded,
                 size: 22, color: colors.textPrimary),
@@ -434,7 +464,7 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'End of Day',
+                  tr('End of Day'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -444,7 +474,7 @@ class _Header extends StatelessWidget {
                   ),
                 ),
                 Tooltip(
-                  message: 'Change day',
+                  message: tr('Change day'),
                   child: InkWell(
                     onTap: onPickDay,
                     borderRadius: BorderRadius.circular(8),
@@ -531,14 +561,14 @@ class _SummaryHero extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  isToday ? 'Net sales today' : 'Net sales',
+                  isToday ? tr('Net sales today') : tr('Net sales'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 15, color: soft),
                 ),
               ),
               const SizedBox(width: 8),
-              HeroPill(label: closed ? 'Closed' : 'Not closed'),
+              HeroPill(label: closed ? tr('Closed') : tr('Not closed')),
             ],
           ),
           const SizedBox(height: 6),
@@ -562,22 +592,40 @@ class _SummaryHero extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              figure('${summary.orders}', 'Orders'),
+              figure('${summary.orders}', tr('Orders')),
               const SizedBox(width: 12),
-              figure('${summary.itemsSold}', 'Items sold'),
+              figure('${summary.itemsSold}', tr('Items sold')),
               const SizedBox(width: 12),
               figure(
                   profit == null ? '—' : formatAmount(profit.roundToDouble()),
-                  'Profit'),
+                  tr('Profit')),
             ],
           ),
+          if (summary.refunds > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              trn(summary.refundCount, 'After {amount} refunded on {n} return.',
+                  'After {amount} refunded on {n} returns.',
+                  {'amount': formatTzs(summary.refunds)}),
+              style: TextStyle(fontSize: 12.5, color: soft),
+            ),
+          ],
+          if (summary.charges > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              tr('Includes {amount} of extra charges.',
+                  {'amount': formatTzs(summary.charges)}),
+              style: TextStyle(fontSize: 12.5, color: soft),
+            ),
+          ],
           if (missing > 0 && summary.itemsSold > 0) ...[
             const SizedBox(height: 12),
             Text(
               profit == null
-                  ? 'Add cost prices to your products to see profit.'
-                  : 'Profit leaves out $missing item${missing == 1 ? '' : 's'} '
-                      'without a cost price.',
+                  ? tr('Add cost prices to your products to see profit.')
+                  : trn(missing, 'Profit leaves out {n} item '
+                      'without a cost price.', 'Profit leaves out {n} items '
+                      'without a cost price.'),
               style: TextStyle(fontSize: 12.5, color: soft),
             ),
           ],
@@ -614,7 +662,7 @@ class _ClosedCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Closed at ${DateFormat('HH:mm').format(close.closedAt)}',
+                      tr('Closed at {date}', {'date': DateFormat('HH:mm').format(close.closedAt)}),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -624,9 +672,9 @@ class _ClosedCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       counted == null
-                          ? 'Drawer not counted'
-                          : 'Counted ${formatTzs(counted)} · '
-                              '${differenceLabel(close.difference!)}',
+                          ? tr('Drawer not counted')
+                          : tr('Counted {amount} · '
+                              '{difference}', {'amount': formatTzs(counted), 'difference': differenceLabel(close.difference!)}),
                       style:
                           TextStyle(fontSize: 13, color: colors.textSecondary),
                     ),
@@ -644,7 +692,7 @@ class _ClosedCard extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           AppButton(
-            label: 'Reopen day',
+            label: tr('Reopen day'),
             icon: Icons.lock_open_rounded,
             style: AppButtonStyle.tonal,
             height: 44,
@@ -681,7 +729,7 @@ class _PaymentRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  split.method,
+                  paymentLabel(split.method),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -691,7 +739,7 @@ class _PaymentRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${split.count} order${split.count == 1 ? '' : 's'}',
+                  trn(split.count, '{n} order', '{n} orders'),
                   style: TextStyle(
                     fontSize: 13,
                     color: used ? colors.textSecondary : colors.textMuted,
@@ -728,8 +776,11 @@ class _PaymentRow extends StatelessWidget {
 class _DrawerCard extends StatelessWidget {
   final DayRecord record;
   final double cashSales;
+  final double cashRefunds;
   final double debtPaidCash;
   final double drawerExpenses;
+  final double movedIn;
+  final double movedOut;
   final VoidCallback? onExpenses;
   final double expected;
   final VoidCallback? onEditFloat;
@@ -737,8 +788,11 @@ class _DrawerCard extends StatelessWidget {
   const _DrawerCard({
     required this.record,
     required this.cashSales,
+    this.cashRefunds = 0,
     required this.debtPaidCash,
     this.drawerExpenses = 0,
+    this.movedIn = 0,
+    this.movedOut = 0,
     this.onExpenses,
     required this.expected,
     required this.onEditFloat,
@@ -751,7 +805,7 @@ class _DrawerCard extends StatelessWidget {
     Widget line(String label, String value,
         {bool strong = false,
         VoidCallback? onEdit,
-        String tooltip = 'Change opening float',
+        String? tooltip,
         IconData editIcon = Icons.edit_rounded}) {
       final row = Padding(
         padding: EdgeInsets.symmetric(vertical: strong ? 4 : 7),
@@ -796,7 +850,7 @@ class _DrawerCard extends StatelessWidget {
       );
       if (onEdit == null) return row;
       return Tooltip(
-        message: tooltip,
+        message: tooltip ?? tr('Change opening float'),
         child: InkWell(
           onTap: onEdit,
           borderRadius: BorderRadius.circular(8),
@@ -808,24 +862,30 @@ class _DrawerCard extends StatelessWidget {
     return SectionCard(
       child: Column(
         children: [
-          line('Opening float', '+${formatTzs(record.openingFloat)}',
+          line(tr('Opening float'), '+${formatTzs(record.openingFloat)}',
               onEdit: onEditFloat),
-          line('Cash sales', '+${formatTzs(cashSales)}'),
+          line(tr('Cash sales'), '+${formatTzs(cashSales)}'),
+          if (cashRefunds > 0)
+            line(tr('Cash refunds'), '−${formatTzs(cashRefunds)}'),
           if (debtPaidCash > 0)
-            line('Credit paid back in cash', '+${formatTzs(debtPaidCash)}'),
+            line(tr('Credit paid back in cash'), '+${formatTzs(debtPaidCash)}'),
           if (record.cashIn > 0)
-            line('Cash in', '+${formatTzs(record.cashIn)}'),
-          line('Cash taken out', '−${formatTzs(record.cashOut)}'),
+            line(tr('Cash in'), '+${formatTzs(record.cashIn)}'),
+          if (movedIn > 0)
+            line(tr('Moved in from accounts'), '+${formatTzs(movedIn)}'),
+          line(tr('Cash taken out'), '−${formatTzs(record.cashOut)}'),
+          if (movedOut > 0)
+            line(tr('Moved out to accounts'), '−${formatTzs(movedOut)}'),
           if (drawerExpenses > 0)
-            line('Expenses paid from drawer',
+            line(tr('Expenses paid from drawer'),
                 '−${formatTzs(drawerExpenses)}',
                 onEdit: onExpenses,
-                tooltip: 'See expenses',
+                tooltip: tr('See expenses'),
                 editIcon: Icons.open_in_new_rounded),
           const SizedBox(height: 6),
           Divider(height: 1, color: colors.divider),
           const SizedBox(height: 6),
-          line('Expected in drawer', formatTzs(expected), strong: true),
+          line(tr('Expected in drawer'), formatTzs(expected), strong: true),
         ],
       ),
     );
@@ -842,7 +902,7 @@ class _MoveRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final reason = move.reason.trim().isEmpty
-        ? (move.isIn ? 'Cash in' : 'Cash out')
+        ? (move.isIn ? tr('Cash in') : tr('Cash out'))
         : move.reason.trim();
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 10, onRemove == null ? 16 : 4, 10),
@@ -895,7 +955,7 @@ class _MoveRow extends StatelessWidget {
           ),
           if (onRemove != null)
             IconButton(
-              tooltip: 'Remove $reason',
+              tooltip: tr('Remove {reason}', {'reason': reason}),
               onPressed: onRemove,
               icon: Icon(Icons.close_rounded,
                   size: 20, color: colors.textSecondary),
@@ -933,7 +993,7 @@ class _NoteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final amount = formatAmount(denomination.toDouble());
-    final kind = isCoin(denomination) ? 'coin' : 'note';
+    final kind = isCoin(denomination) ? tr('coin') : tr('note');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -976,7 +1036,7 @@ class _NoteRow extends StatelessWidget {
               children: [
                 _StepButton(
                   icon: Icons.remove_rounded,
-                  tooltip: 'One less $amount $kind',
+                  tooltip: tr('One less {amount} {kind}', {'amount': amount, 'kind': kind}),
                   onPressed: enabled && count > 0 ? () => _step(-1) : null,
                 ),
                 SizedBox(
@@ -1007,7 +1067,7 @@ class _NoteRow extends StatelessWidget {
                 ),
                 _StepButton(
                   icon: Icons.add_rounded,
-                  tooltip: 'One more $amount $kind',
+                  tooltip: tr('One more {amount} {kind}', {'amount': amount, 'kind': kind}),
                   onPressed: enabled ? () => _step(1) : null,
                 ),
               ],
@@ -1060,7 +1120,7 @@ class _CountResult extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Text(
-          'Count the cash to check it against the expected amount.',
+          tr('Count the cash to check it against the expected amount.'),
           style: TextStyle(fontSize: 13.5, color: colors.textSecondary),
         ),
       );
@@ -1079,7 +1139,7 @@ class _CountResult extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Counted',
+                  tr('Counted'),
                   style: TextStyle(fontSize: 14, color: colors.textSecondary),
                 ),
                 FittedBox(
@@ -1163,7 +1223,7 @@ class _BottomBar extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'expected cash',
+                      tr('expected cash'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -1177,13 +1237,13 @@ class _BottomBar extends StatelessWidget {
                 flex: 3,
                 child: closed
                     ? AppButton(
-                        label: 'Share report',
+                        label: tr('Share report'),
                         icon: Icons.ios_share_rounded,
                         height: 56,
                         onPressed: onShare,
                       )
                     : AppButton(
-                        label: 'Close day',
+                        label: tr('Close day'),
                         icon: Icons.lock_outline_rounded,
                         height: 56,
                         onPressed: onClose,
@@ -1303,7 +1363,7 @@ class _AmountBodyState extends State<_AmountBody> {
         children: [
           _MoneyField(
             controller: _controller,
-            label: 'Amount',
+            label: tr('Amount'),
             autofocus: true,
             onChanged: (v) =>
                 setState(() => _value = v ?? (widget.allowZero ? 0 : null)),
@@ -1337,9 +1397,26 @@ class _CashMoveBodyState extends State<_CashMoveBody> {
   final _reason = TextEditingController();
   double? _value;
 
-  List<String> get _suggestions => widget.isIn
-      ? const ['Change for the till', 'Owner added cash']
-      : const ['Paid a supplier', 'Bank deposit', 'Owner took cash'];
+  /// The account on the other side: the bank a deposit went to.
+  String? _account;
+
+  List<(String, String?)> get _suggestions => widget.isIn
+      ? [
+          (tr('Change for the till'), null),
+          (tr('Owner added cash'), null),
+          (tr('From the bank'), MoneyAccount.bankId),
+          (tr('From mobile money'), MoneyAccount.mobileId),
+        ]
+      : [
+          (tr('Paid a supplier'), null),
+          (tr('Bank deposit'), MoneyAccount.bankId),
+          (tr('To mobile money'), MoneyAccount.mobileId),
+          (tr('Owner took cash'), null),
+        ];
+
+  String get _accountName => AccountStore.accounts()
+      .firstWhere((a) => a.id == _account)
+      .name;
 
   @override
   void dispose() {
@@ -1356,6 +1433,7 @@ class _CashMoveBodyState extends State<_CashMoveBody> {
       amount: value,
       reason: _reason.text.trim(),
       time: widget.now,
+      accountId: _account,
     ));
   }
 
@@ -1373,7 +1451,7 @@ class _CashMoveBodyState extends State<_CashMoveBody> {
         children: [
           _MoneyField(
             controller: _amount,
-            label: 'Amount',
+            label: tr('Amount'),
             autofocus: true,
             onChanged: (v) => setState(() => _value = v),
           ),
@@ -1385,10 +1463,10 @@ class _CashMoveBodyState extends State<_CashMoveBody> {
             onSubmitted: (_) => _submit(),
             style: TextStyle(fontSize: 16, color: colors.textPrimary),
             decoration: InputDecoration(
-              labelText: 'Reason (optional)',
+              labelText: tr('Reason (optional)'),
               hintText: widget.isIn
-                  ? 'e.g. Change for the till'
-                  : 'e.g. Paid a supplier',
+                  ? tr('e.g. Change for the till')
+                  : tr('e.g. Paid a supplier'),
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(
@@ -1401,16 +1479,31 @@ class _CashMoveBodyState extends State<_CashMoveBody> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final s in _suggestions)
+              for (final (text, account) in _suggestions)
                 ActionChip(
-                  label: Text(s),
-                  onPressed: () => setState(() => _reason.text = s),
+                  label: Text(text),
+                  onPressed: () => setState(() {
+                    _reason.text = text;
+                    _account = account;
+                  }),
                 ),
             ],
           ),
+          if (_account != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                widget.isIn
+                    ? tr('Comes off {account} in Cash & bank',
+                        {'account': _accountName})
+                    : tr('Added to {account} in Cash & bank',
+                        {'account': _accountName}),
+                style: TextStyle(fontSize: 13.5, color: colors.textSecondary),
+              ),
+            ),
           const SizedBox(height: 16),
           AppButton(
-            label: widget.isIn ? 'Add cash in' : 'Take cash out',
+            label: widget.isIn ? tr('Add cash in') : tr('Take cash out'),
             icon: Icons.check_rounded,
             onPressed: (_value ?? 0) > 0 ? _submit : null,
           ),
@@ -1486,13 +1579,13 @@ class _CloseBodyState extends State<_CloseBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row('Net sales', formatTzs(widget.netSales)),
-          row('Expected cash', formatTzs(widget.expected)),
-          row('Counted cash',
-              counted == null ? 'Not counted' : formatTzs(counted)),
+          row(tr('Net sales'), formatTzs(widget.netSales)),
+          row(tr('Expected cash'), formatTzs(widget.expected)),
+          row(tr('Counted cash'),
+              counted == null ? tr('Not counted') : formatTzs(counted)),
           if (difference != null)
             row(
-              'Difference',
+              tr('Difference'),
               differenceLabel(difference),
               color: difference.abs() < 0.5
                   ? colors.success
@@ -1504,7 +1597,7 @@ class _CloseBodyState extends State<_CloseBody> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'The drawer hasn\'t been counted. You can still close the day.',
+                tr('The drawer hasn\'t been counted. You can still close the day.'),
                 style: TextStyle(fontSize: 13, color: colors.textSecondary),
               ),
             ),
@@ -1516,8 +1609,8 @@ class _CloseBodyState extends State<_CloseBody> {
             minLines: 1,
             style: TextStyle(fontSize: 15, color: colors.textPrimary),
             decoration: InputDecoration(
-              labelText: 'Note (optional)',
-              hintText: 'e.g. 500 short, gave change twice',
+              labelText: tr('Note (optional)'),
+              hintText: tr('e.g. 500 short, gave change twice'),
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(
@@ -1527,7 +1620,7 @@ class _CloseBodyState extends State<_CloseBody> {
           ),
           const SizedBox(height: 16),
           AppButton(
-            label: 'Close day',
+            label: tr('Close day'),
             icon: Icons.lock_rounded,
             onPressed: () => Navigator.of(context).pop(_note.text.trim()),
           ),

@@ -152,6 +152,15 @@ Future<void> _see(WidgetTester tester, Finder finder) async {
     await tester.pumpAndSettle();
     return;
   }
+  // From the top: the search goes downwards only.
+  await tester.drag(
+      find.byType(Scrollable).hitTestable().last, const Offset(0, 5000));
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isNotEmpty) {
+    await tester.ensureVisible(finder.first);
+    await tester.pumpAndSettle();
+    return;
+  }
   await tester.scrollUntilVisible(finder, 200,
       scrollable: find
           .byWidgetPredicate(
@@ -485,7 +494,8 @@ void main() {
         expect(find.text('TZS 25,000'), findsOneWidget);
         await _tap(tester, find.text('Supplier'));
         await _tap(tester, find.text('New supplier'));
-        await tester.enterText(find.byType(TextField).last, 'Azam Mills');
+        await tester.enterText(
+            find.byKey(const ValueKey('supplier-name')), 'Azam Mills');
         await tester.pumpAndSettle();
         await _tap(tester, find.text('Add supplier'));
         expect(find.text('Azam Mills'), findsOneWidget);

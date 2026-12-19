@@ -3,6 +3,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/sync/sync_collections.dart';
+import '../../safety/activity_log.dart';
+import '../../safety/recycle_bin.dart';
 import '../domain/customer.dart';
 
 /// Customers and their debt payments, as plain maps in the `customers`
@@ -64,9 +66,54 @@ class CustomerStore {
 
   Future<void> saveCustomer(Customer c) => _put('c:${c.id}', c.toMap());
 
-  Future<void> deleteCustomer(String id) => _delete('c:$id');
+  /// Deletes a customer and their payments, which go to the recycle bin as
+  /// one item.
+  Future<void> deleteCustomer(String id) async {
+    final customer = customers().where((c) => c.id == id).firstOrNull;
+    final theirs = payments().where((p) => p.customerId == id).toList();
+    String? parent;
+    if (_box != null && customer != null) {
+      parent = await RecycleBin.put(
+          collection: 'customers',
+          itemId: id,
+          data: customer.toMap(),
+          name: customer.name);
+    }
+    await _delete('c:$id');
+    for (final p in theirs) {
+      if (_box != null) {
+        await RecycleBin.put(
+            collection: 'debt_payments',
+            itemId: p.id,
+            data: p.toMap(),
+            name: customer?.name ?? '',
+            amount: p.amount,
+            parentId: parent);
+      }
+      await _delete('p:${p.id}');
+    }
+  }
 
-  Future<void> savePayment(DebtPayment p) => _put('p:${p.id}', p.toMap());
+  String _nameOf(String customerId) =>
+      customers().where((c) => c.id == customerId).firstOrNull?.name ?? '';
 
-  Future<void> deletePayment(String id) => _delete('p:$id');
+  Future<void> savePayment(DebtPayment p) async {
+    await _put('p:${p.id}', p.toMap());
+    if (_box == null) return;
+    await ActivityLog.add(ActivityKind.debtPaid,
+        subject: _nameOf(p.customerId), amount: p.amount, note: p.note);
+  }
+
+  Future<void> deletePayment(String id) async {
+    final p = payments().where((p) => p.id == id).firstOrNull;
+    if (_box != null && p != null) {
+      await RecycleBin.put(
+          collection: 'debt_payments',
+          itemId: id,
+          data: p.toMap(),
+          name: _nameOf(p.customerId),
+          amount: p.amount);
+    }
+    await _delete('p:$id');
+  }
 }

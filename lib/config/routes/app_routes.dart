@@ -6,8 +6,9 @@ import '../../features/billing/presentation/pages/scan_page.dart';
 import '../../features/product/presentation/pages/product_list_page.dart';
 import '../../features/product/presentation/pages/product_form_page.dart';
 import '../../features/product/presentation/pages/print_labels_page.dart';
+import '../../features/shop/presentation/pages/receipt_look_page.dart';
 import '../../features/shop/presentation/pages/shop_details_page.dart';
-import '../../features/settings/presentation/pages/settings_page.dart';
+import '../../features/settings/presentation/pages/printer_page.dart';
 import '../../features/billing/presentation/pages/scanner_page.dart';
 import '../../features/billing/presentation/pages/checkout_page.dart';
 import '../../features/product/domain/entities/product.dart';
@@ -17,27 +18,63 @@ import '../../features/end_of_day/presentation/pages/end_of_day_page.dart';
 import '../../features/customers/presentation/pages/customers_page.dart';
 import '../../features/sales/domain/entities/sale_transaction.dart';
 import '../../features/sales/presentation/pages/receipt_page.dart';
+import '../../features/sales/presentation/pages/return_page.dart';
+import '../../features/invoices/domain/invoice.dart';
+import '../../features/invoices/presentation/invoice_editor_page.dart';
+import '../../features/invoices/presentation/invoice_page.dart';
+import '../../features/invoices/presentation/invoice_preview_page.dart';
+import '../../features/invoices/presentation/invoices_page.dart';
 import '../../features/sales/presentation/pages/sales_page.dart';
 import '../../features/expenses/presentation/pages/expense_list_page.dart';
 import '../../features/expenses/presentation/pages/add_expense_page.dart';
 import '../../features/expenses/domain/entities/expense.dart';
 import '../../features/profit_loss/pages/profit_loss_page.dart';
 import '../../features/onboarding/pages/onboarding_page.dart';
+import '../../features/inventory/presentation/pages/expiry_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/receive_stock_page.dart';
 import '../../features/inventory/presentation/pages/stock_alerts_page.dart';
 import '../../features/inventory/presentation/pages/stock_count_page.dart';
 import '../../features/inventory/presentation/pages/stock_history_page.dart';
+import '../../features/inventory/domain/purchase_order.dart';
+import '../../features/inventory/domain/stock_places.dart';
+import '../../features/inventory/presentation/pages/import_products_page.dart';
+import '../../features/inventory/presentation/pages/move_stock_page.dart';
+import '../../features/inventory/presentation/pages/order_editor_page.dart';
+import '../../features/inventory/presentation/pages/order_page.dart';
+import '../../features/inventory/presentation/pages/orders_page.dart';
+import '../../features/inventory/presentation/pages/places_page.dart';
+import '../../features/help/about_page.dart';
+import '../../features/help/help_page.dart';
 import '../../features/home/presentation/pages/home_tab_page.dart';
 import '../../features/manage/presentation/pages/manage_page.dart';
 import '../../core/widgets/ui/app_ui.dart';
 import '../../features/account/account_page.dart';
 import '../../features/staff/pages/lock_page.dart';
 import '../../features/staff/pages/no_access_page.dart';
+import '../../features/backup/backup_page.dart';
 import '../../features/staff/pages/staff_edit_page.dart';
 import '../../features/staff/pages/staff_page.dart';
+import '../../features/accounts/pages/accounts_page.dart';
+import '../../features/catalogue/catalogue_page.dart';
+import '../../features/businesses/businesses_page.dart';
+import '../../features/businesses/new_business_page.dart';
+import '../../features/loyalty/loyalty_page.dart';
+import '../../features/reminders/reminders_page.dart';
+import '../../features/accounts/pages/money_account_page.dart';
+import '../../features/workers/pages/my_attendance_page.dart';
+import '../../features/workers/pages/worker_edit_page.dart';
+import '../../features/workers/pages/worker_page.dart';
+import '../../features/workers/pages/workers_page.dart';
 import '../../features/staff/staff.dart';
 import '../../features/shell/presentation/app_shell.dart';
+import '../../features/subscription/access_gate.dart';
+import '../../features/subscription/connect_page.dart';
+import '../../features/subscription/subscription.dart';
+import '../../features/subscription/subscription_page.dart';
+import '../../features/safety/pages/activity_page.dart';
+import '../../features/safety/pages/export_page.dart';
+import '../../features/safety/pages/recycle_bin_page.dart';
 
 /// Glides in from the right (most pages). See [PageMotion.push].
 CustomTransitionPage<T> _slideFade<T>({
@@ -74,7 +111,7 @@ CustomTransitionPage<T> _slideUp<T>({
 String? staffRedirect(Uri uri) {
   final session = StaffSession.instance;
   final path = uri.path;
-  const open = {'/splash', '/welcome', '/lock'};
+  const open = {'/splash', '/welcome', '/lock', '/connect'};
   if (session.locked) {
     if (open.contains(path)) return null;
     // From "not allowed", come back to the screen that was refused.
@@ -101,8 +138,6 @@ String? staffRedirect(Uri uri) {
 final GlobalKey<NavigatorState> rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'root');
 
-final router = buildAppRouter();
-
 /// Builds the app's routes. Tests pass another [initialLocation].
 ///
 /// The four tabs (Home, Products, Sales, Manage) live in a shell with the
@@ -115,9 +150,46 @@ GoRouter buildAppRouter({
   return GoRouter(
     navigatorKey: navigatorKey ?? rootNavigatorKey,
     initialLocation: initialLocation,
-    refreshListenable: StaffSession.instance,
-    redirect: (context, state) => staffRedirect(state.uri),
+    refreshListenable:
+        Listenable.merge([StaffSession.instance, SubscriptionStore.current]),
+    redirect: (context, state) =>
+        AccessGate.redirect(state.uri) ?? staffRedirect(state.uri),
     routes: [
+      GoRoute(
+        path: '/connect',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const ConnectAccountPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/businesses',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const BusinessesPage(),
+        ),
+        routes: [
+          GoRoute(
+            path: 'new',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: const NewBusinessPage(),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/subscription',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: SubscriptionPage(
+              blocked: state.uri.queryParameters['blocked'] == '1'),
+        ),
+      ),
       GoRoute(
         path: '/lock',
         pageBuilder: (context, state) => _slideUp(
@@ -132,6 +204,28 @@ GoRouter buildAppRouter({
           context: context,
           state: state,
           child: const NoAccessPage(),
+        ),
+      ),
+      for (final (path, page) in [
+        ('/recycle-bin', const RecycleBinPage()),
+        ('/activity', const ActivityPage()),
+        ('/export', const ExportPage()),
+        ('/loyalty', const LoyaltyPage()),
+        ('/catalogue', const CataloguePage()),
+        ('/reminders', const RemindersPage()),
+        ('/reminders/settings', const ReminderSettingsPage()),
+      ])
+        GoRoute(
+          path: path,
+          pageBuilder: (context, state) =>
+              _slideFade(context: context, state: state, child: page),
+        ),
+      GoRoute(
+        path: '/backup',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const BackupPage(),
         ),
       ),
       GoRoute(
@@ -161,6 +255,67 @@ GoRouter buildAppRouter({
                 id: state.pathParameters['id'],
                 reset: state.uri.queryParameters['reset'] == '1',
               ),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/workers',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const WorkersPage(),
+        ),
+        routes: [
+          // Before ":id", so "edit" is not taken for a worker.
+          GoRoute(
+            path: 'edit',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: const WorkerEditPage(),
+            ),
+          ),
+          GoRoute(
+            path: 'edit/:id',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: WorkerEditPage(id: state.pathParameters['id']),
+            ),
+          ),
+          GoRoute(
+            path: ':id',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: WorkerPage(id: state.pathParameters['id']!),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/my-attendance',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const MyAttendancePage(),
+        ),
+      ),
+      GoRoute(
+        path: '/accounts',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const AccountsPage(),
+        ),
+        routes: [
+          GoRoute(
+            path: ':id',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: MoneyAccountPage(id: state.pathParameters['id']!),
             ),
           ),
         ],
@@ -293,7 +448,57 @@ GoRouter buildAppRouter({
           child: ReceiptPage(
             saleId: state.pathParameters['id']!,
             sale: state.extra as SaleTransaction?,
+            sendBill: state.uri.queryParameters['send'] == '1',
           ),
+        ),
+      ),
+      GoRoute(
+        path: '/sales/return/:id',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: ReturnPage(
+            saleId: state.pathParameters['id']!,
+            sale: state.extra as SaleTransaction?,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/invoices',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: InvoicesPage(
+              estimates: state.uri.queryParameters['kind'] == 'estimates'),
+        ),
+      ),
+      GoRoute(
+        path: '/invoices/new',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: InvoiceEditorPage(args: state.extra as InvoiceEditorArgs),
+        ),
+      ),
+      GoRoute(
+        path: '/invoices/preview',
+        pageBuilder: (context, state) {
+          final extra = state.extra;
+          return _slideFade(
+            context: context,
+            state: state,
+            child: extra is (Invoice, double)
+                ? InvoicePreviewPage(invoice: extra.$1, paid: extra.$2)
+                : InvoicePreviewPage(invoice: extra as Invoice),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/invoices/:id',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: InvoicePage(invoiceId: state.pathParameters['id']!),
         ),
       ),
       StatefulShellRoute(
@@ -334,11 +539,27 @@ GoRouter buildAppRouter({
         ],
       ),
       GoRoute(
+        path: '/help',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const HelpPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/about',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const AboutPage(),
+        ),
+      ),
+      GoRoute(
         path: '/settings',
         pageBuilder: (context, state) => _slideFade(
           context: context,
           state: state,
-          child: const SettingsPage(),
+          child: const PrinterPage(),
         ),
       ),
       GoRoute(
@@ -347,6 +568,14 @@ GoRouter buildAppRouter({
           context: context,
           state: state,
           child: const ShopDetailsPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/shop/receipt',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const ReceiptLookPage(),
         ),
       ),
       GoRoute(
@@ -403,9 +632,12 @@ GoRouter buildAppRouter({
             pageBuilder: (context, state) => _slideUp(
               context: context,
               state: state,
-              child: ReceiveStockPage(
-                initial: (state.extra as List?)?.cast<Product>() ?? const [],
-              ),
+              child: switch (state.extra) {
+                final PurchaseOrder order => ReceiveStockPage(order: order),
+                final List list =>
+                  ReceiveStockPage(initial: list.cast<Product>()),
+                _ => const ReceiveStockPage(),
+              },
             ),
           ),
           GoRoute(
@@ -413,7 +645,11 @@ GoRouter buildAppRouter({
             pageBuilder: (context, state) => _slideFade(
               context: context,
               state: state,
-              child: const StockCountPage(),
+              child: StockCountPage(
+                place: state.extra is StockPlace
+                    ? state.extra! as StockPlace
+                    : null,
+              ),
             ),
           ),
           GoRoute(
@@ -425,11 +661,89 @@ GoRouter buildAppRouter({
             ),
           ),
           GoRoute(
+            path: 'expiry',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: const ExpiryPage(),
+            ),
+          ),
+          GoRoute(
             path: 'history',
             pageBuilder: (context, state) => _slideFade(
               context: context,
               state: state,
               child: const StockHistoryPage(),
+            ),
+          ),
+          GoRoute(
+            path: 'orders',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: const OrdersPage(),
+            ),
+          ),
+          GoRoute(
+            path: 'orders/new',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: OrderEditorPage(
+                initial: (state.extra as List?)?.cast<Product>() ?? const [],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'orders/:id',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: OrderPage(orderId: state.pathParameters['id']!),
+            ),
+          ),
+          GoRoute(
+            path: 'orders/:id/edit',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: OrderEditorPage(orderId: state.pathParameters['id']),
+            ),
+          ),
+          GoRoute(
+            path: 'places',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: const PlacesPage(),
+            ),
+          ),
+          GoRoute(
+            path: 'places/:id',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: PlacePage(placeId: state.pathParameters['id']!),
+            ),
+          ),
+          GoRoute(
+            path: 'move',
+            pageBuilder: (context, state) => _slideUp(
+              context: context,
+              state: state,
+              child: MoveStockPage(
+                start: state.extra is MoveStart
+                    ? state.extra! as MoveStart
+                    : const MoveStart(),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'import',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: const ImportProductsPage(),
             ),
           ),
         ],

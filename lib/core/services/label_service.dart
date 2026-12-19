@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 
 import '../utils/barcode_generator.dart';
 import '../utils/printer_helper.dart';
+import '../../core/l10n/l10n.dart';
 
 /// One product to print, and how many copies of its label.
 class LabelRequest {
@@ -28,20 +29,22 @@ class LabelRequest {
 /// A4 PDF layouts.
 enum LabelSheetLayout {
   /// Small stickers to put on items (3 × 8 per A4 page).
-  stickers(columns: 3, rows: 8, title: 'Sticker sheet'),
+  stickers(columns: 3, rows: 8, titleEn: 'Sticker sheet'),
 
   /// Large codes for a laminated sheet kept at the till (2 × 5 per page).
-  counter(columns: 2, rows: 5, title: 'Counter sheet');
+  counter(columns: 2, rows: 5, titleEn: 'Counter sheet');
 
   const LabelSheetLayout({
     required this.columns,
     required this.rows,
-    required this.title,
+    required this.titleEn,
   });
 
   final int columns;
   final int rows;
-  final String title;
+  final String titleEn;
+
+  String get title => tr(titleEn);
 }
 
 class LabelService {
@@ -62,7 +65,7 @@ class LabelService {
     required bool showPrice,
   }) {
     final labels = _expand(requests);
-    final doc = pw.Document(title: 'Product labels');
+    final doc = pw.Document(title: tr('Product labels'));
 
     const format = PdfPageFormat.a4;
     const margin = 10 * PdfPageFormat.mm;
@@ -178,19 +181,19 @@ class LabelService {
     final printer = PrinterHelper();
     if (!await printer.ensureConnected(savedPrinterMac)) {
       return savedPrinterMac == null
-          ? 'No printer set up. Connect one in Settings › Hardware.'
-          : 'Could not connect to the printer. Is it switched on?';
+          ? tr('No printer set up. Connect one in Settings › Hardware.')
+          : tr('Could not connect to the printer. Is it switched on?');
     }
 
     final labels = _expand(requests);
     if (!await printer.writeBytes(EscPos.init)) {
-      return 'The printer did not respond.';
+      return tr('The printer did not respond.');
     }
     for (var i = 0; i < labels.length; i++) {
       final ok = await printer
           .writeBytes(thermalLabelBytes(labels[i], showPrice: showPrice));
       if (!ok) {
-        return 'Printing stopped after $i of ${labels.length} labels.';
+        return tr('Printing stopped after {i} of {count} labels.', {'i': i, 'count': labels.length});
       }
     }
     return null;

@@ -10,9 +10,15 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../domain/expiry.dart';
 import '../../domain/stock_move.dart';
+import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
 import '../stock_summary.dart';
+import 'expiry_widgets.dart';
+import 'stock_ui.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 /// Back button, title and optional actions.
 class InventoryHeader extends StatelessWidget {
@@ -30,7 +36,7 @@ class InventoryHeader extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go('/manage'),
             icon: Icon(Icons.arrow_back_ios_new_rounded,
@@ -57,9 +63,9 @@ class InventoryHeader extends StatelessWidget {
 
 /// "12 left", "Out of stock" or "Not counted".
 String stockLabel(Product p) {
-  if (!p.trackStock) return 'Not counted';
-  if (p.stock <= 0) return 'Out of stock';
-  return '${p.stock} left';
+  if (!p.trackStock) return tr('Not counted');
+  if (p.stock <= 0) return tr('Out of stock');
+  return tr('{stock} left', {'stock': qtyWithUnit(p.stock, p.unit)});
 }
 
 /// Icon and colours for a kind of stock change (null = sale).
@@ -78,6 +84,11 @@ String stockLabel(Product p) {
         colors.warning,
         colors.warningSoft
       ),
+    StockMoveKind.moved => (
+        Icons.swap_horiz_rounded,
+        colors.accent,
+        colors.accentSoft
+      ),
     _ => (Icons.report_gmailerrorred_rounded, colors.danger, colors.dangerSoft),
   };
 }
@@ -95,8 +106,11 @@ class StockEventRow extends StatelessWidget {
     final e = event;
     final (icon, color, background) = stockKindStyle(context, e.kind);
     final when = DateFormat(showDate ? 'd MMM, HH:mm' : 'HH:mm').format(e.time);
-    final what = e.kind?.label ?? 'Sold';
-    final qty = e.quantity > 0 ? '+${e.quantity}' : '${e.quantity}';
+    final what = e.kind?.label ??
+        ((e.sale?.isReturn ?? false) ? tr('Returned') : tr('Sold'));
+    final qty = e.quantity > 0
+        ? '+${formatQty(e.quantity)}'
+        : formatQty(e.moved > 0 ? e.moved : e.quantity);
     final sale = e.sale;
     return InkWell(
       onTap: sale == null
@@ -152,68 +166,98 @@ class StockEventRow extends StatelessWidget {
 }
 
 /// Lets the user pick a product (searchable). [onlyTracked] limits the list
-/// to products whose stock is counted.
+/// to products whose stock is counted; [quantityOf] gives how many there are
+/// in one place and leaves out products with none.
 Future<Product?> pickProduct(
   BuildContext context, {
-  String title = 'Choose product',
+  String? title,
   bool onlyTracked = false,
   Set<String> exclude = const {},
+  double Function(Product p)? quantityOf,
 }) {
+  double left(Product p) => quantityOf?.call(p) ?? p.stock;
   final products = context
       .read<ProductBloc>()
       .state
       .products
       .where((p) => (!onlyTracked || p.trackStock) && !exclude.contains(p.id))
+      .where((p) => quantityOf == null || left(p) > 0)
       .toList()
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return showAppPickerSheet<Product>(
     context: context,
-    title: title,
-    searchHint: 'Search products',
+    title: title ?? tr('Choose product'),
+    searchHint: tr('Search products'),
     options: [
       for (final p in products)
         PickerOption(p, p.name,
             icon: Icons.inventory_2_outlined,
             tag: !p.trackStock
                 ? null
-                : p.stock <= 0
-                    ? 'Out'
-                    : '${p.stock} left'),
+                : left(p) <= 0
+                    ? tr('Out')
+                    : tr('{stock} left', {'stock': qtyWithUnit(left(p), p.unit)})),
     ],
   );
 }
 
 /// Picks a product, then writes off some of its stock. Returns the move.
+/// With a [batch], all of it is filled in, as expired once its date passed.
 Future<StockMove?> startWriteOff(BuildContext context,
-    {Product? product}) async {
+    {Product? product, StockBatch? batch, DateTime? now}) async {
   final p = product ??
       await pickProduct(context,
-          title: 'What was damaged or lost?', onlyTracked: true);
+          title: tr('What was damaged or lost?'), onlyTracked: true);
   if (p == null || !context.mounted) return null;
   return showAppSheet<StockMove>(
     context: context,
-    title: 'Write off ${p.name}',
-    subtitle: '${stockLabel(p)} · stock you can\'t sell',
-    builder: (_) => _WriteOffBody(product: p),
+    title: tr('Write off {name}', {'name': p.name}),
+    subtitle: tr('{p} · stock you can\'t sell', {'p': stockLabel(p)}),
+    builder: (_) =>
+        _WriteOffBody(product: p, batch: batch, now: now ?? DateTime.now()),
   );
 }
 
 class _WriteOffBody extends StatefulWidget {
   final Product product;
+  final StockBatch? batch;
+  final DateTime now;
 
-  const _WriteOffBody({required this.product});
+  const _WriteOffBody({
+    required this.product,
+    required this.batch,
+    required this.now,
+  });
 
   @override
   State<_WriteOffBody> createState() => _WriteOffBodyState();
 }
 
 class _WriteOffBodyState extends State<_WriteOffBody> {
-  final _qty = TextEditingController(text: '1');
+  late final _qty = TextEditingController(
+      text: widget.batch == null ? '1' : plainQty(widget.batch!.quantity));
   final _note = TextEditingController();
-  StockMoveKind _kind = StockMoveKind.damaged;
+  late StockBatch? _batch = widget.batch;
+  late StockMoveKind _kind = widget.batch?.isExpired(widget.now) ?? false
+      ? StockMoveKind.expired
+      : StockMoveKind.damaged;
+
+  /// What is left by expiry date, to say which ones are written off.
+  late final List<StockBatch> _batches =
+      expiryBook(context, listen: false).byProduct[widget.product.id]?.batches ??
+          const [];
   bool _saving = false;
 
-  int get _value => int.tryParse(_qty.text.trim()) ?? 0;
+  late final _places = context.read<InventoryCubit>().state.book;
+
+  /// The shop, unless everything is somewhere else.
+  late StockPlace? _place = _there(null) > 0
+      ? null
+      : _places.places.where((p) => _there(p.id) > 0).firstOrNull;
+
+  double _there(String? placeId) => _places.quantity(widget.product, placeId);
+
+  double get _value => parseQty(_qty.text) ?? 0;
 
   @override
   void dispose() {
@@ -233,6 +277,8 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
             product: widget.product,
             quantity: _value,
             kind: _kind,
+            batch: _batch,
+            place: _place,
             note: _note.text,
           );
       products.add(LoadProducts());
@@ -248,8 +294,8 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
   }
 
   void _step(int by) {
-    final next = (_value + by).clamp(1, 1 << 30);
-    _qty.text = '$next';
+    final next = _value + by < 1 ? 1.0 : roundQty(_value + by);
+    _qty.text = plainQty(next);
     setState(() {});
   }
 
@@ -258,6 +304,19 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
     final colors = PosColors.of(context);
     final p = widget.product;
     final tooMany = p.trackStock && _value > p.stock;
+    final batch = _batch;
+    Widget batchChip(StockBatch? b, String label) => ChoiceChip(
+          key: ValueKey('write-off-${b?.key ?? 'any'}'),
+          label: Text(label),
+          selected: batch?.key == b?.key,
+          selectedColor: AppTheme.primaryColor,
+          showCheckmark: false,
+          labelStyle: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: batch?.key == b?.key ? Colors.white : colors.textPrimary,
+          ),
+          onSelected: (_) => setState(() => _batch = b),
+        );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
@@ -267,7 +326,7 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
             children: [
               Expanded(
                 child: Text(
-                  'Quantity',
+                  tr('Quantity'),
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
@@ -277,21 +336,86 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
               ),
               QuantityStepper(
                 controller: _qty,
+                decimal: p.allowsDecimals,
                 onMinus: _value > 1 ? () => _step(-1) : null,
                 onPlus: () => _step(1),
                 onChanged: () => setState(() {}),
               ),
             ],
           ),
-          if (tooMany)
+          if (!_places.isEmpty) ...[
+            const SizedBox(height: 8),
+            PlaceChips(
+              name: 'write-off-place',
+              value: _place?.id,
+              onChanged: (p) => setState(() => _place = p),
+            ),
+          ],
+          if (p.trackStock && !_places.isEmpty && _value > _there(_place?.id))
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Only ${p.stock} in stock. Stock will go to 0.',
+                tr('Only {n} in {place}.', {
+                  'n': qtyWithUnit(_there(_place?.id), p.unit),
+                  'place': StockPlace.label(_place?.name),
+                }),
+                style: TextStyle(fontSize: 13, color: colors.warning),
+              ),
+            )
+          else if (tooMany)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr('Only {stock} in stock. Stock will go to 0.', {'stock': qtyWithUnit(p.stock, p.unit)}),
+                style: TextStyle(fontSize: 13, color: colors.warning),
+              ),
+            )
+          else if (batch != null && _value > batch.quantity)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                tr('Only {n} left with this date.',
+                    {'n': qtyWithUnit(batch.quantity, p.unit)}),
                 style: TextStyle(fontSize: 13, color: colors.warning),
               ),
             ),
-          const SizedBox(height: 14),
+          if (_batches.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              tr('Which expiry date?'),
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final b in _batches)
+                  batchChip(
+                      b,
+                      [
+                        expiryDate(b.expiry),
+                        if (b.batchNo.isNotEmpty) b.batchNo,
+                      ].join(' · ')),
+                batchChip(null, tr('Not sure')),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              tr('Why?'),
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else
+            const SizedBox(height: 14),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -315,7 +439,7 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
             controller: _note,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: 'Note (optional)',
+              labelText: tr('Note (optional)'),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.field),
               ),
@@ -324,13 +448,13 @@ class _WriteOffBodyState extends State<_WriteOffBody> {
           if (p.costPrice > 0 && _value > 0) ...[
             const SizedBox(height: 12),
             Text(
-              'Cost to the shop: ${formatTzs(p.costPrice * _value)}',
+              tr('Cost to the shop: {amount}', {'amount': formatTzs(p.costPrice * _value)}),
               style: TextStyle(fontSize: 14, color: colors.textSecondary),
             ),
           ],
           const SizedBox(height: 16),
           AppButton(
-            label: 'Write off',
+            label: tr('Write off'),
             icon: Icons.remove_circle_outline_rounded,
             style: AppButtonStyle.danger,
             onPressed: _value > 0 && !_saving ? _save : null,
@@ -349,6 +473,9 @@ class QuantityStepper extends StatelessWidget {
   final VoidCallback onChanged;
   final String? hint;
 
+  /// Lets the count be typed with a decimal point (1.5 kg).
+  final bool decimal;
+
   const QuantityStepper({
     super.key,
     required this.controller,
@@ -356,6 +483,7 @@ class QuantityStepper extends StatelessWidget {
     required this.onPlus,
     required this.onChanged,
     this.hint,
+    this.decimal = false,
   });
 
   @override
@@ -376,15 +504,21 @@ class QuantityStepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        round(Icons.remove_rounded, 'One less', onMinus),
+        round(Icons.remove_rounded, tr('One less'), onMinus),
         const SizedBox(width: 6),
         SizedBox(
           width: 64,
           child: TextField(
             controller: controller,
             textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            keyboardType: decimal
+                ? const TextInputType.numberWithOptions(decimal: true)
+                : TextInputType.number,
+            inputFormatters: [
+              decimal
+                  ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                  : FilteringTextInputFormatter.digitsOnly,
+            ],
             onChanged: (_) => onChanged(),
             style: TextStyle(
               fontSize: 17,
@@ -407,7 +541,7 @@ class QuantityStepper extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        round(Icons.add_rounded, 'One more', onPlus),
+        round(Icons.add_rounded, tr('One more'), onPlus),
       ],
     );
   }

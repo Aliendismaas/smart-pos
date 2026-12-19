@@ -128,7 +128,7 @@ class DashboardSummary {
     var saleCount = 0, units = 0, todayCount = 0;
     final daily = <int, double>{};
     final revenue = <String, double>{};
-    final unitsByProduct = <String, int>{};
+    final unitsByProduct = <String, double>{};
     final names = <String, String>{};
     final monthByMethod = <String, double>{},
         todayByMethod = <String, double>{};
@@ -140,29 +140,34 @@ class DashboardSummary {
       final method = PaymentSplit.normalize(sale.paymentMethod);
       if (isToday(date)) {
         todayTotal += sale.totalAmount;
-        todayCount++;
         todayByMethod[method] = (todayByMethod[method] ?? 0) + sale.totalAmount;
-        todayCountByMethod[method] = (todayCountByMethod[method] ?? 0) + 1;
+        // Returns lower the totals but aren't sales.
+        if (!sale.isReturn) {
+          todayCount++;
+          todayCountByMethod[method] = (todayCountByMethod[method] ?? 0) + 1;
+        }
       }
       if (inMonth(date, previous)) previousTotal += sale.totalAmount;
       if (!inMonth(date, month)) continue;
 
       salesTotal += sale.totalAmount;
-      saleCount++;
       monthByMethod[method] = (monthByMethod[method] ?? 0) + sale.totalAmount;
-      monthCountByMethod[method] = (monthCountByMethod[method] ?? 0) + 1;
+      if (!sale.isReturn) {
+        saleCount++;
+        monthCountByMethod[method] = (monthCountByMethod[method] ?? 0) + 1;
+      }
       daily[date.day] = (daily[date.day] ?? 0) + sale.totalAmount;
 
       // Line totals are before any discount; scale them so product revenue
       // matches what was actually paid.
       final linesTotal = sale.items.fold<double>(0, (sum, i) => sum + i.total);
-      final paidRatio = linesTotal > 0 ? sale.totalAmount / linesTotal : 1.0;
+      final paidRatio = linesTotal != 0 ? sale.itemsPaid / linesTotal : 1.0;
       for (final item in sale.items) {
-        units += item.quantity;
+        units += item.count;
         revenue[item.productId] =
             (revenue[item.productId] ?? 0) + item.total * paidRatio;
         unitsByProduct[item.productId] =
-            (unitsByProduct[item.productId] ?? 0) + item.quantity;
+            (unitsByProduct[item.productId] ?? 0) + item.stockUnits;
         names[item.productId] = item.productName;
       }
     }

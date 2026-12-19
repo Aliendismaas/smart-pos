@@ -11,11 +11,15 @@ class Customer extends Equatable {
   final String phone;
   final DateTime createdAt;
 
+  /// The day they said they would pay what they owe.
+  final DateTime? promised;
+
   const Customer({
     required this.id,
     required this.name,
     this.phone = '',
     required this.createdAt,
+    this.promised,
   });
 
   factory Customer.create({
@@ -30,11 +34,18 @@ class Customer extends Equatable {
         createdAt: now ?? DateTime.now(),
       );
 
-  Customer copyWith({String? name, String? phone}) => Customer(
+  Customer copyWith({
+    String? name,
+    String? phone,
+    DateTime? promised,
+    bool clearPromised = false,
+  }) =>
+      Customer(
         id: id,
         name: name?.trim() ?? this.name,
         phone: phone?.trim() ?? this.phone,
         createdAt: createdAt,
+        promised: clearPromised ? null : promised ?? this.promised,
       );
 
   Map<String, dynamic> toMap() => {
@@ -42,6 +53,9 @@ class Customer extends Equatable {
         'name': name,
         'phone': phone,
         'createdAt': createdAt.microsecondsSinceEpoch,
+        if (promised case final d?)
+          'promised': '${d.year}-${'${d.month}'.padLeft(2, '0')}-'
+              '${'${d.day}'.padLeft(2, '0')}',
       };
 
   factory Customer.fromMap(Map map) => Customer(
@@ -50,10 +64,11 @@ class Customer extends Equatable {
         phone: map['phone'] as String? ?? '',
         createdAt: DateTime.fromMicrosecondsSinceEpoch(
             (map['createdAt'] as num?)?.toInt() ?? 0),
+        promised: DateTime.tryParse('${map['promised'] ?? ''}'),
       );
 
   @override
-  List<Object?> get props => [id, name, phone, createdAt];
+  List<Object?> get props => [id, name, phone, createdAt, promised];
 }
 
 /// Money a customer paid towards what they owe.
@@ -67,6 +82,9 @@ class DebtPayment extends Equatable {
   final DateTime time;
   final String note;
 
+  /// The invoice this payment was made on, if any.
+  final String? invoiceId;
+
   const DebtPayment({
     required this.id,
     required this.customerId,
@@ -74,6 +92,7 @@ class DebtPayment extends Equatable {
     required this.method,
     required this.time,
     this.note = '',
+    this.invoiceId,
   });
 
   factory DebtPayment.create({
@@ -82,6 +101,7 @@ class DebtPayment extends Equatable {
     required String method,
     String note = '',
     DateTime? time,
+    String? invoiceId,
   }) =>
       DebtPayment(
         id: const Uuid().v4(),
@@ -90,6 +110,7 @@ class DebtPayment extends Equatable {
         method: method,
         time: time ?? DateTime.now(),
         note: note.trim(),
+        invoiceId: invoiceId,
       );
 
   Map<String, dynamic> toMap() => {
@@ -99,6 +120,7 @@ class DebtPayment extends Equatable {
         'method': method,
         'time': time.microsecondsSinceEpoch,
         'note': note,
+        if (invoiceId != null) 'invoiceId': invoiceId,
       };
 
   factory DebtPayment.fromMap(Map map) => DebtPayment(
@@ -109,10 +131,12 @@ class DebtPayment extends Equatable {
         time: DateTime.fromMicrosecondsSinceEpoch(
             (map['time'] as num?)?.toInt() ?? 0),
         note: map['note'] as String? ?? '',
+        invoiceId: map['invoiceId'] as String?,
       );
 
   @override
-  List<Object?> get props => [id, customerId, amount, method, time, note];
+  List<Object?> get props =>
+      [id, customerId, amount, method, time, note, invoiceId];
 }
 
 /// One customer's sales and payments, and what they still owe.
@@ -139,6 +163,31 @@ class CustomerAccount {
   /// What the customer still owes (never below zero on screen; a negative
   /// value means they paid in advance).
   double get balance => onCredit - paid;
+
+  /// When the oldest part of what they still owe was bought, taking the
+  /// payments as paying the oldest sales first. Null when nothing is owed.
+  DateTime? get owingSince {
+    if (balance < 0.5) return null;
+    var covered = paid;
+    for (final s in sales) {
+      if (s.isPayLater && s.totalAmount < 0) covered -= s.totalAmount;
+    }
+    for (final s in sales.reversed) {
+      if (!s.isPayLater || s.totalAmount <= 0) continue;
+      covered -= s.totalAmount;
+      if (covered <= -0.5) return s.dateTime;
+    }
+    return null;
+  }
+
+  /// The day they promised to pay, unless that was about an older debt
+  /// they have paid since.
+  DateTime? get promise {
+    final day = customer.promised, since = owingSince;
+    if (day == null || since == null) return null;
+    final bought = DateTime(since.year, since.month, since.day);
+    return day.isBefore(bought) ? null : day;
+  }
 
   double get totalSpent => sales.fold(0, (sum, s) => sum + s.totalAmount);
 

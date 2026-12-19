@@ -9,10 +9,10 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
-import '../../../product/presentation/product_catalog.dart';
 import '../../domain/entities/expense.dart';
 import '../bloc/expense_bloc.dart';
 import '../expense_types.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// A month of expenses: total, by type, and each one by day.
 /// Route: /expenses (optionally ?month=yyyy-MM).
@@ -57,7 +57,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   Future<void> _pickMonth() async {
     final picked = await showMonthPicker(context,
-        selected: _month, now: _now, title: 'Show expenses for');
+        selected: _month, now: _now, title: tr('Show expenses for'));
     if (picked != null && mounted) {
       setState(() {
         _month = picked;
@@ -72,7 +72,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
   Future<void> _open(Expense e) async {
     final action = await showAppSheet<String>(
       context: context,
-      title: e.title,
+      title: trData(e.title),
       subtitle: DateFormat('EEE, d MMM y · HH:mm').format(e.dateTime),
       builder: (_) => _ExpenseDetails(expense: e),
     );
@@ -84,17 +84,16 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
       final messenger = ScaffoldMessenger.of(context);
       final yes = await showConfirmSheet(
         context: context,
-        title: 'Delete this expense?',
-        message: '${e.title} · ${formatTzs(e.amount)}',
-        actionLabel: 'Delete',
+        title: tr('Delete this expense?'),
+        message: '${trData(e.title)} · ${formatTzs(e.amount)}',
+        actionLabel: tr('Delete'),
       );
       if (!yes) return;
       bloc.add(DeleteExpenseEvent(e.id));
-      ProductPhotos.delete(e.photoPath);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-          content: Text('Expense deleted'),
+        ..showSnackBar(SnackBar(
+          content: Text(tr('Expense moved to the recycle bin')),
           backgroundColor: AppTheme.successColor,
           behavior: SnackBarBehavior.floating,
         ));
@@ -159,7 +158,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                             Row(
                               children: [
                                 Text(
-                                  'Spent',
+                                  tr('Spent'),
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
@@ -172,7 +171,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                                   flex: 8,
                                   child: Semantics(
                                     button: true,
-                                    label: 'Month: $monthLabel',
+                                    label: tr('Month: {monthLabel}', {'monthLabel': monthLabel}),
                                     excludeSemantics: true,
                                     child: HeroPill(
                                       label: monthLabel,
@@ -209,8 +208,8 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                                       icon: Icons.receipt_long_outlined,
                                       value: '${inMonth.length}',
                                       label: inMonth.length == 1
-                                          ? 'expense'
-                                          : 'expenses',
+                                          ? tr('expense')
+                                          : tr('expenses'),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -219,7 +218,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                                     child: HeroStatTile(
                                       icon: Icons.point_of_sale_rounded,
                                       value: formatTzs(drawer),
-                                      label: 'from the drawer',
+                                      label: tr('from the drawer'),
                                     ),
                                   ),
                                 ],
@@ -229,14 +228,14 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                         ),
                       ),
                       if (due.isNotEmpty) ...[
-                        const SectionTitle('Due this month'),
+                        SectionTitle(tr('Due this month')),
                         MenuGroup(children: [
                           for (final e in due)
                             _DueRow(expense: e, onAdd: () => _add(template: e)),
                         ]),
                       ],
                       if (byType.length > 1) ...[
-                        const SectionTitle('By type'),
+                        SectionTitle(tr('By type')),
                         MenuGroup(children: [
                           for (final t in byType)
                             _TypeRow(
@@ -251,19 +250,19 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                         ]),
                       ],
                       SectionTitle(
-                        _type == null ? 'Expenses' : '$_type expenses',
-                        actionLabel: _type == null ? null : 'Show all',
+                        _type == null ? tr('Expenses') : tr('{type} expenses', {'type': trData(_type!)}),
+                        actionLabel: _type == null ? null : tr('Show all'),
                         onAction: () => setState(() => _type = null),
                       ),
                       if (inMonth.isEmpty)
                         SectionCard(
                           child: EmptyState(
                             icon: Icons.account_balance_wallet_outlined,
-                            title: 'No expenses in $monthLabel',
-                            message: 'Record rent, salaries, transport and '
-                                'other costs to see your real profit.',
+                            title: tr('No expenses in {monthLabel}', {'monthLabel': monthLabel}),
+                            message: tr('Record rent, salaries, transport and '
+                                'other costs to see your real profit.'),
                             action: AppButton(
-                              label: 'Add expense',
+                              label: tr('Add expense'),
                               icon: Icons.add_rounded,
                               expand: false,
                               height: 44,
@@ -305,7 +304,7 @@ class _Header extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go('/manage'),
             icon: Icon(Icons.arrow_back_ios_new_rounded,
@@ -313,7 +312,7 @@ class _Header extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              'Expenses',
+              tr('Expenses'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -325,7 +324,7 @@ class _Header extends StatelessWidget {
           ),
           HeaderAction(
             icon: Icons.add_rounded,
-            tooltip: 'Add expense',
+            tooltip: tr('Add expense'),
             filled: true,
             onPressed: onAdd,
           ),
@@ -347,9 +346,9 @@ class _DayHeader extends StatelessWidget {
     final colors = PosColors.of(context);
     final today = DateTime(now.year, now.month, now.day);
     final label = day == today
-        ? 'Today'
+        ? tr('Today')
         : day == today.subtract(const Duration(days: 1))
-            ? 'Yesterday'
+            ? tr('Yesterday')
             : DateFormat('EEE, d MMM').format(day);
     final total = list.fold<double>(0, (s, e) => s + e.amount);
     return Padding(
@@ -392,8 +391,8 @@ class _ExpenseRow extends StatelessWidget {
     final e = expense;
     final details = [
       DateFormat('HH:mm').format(e.dateTime),
-      if (e.title.trim() != e.category.trim()) e.category,
-      e.fromDrawer ? 'From drawer' : paidByLabel(e.paidBy),
+      if (e.title.trim() != e.category.trim()) trData(e.category),
+      e.fromDrawer ? tr('From drawer') : paidByLabel(e.paidBy),
     ].join(' · ');
     return InkWell(
       onTap: onTap,
@@ -415,7 +414,7 @@ class _ExpenseRow extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          e.title,
+                          trData(e.title),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -511,7 +510,7 @@ class _TypeRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      type,
+                      trData(type),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -591,7 +590,7 @@ class _DueRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  expense.title,
+                  trData(expense.title),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -601,7 +600,7 @@ class _DueRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Last month ${formatTzs(expense.amount)}',
+                  tr('Last month {amount}', {'amount': formatTzs(expense.amount)}),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, color: colors.textSecondary),
@@ -611,7 +610,7 @@ class _DueRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           AppButton(
-            label: 'Add',
+            label: tr('Add'),
             style: AppButtonStyle.tonal,
             expand: false,
             height: 40,
@@ -660,12 +659,16 @@ class _ExpenseDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row('Amount', formatTzs(e.amount)),
-          row('Spent on', e.category),
-          row('Paid by',
-              e.fromDrawer ? 'Cash from the drawer' : paidByLabel(e.paidBy)),
-          if (e.isRecurring) row('Repeats', 'Every month'),
-          if (e.description.trim().isNotEmpty) row('Note', e.description),
+          row(tr('Amount'), formatTzs(e.amount)),
+          row(tr('Spent on'), trData(e.category)),
+          if (e.payMonth case final String m)
+            if (DateTime.tryParse('$m-01') case final DateTime month)
+              row(e.isAdvance ? tr('Advance for') : tr('Salary for'),
+                  DateFormat('MMMM y').format(month)),
+          row(tr('Paid by'),
+              e.fromDrawer ? tr('Cash from the drawer') : paidByLabel(e.paidBy)),
+          if (e.isRecurring) row(tr('Repeats'), tr('Every month')),
+          if (e.description.trim().isNotEmpty) row(tr('Note'), e.description),
           if (photo != null) ...[
             const SizedBox(height: 8),
             ClipRRect(
@@ -678,7 +681,7 @@ class _ExpenseDetails extends StatelessWidget {
                   height: 60,
                   alignment: Alignment.center,
                   color: colors.stepperBg,
-                  child: Text('Photo not found',
+                  child: Text(tr('Photo not found'),
                       style: TextStyle(color: colors.textSecondary)),
                 ),
               ),
@@ -689,7 +692,7 @@ class _ExpenseDetails extends StatelessWidget {
             children: [
               Expanded(
                 child: AppButton(
-                  label: 'Delete',
+                  label: tr('Delete'),
                   icon: Icons.delete_outline_rounded,
                   style: AppButtonStyle.dangerTonal,
                   onPressed: () => Navigator.of(context).pop('delete'),
@@ -698,7 +701,7 @@ class _ExpenseDetails extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: AppButton(
-                  label: 'Edit',
+                  label: tr('Edit'),
                   icon: Icons.edit_outlined,
                   onPressed: () => Navigator.of(context).pop('edit'),
                 ),

@@ -8,10 +8,11 @@ import 'motion.dart';
 
 /// Shows a short "done" moment over the app: a green circle with a check
 /// that draws itself, a title and an optional line under it. It fades away
-/// on its own and never blocks taps.
+/// on its own and never blocks taps. [overlay] is for callers above the
+/// app's screens.
 void showSuccessBurst(BuildContext context,
-    {required String title, String? subtitle}) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    {required String title, String? subtitle, OverlayState? overlay}) {
+  overlay ??= Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   Haptics.tap();
   late OverlayEntry entry;

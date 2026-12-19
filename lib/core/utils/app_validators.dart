@@ -1,3 +1,4 @@
+import '../../core/l10n/l10n.dart';
 class AppValidators {
   static String? Function(String?) required(String message) {
     return (String? value) {
@@ -10,13 +11,13 @@ class AppValidators {
 
   static String? price(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'Please enter a price';
+      return tr('Please enter a price');
     }
     if (double.tryParse(value) == null) {
-      return 'Please enter a valid number';
+      return tr('Please enter a valid number');
     }
     if (double.parse(value) < 0) {
-      return 'Price cannot be negative';
+      return tr('Price cannot be negative');
     }
     return null;
   }

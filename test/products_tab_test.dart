@@ -255,10 +255,51 @@ void main() {
       expect(find.text('TZS 1,500'), findsOneWidget);
       expect(find.text('27% of price'), findsOneWidget);
       await screenshot(tester, shot, 'product_edit_${c.name}');
+
+      // More details: wholesale price, sold by the carton of 12, shelf.
+      // The form's own list (text fields have scrollables of their own).
+      final formList = find
+          .descendant(
+              of: find.byType(Scaffold).last,
+              matching: find.byWidgetPredicate((w) =>
+                  w is Scrollable && w.axisDirection == AxisDirection.down))
+          .first;
+      Future<void> reveal(Finder f) async {
+        await tester.scrollUntilVisible(f, 200, scrollable: formList);
+        await tester.pumpAndSettle();
+      }
+
+      // Earlier messages would cover the small screen's lower half.
+      ScaffoldMessenger.of(tester.element(find.text('Edit product')))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+      await reveal(find.byKey(const ValueKey('more-details')));
+      await _tap(tester, find.byKey(const ValueKey('more-details')));
+      await reveal(find.byKey(const ValueKey('wholesale-field')));
+      await tester.enterText(
+          find.byKey(const ValueKey('wholesale-field')), '4,800');
+      await reveal(find.byKey(const ValueKey('pack-switch')));
+      await _tap(tester, find.byKey(const ValueKey('pack-switch')));
+      await reveal(find.byKey(const ValueKey('pack-name-Carton')));
+      await _tap(tester, find.byKey(const ValueKey('pack-name-Carton')));
+      await reveal(find.byKey(const ValueKey('pack-size-field')));
+      await tester.enterText(
+          find.byKey(const ValueKey('pack-size-field')), '12');
+      await reveal(find.byKey(const ValueKey('shelf-field')));
+      await tester.enterText(find.byKey(const ValueKey('shelf-field')), 'B2');
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester, 'more details');
+      await screenshot(tester, shot, 'product_more_details_${c.name}');
+
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
       expect(repo.byName('Nivea Men').price, 5500);
       expect(repo.byName('Nivea Men').costPrice, 4000);
+      expect(repo.byName('Nivea Men').wholesalePrice, 4800);
+      expect(repo.byName('Nivea Men').packName, 'Carton');
+      expect(repo.byName('Nivea Men').packSize, 12);
+      expect(repo.byName('Nivea Men').packPrice, 0);
+      expect(repo.byName('Nivea Men').shelf, 'B2');
       expect(find.text('Products'), findsOneWidget);
 
       // ── Add: validation, unit, new category, in-store code ──

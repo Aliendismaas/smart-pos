@@ -14,6 +14,8 @@ import '../bloc/sales_bloc.dart';
 import '../dashboard_summary.dart';
 import '../sales_overview.dart';
 import '../widgets/payment_style.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../help/tips.dart';
 
 /// The Sales tab: what was collected in a period, by payment method, and
 /// every sale grouped by day.
@@ -51,7 +53,7 @@ class _SalesPageState extends State<SalesPage> {
     final now = _now;
     final picked = await showAppPickerSheet<SalesPeriod>(
       context: context,
-      title: 'Show sales for',
+      title: tr('Show sales for'),
       selected: _period,
       options: [
         for (final p in SalesPeriod.values)
@@ -113,12 +115,17 @@ class _SalesPageState extends State<SalesPage> {
                 all.where((s) => _period.contains(s.dateTime, now)).toList();
 
             final children = <Widget>[
+              const TipCard(
+                Tip.sales,
+                padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
                 child: AppSearchField(
                   controller: _search,
-                  hint: 'Receipt, item or customer',
+                  hint: tr('Receipt, item or customer'),
                   onChanged: (v) => setState(() => _query = v),
                 ),
               ),
@@ -143,7 +150,7 @@ class _SalesPageState extends State<SalesPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Transactions',
+                        tr('Transactions'),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -195,19 +202,19 @@ class _SalesPageState extends State<SalesPage> {
             return Column(
               children: [
                 TabHeader(
-                  title: 'Sales',
-                  leading: canPop ? const _BackTitle(title: 'Sales') : null,
+                  title: tr('Sales'),
+                  leading: canPop ? _BackTitle(title: tr('Sales')) : null,
                   actions: [
                     HeaderAction(
                       icon: Icons.ios_share_rounded,
-                      tooltip: 'Export these sales as CSV',
+                      tooltip: tr('Export these sales as CSV'),
                       onPressed: inPeriod.isEmpty
                           ? null
                           : () => CsvExportService().exportSales(inPeriod),
                     ),
                     HeaderAction(
                       icon: Icons.add_rounded,
-                      tooltip: 'New sale',
+                      tooltip: tr('New sale'),
                       filled: true,
                       onPressed: () => context.push('/scan'),
                     ),
@@ -236,10 +243,10 @@ class _SalesPageState extends State<SalesPage> {
     if (all.isEmpty) {
       return EmptyState(
         icon: Icons.receipt_long_rounded,
-        title: 'No sales yet',
-        message: 'Sales you complete will show up here.',
+        title: tr('No sales yet'),
+        message: tr('Sales you complete will show up here.'),
         action: AppButton(
-          label: 'New sale',
+          label: tr('New sale'),
           icon: Icons.add_rounded,
           expand: false,
           height: 44,
@@ -252,21 +259,22 @@ class _SalesPageState extends State<SalesPage> {
       final elsewhere = overview.matchesOutsidePeriod;
       return EmptyState(
         icon: Icons.search_off_rounded,
-        title: 'Nothing matches',
+        title: tr('Nothing matches'),
         message: elsewhere > 0 && _period != SalesPeriod.allTime
-            ? '$elsewhere matching sale${elsewhere == 1 ? '' : 's'} '
-                'in other periods.'
-            : 'Try another receipt number or item name.',
+            ? trn(elsewhere, '{n} matching sale '
+                'in other periods.', '{n} matching sales '
+                'in other periods.')
+            : tr('Try another receipt number or item name.'),
         action: elsewhere > 0 && _period != SalesPeriod.allTime
             ? AppButton(
-                label: 'Search all time',
+                label: tr('Search all time'),
                 style: AppButtonStyle.tonal,
                 expand: false,
                 height: 44,
                 onPressed: _showAll,
               )
             : AppButton(
-                label: 'Clear search',
+                label: tr('Clear search'),
                 style: AppButtonStyle.tonal,
                 expand: false,
                 height: 44,
@@ -276,17 +284,17 @@ class _SalesPageState extends State<SalesPage> {
     }
     return EmptyState(
       icon: Icons.event_busy_rounded,
-      title: 'No sales ${switch (_period) {
-        SalesPeriod.today => 'today',
-        SalesPeriod.yesterday => 'yesterday',
-        SalesPeriod.thisWeek => 'this week',
-        SalesPeriod.thisMonth => 'this month',
-        SalesPeriod.lastMonth => 'last month',
-        SalesPeriod.allTime => 'yet',
-      }}',
-      message: 'Earlier sales are still here under another period.',
+      title: switch (_period) {
+        SalesPeriod.today => tr('No sales today'),
+        SalesPeriod.yesterday => tr('No sales yesterday'),
+        SalesPeriod.thisWeek => tr('No sales this week'),
+        SalesPeriod.thisMonth => tr('No sales this month'),
+        SalesPeriod.lastMonth => tr('No sales last month'),
+        SalesPeriod.allTime => tr('No sales yet'),
+      },
+      message: tr('Earlier sales are still here under another period.'),
       action: AppButton(
-        label: 'Show all sales',
+        label: tr('Show all sales'),
         style: AppButtonStyle.tonal,
         expand: false,
         height: 44,
@@ -307,7 +315,7 @@ class _BackTitle extends StatelessWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Back',
+          tooltip: tr('Back'),
           onPressed: () => context.pop(),
           icon: Icon(Icons.arrow_back_ios_new_rounded,
               size: 22, color: colors.textPrimary),
@@ -353,7 +361,7 @@ class _CollectedCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Collected',
+                  tr('Collected'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -366,7 +374,7 @@ class _CollectedCard extends StatelessWidget {
               const SizedBox(width: 8),
               Semantics(
                 button: true,
-                label: 'Period: ${period.label}',
+                label: tr('Period: {label}', {'label': period.label}),
                 excludeSemantics: true,
                 child: HeroPill(
                   label: period.label,
@@ -393,7 +401,20 @@ class _CollectedCard extends StatelessWidget {
           ),
           if (overview.onCredit > 0)
             Text(
-              '+ ${formatTzs(overview.onCredit)} sold on credit',
+              tr('+ {amount} sold on credit', {'amount': formatTzs(overview.onCredit)}),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: Colors.white.withValues(alpha: 0.85),
+              ),
+            ),
+          if (overview.refunds > 0)
+            Text(
+              trn(overview.returnCount, 'After {amount} refunded ({n} return)',
+                  'After {amount} refunded ({n} returns)',
+                  {'amount': formatTzs(overview.refunds)}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -411,7 +432,7 @@ class _CollectedCard extends StatelessWidget {
                   child: HeroStatTile(
                     icon: Icons.receipt_long_outlined,
                     value: '${overview.orders}',
-                    label: overview.orders == 1 ? 'order' : 'orders',
+                    label: overview.orders == 1 ? tr('order') : tr('orders'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -419,7 +440,7 @@ class _CollectedCard extends StatelessWidget {
                   child: HeroStatTile(
                     icon: Icons.inventory_2_outlined,
                     value: '${overview.items}',
-                    label: overview.items == 1 ? 'item' : 'items',
+                    label: overview.items == 1 ? tr('item') : tr('items'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -429,7 +450,7 @@ class _CollectedCard extends StatelessWidget {
                     value: average == null
                         ? '—'
                         : formatAmount(average.roundToDouble()),
-                    label: 'avg. bill',
+                    label: tr('avg. bill'),
                   ),
                 ),
               ],
@@ -509,7 +530,7 @@ class _PaymentChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      hint: '${split.count} sale${split.count == 1 ? '' : 's'}',
+      hint: trn(split.count, '{n} sale', '{n} sales'),
       child: Material(
         color: selected ? style.background : colors.card,
         shape: RoundedRectangleBorder(
@@ -543,7 +564,7 @@ class _PaymentChip extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          split.method,
+                          paymentLabel(split.method),
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 12,
@@ -623,7 +644,15 @@ class _SaleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final style = PaymentStyle.of(context, sale.paymentMethod);
+    final refund = sale.isReturn;
+    final paid = PaymentStyle.of(context, sale.paymentMethod);
+    final style = refund
+        ? PaymentStyle(
+            sale.isPayLater ? tr('Off debt') : tr('Refund · {label}', {'label': paid.label}),
+            Icons.assignment_return_outlined,
+            colors.danger,
+            colors.dangerSoft)
+        : paid;
     final names = sale.items.map((i) => i.productName).join(', ');
 
     return InkWell(
@@ -642,7 +671,11 @@ class _SaleTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    names.isEmpty ? 'Sale' : names,
+                    refund
+                        ? tr('Return · {names}', {'names': names})
+                        : names.isEmpty
+                            ? tr('Sale')
+                            : names,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

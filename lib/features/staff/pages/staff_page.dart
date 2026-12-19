@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../staff.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Everyone who uses the till, and turning PIN login on or off.
 /// Route: /staff.
@@ -32,7 +33,7 @@ class StaffPage extends StatelessWidget {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Back',
+                        tooltip: tr('Back'),
                         onPressed: () => context.canPop()
                             ? context.pop()
                             : context.go('/manage'),
@@ -41,7 +42,7 @@ class StaffPage extends StatelessWidget {
                       ),
                       Expanded(
                         child: Text(
-                          'Staff',
+                          tr('Staff'),
                           style: TextStyle(
                             fontSize: 26,
                             fontWeight: FontWeight.w700,
@@ -52,7 +53,7 @@ class StaffPage extends StatelessWidget {
                       if (enabled)
                         HeaderAction(
                           icon: Icons.person_add_alt_1_rounded,
-                          tooltip: 'Add staff',
+                          tooltip: tr('Add staff'),
                           filled: true,
                           onPressed: () => context.push('/staff/edit'),
                         ),
@@ -89,9 +90,9 @@ class StaffPage extends StatelessWidget {
               const Icon(Icons.groups_2_outlined,
                   color: Colors.white, size: 34),
               const SizedBox(height: 12),
-              const Text(
-                'Give everyone their own PIN',
-                style: TextStyle(
+              Text(
+                tr('Give everyone their own PIN'),
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -99,8 +100,8 @@ class StaffPage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'See who made each sale, and keep prices, stock and reports '
-                'for the people you trust. Works without internet.',
+                tr('See who made each sale, and keep prices, stock and reports '
+                'for the people you trust. Works without internet.'),
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 15,
@@ -110,21 +111,21 @@ class StaffPage extends StatelessWidget {
             ],
           ),
         ),
-        const SectionTitle('What each role can do'),
+        SectionTitle(tr('What each role can do')),
         const _Roles(),
         if (!SyncService.isConnected) ...[
           const SizedBox(height: AppSpacing.md),
           _Tip(
-            text: 'Tip: set up an online account first (Manage → Online '
+            text: tr('Tip: set up an online account first (Manage → Online '
                 'account). Then a forgotten owner PIN can be reset with the '
                 'account password, and staff can use their PIN on every '
-                'phone.',
+                'phone.'),
             colors: colors,
           ),
         ],
         const SizedBox(height: AppSpacing.xl),
         AppButton(
-          label: 'Set up staff',
+          label: tr('Set up staff'),
           icon: Icons.lock_person_outlined,
           onPressed: () => context.push('/staff/edit?setup=1'),
         ),
@@ -141,8 +142,8 @@ class StaffPage extends StatelessWidget {
             title: m.name,
             subtitle: [
               m.role.label,
-              if (m.id == me?.id) 'You',
-              if (!m.active) "Can't sign in",
+              if (m.id == me?.id) tr('You'),
+              if (!m.active) tr("Can't sign in"),
             ].join(' · '),
             iconColor: m.active ? null : colors.textMuted,
             iconBackground: m.active ? null : colors.stepperBg,
@@ -151,26 +152,26 @@ class StaffPage extends StatelessWidget {
       ]),
       const SizedBox(height: AppSpacing.lg),
       AppButton(
-        label: 'Add staff',
+        label: tr('Add staff'),
         icon: Icons.person_add_alt_1_rounded,
         style: AppButtonStyle.tonal,
         onPressed: () => context.push('/staff/edit'),
       ),
-      const SectionTitle('What each role can do'),
+      SectionTitle(tr('What each role can do')),
       const _Roles(),
       const SizedBox(height: AppSpacing.xl),
       AppButton(
-        label: 'Turn off PIN login',
+        label: tr('Turn off PIN login'),
         icon: Icons.lock_open_rounded,
         style: AppButtonStyle.dangerTonal,
         onPressed: () async {
           final yes = await showConfirmSheet(
             context: context,
-            title: 'Turn off PIN login?',
-            message: 'All staff and their PINs are removed, on every phone '
+            title: tr('Turn off PIN login?'),
+            message: tr('All staff and their PINs are removed, on every phone '
                 'of this shop. Anyone using the app can then do everything. '
-                'Past sales keep the name of who served them.',
-            actionLabel: 'Turn off',
+                'Past sales keep the name of who served them.'),
+            actionLabel: tr('Turn off'),
           );
           if (yes) await session.turnOff();
         },

@@ -50,7 +50,8 @@ class DeleteProductUseCase implements UseCase<void, String> {
 
 class StockAdjustment {
   final String productId;
-  final int delta;
+  /// In product units; can be a decimal.
+  final double delta;
   const StockAdjustment(this.productId, this.delta);
 }
 

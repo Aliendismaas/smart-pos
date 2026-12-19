@@ -7,30 +7,40 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../loyalty/loyalty.dart';
+import '../../../loyalty/points_ui.dart';
 import '../../../customers/domain/customer.dart';
 import '../../../customers/presentation/widgets/customer_sheets.dart';
+import '../../../inventory/presentation/widgets/expiry_widgets.dart';
+import '../../../invoices/domain/invoice.dart';
+import '../../../invoices/presentation/invoice_editor_page.dart';
+import '../../../invoices/presentation/invoices_cubit.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../product/presentation/widgets/product_thumb.dart';
 import '../../../sales/domain/entities/sale_transaction.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../shop/domain/entities/shop.dart';
-import '../../../shop/domain/receipt_extras.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/entities/cart_item.dart';
 import '../bloc/billing_bloc.dart';
 import '../widgets/cart_sheets.dart';
 import '../widgets/product_search_sheet.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../help/tips.dart';
 
 /// A way to pay. [value] is what gets stored on the sale, so existing
 /// reports keep grouping it the same way.
 class _PayMethod {
   final String value;
-  final String label;
+  final String _label;
   final IconData icon;
 
-  const _PayMethod(this.value, this.label, this.icon);
+  const _PayMethod(this.value, this._label, this.icon);
+
+  String get label => tr(_label);
 }
 
 const _payMethods = [
@@ -111,11 +121,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
       showSuccessBurst(
         context,
         title: _paymentMethod == SaleTransaction.payLater && customer != null
-            ? 'Added to ${customer.name}\'s balance'
-            : 'Sale recorded',
+            ? tr('Added to {name}\'s balance', {'name': customer.name})
+            : tr('Sale recorded'),
         subtitle:
             state.totalAmount > 0 ? formatTzs(state.totalAmount) : null,
       );
+      _offerBill(state.lastSale);
       context.read<BillingBloc>().add(ClearCartEvent());
       context.read<ProductBloc>().add(LoadProducts());
       context.read<SalesBloc>().add(LoadDashboardEvent());
@@ -124,22 +135,39 @@ class _CheckoutPageState extends State<CheckoutPage> {
       // Last item removed, cart cleared or held.
       _leave();
     } else if (state.printSuccess) {
-      _snack('Printed successfully');
+      _snack(tr('Printed successfully'));
     }
+  }
+
+  /// A short message on the next screen to send the customer their bill.
+  void _offerBill(SaleTransaction? sale) {
+    if (sale == null) return;
+    // This page closes right after, so don't use its context later.
+    final router = GoRouter.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(
+            tr('Sale #{number} recorded', {'number': sale.receiptNumber})),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        // A bar with a button would otherwise stay until it is tapped.
+        persist: false,
+        action: SnackBarAction(
+          label: tr('Send bill'),
+          onPressed: () =>
+              router.push('/sales/receipt/${sale.id}?send=1', extra: sale),
+        ),
+      ));
   }
 
   void _print(Shop? shop) {
     if (shop == null) {
-      _snack('Shop details not loaded', error: true);
+      _snack(tr('Shop details not loaded'), error: true);
       return;
     }
     context.read<BillingBloc>().add(PrintReceiptEvent(
-          shopName: shop.name,
-          address1: shop.addressLine1,
-          address2: shop.addressLine2,
-          phone: shop.phoneNumber,
-          footer: ReceiptExtras.printFooter(
-              shop, context.read<BillingBloc>().state.totalAmount),
+          shop: shop,
           paymentMethod: _paymentMethod,
         ));
   }
@@ -152,7 +180,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   void _hold() {
-    _snack('Sale held. Resume it from the scan screen.');
+    _snack(tr('Sale held. Resume it from the scan screen.'));
     context.read<BillingBloc>().add(HoldCartEvent());
   }
 
@@ -173,15 +201,37 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (percent != null) bloc.add(ApplyDiscountEvent(percent));
   }
 
+  /// Adds a charge, or changes the one at [index].
+  Future<void> _editCharge(BillingState billing, [int? index]) async {
+    final bloc = context.read<BillingBloc>();
+    final choice = await showChargeSheet(context,
+        current: index == null ? null : billing.charges[index]);
+    if (choice == null) return;
+    final charge = choice.charge;
+    final charges = [...billing.charges];
+    if (index == null) {
+      if (charge != null) charges.add(charge);
+    } else if (charge == null) {
+      charges.removeAt(index);
+    } else {
+      charges[index] = charge;
+    }
+    bloc.add(SetChargesEvent(charges));
+  }
+
   Future<void> _editQuantity(CartItem item) async {
     final bloc = context.read<BillingBloc>();
-    final quantity = await showQuantitySheet(
+    final choice = await showQuantitySheet(
       context,
       productName: item.product.name,
       current: item.quantity,
+      unit: item.unitName,
+      decimal: item.allowsDecimals,
+      unitPrice: item.unitPrice,
     );
-    if (quantity != null) {
-      bloc.add(UpdateQuantityEvent(item.product.id, quantity));
+    if (choice != null) {
+      bloc.add(UpdateQuantityEvent(item.key, choice.quantity,
+          amount: choice.amount));
     }
   }
 
@@ -199,13 +249,33 @@ class _CheckoutPageState extends State<CheckoutPage> {
         billing.customer == null) {
       if (await _pickCustomer(null) == null) return;
     }
-    bloc.add(CompleteSaleEvent(paymentMethod: _paymentMethod));
+    if (!mounted) return;
+    final customer = bloc.state.customer;
+    bloc.add(CompleteSaleEvent(
+      paymentMethod: _paymentMethod,
+      pointsBalance: customer == null
+          ? 0
+          : LoyaltyStore.balanceOf(
+              customer.id, context.read<SalesBloc>().state.allSales),
+    ));
   }
 
-  void _setQuantity(CartItem item, int quantity) {
-    context
-        .read<BillingBloc>()
-        .add(UpdateQuantityEvent(item.product.id, quantity));
+  Future<void> _usePoints(
+      BillingState billing, LoyaltyRules rules, int balance) async {
+    final bloc = context.read<BillingBloc>();
+    final points = await showUsePointsSheet(
+      context,
+      customer: billing.customer!,
+      rules: rules,
+      balance: balance,
+      payable: billing.itemsPayable,
+      current: billing.pointsUsed,
+    );
+    if (points != null) bloc.add(UsePointsEvent(points));
+  }
+
+  void _setQuantity(CartItem item, double quantity) {
+    context.read<BillingBloc>().add(UpdateQuantityEvent(item.key, quantity));
   }
 
   @override
@@ -265,10 +335,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ? Center(
                             child: EmptyState(
                               icon: Icons.shopping_cart_outlined,
-                              title: 'Your cart is empty',
-                              message: 'Scan or search for products to sell.',
+                              title: tr('Your cart is empty'),
+                              message: tr('Scan or search for products to sell.'),
                               action: AppButton(
-                                label: 'Start scanning',
+                                label: tr('Start scanning'),
                                 icon: Icons.qr_code_scanner_rounded,
                                 expand: false,
                                 onPressed: _leave,
@@ -280,11 +350,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             children: [
+                              const TipCard(Tip.cart),
                               _AddItemsField(onTap: _addItems),
                               const SizedBox(height: 12),
+                              if (items.any((i) => i.product.hasWholesale)) ...[
+                                _PriceModeBar(
+                                  wholesale: billing.wholesale,
+                                  onChanged: (w) => context
+                                      .read<BillingBloc>()
+                                      .add(SetWholesaleEvent(w)),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               for (final item in items) ...[
                                 _CartLine(
+                                  key: ValueKey('cart-line-${item.key}'),
                                   item: item,
+                                  onPack: (asPack) => context
+                                      .read<BillingBloc>()
+                                      .add(SetLinePackEvent(item.key, asPack)),
                                   onMinus: () =>
                                       _setQuantity(item, item.quantity - 1),
                                   onPlus: () =>
@@ -302,10 +386,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     .read<BillingBloc>()
                                     .add(const SetCustomerEvent(null)),
                               ),
+                              if (billing.customer != null)
+                                _PointsTile(
+                                  billing: billing,
+                                  method: _paymentMethod,
+                                  onUse: (rules, balance) =>
+                                      _usePoints(billing, rules, balance),
+                                ),
                               const SizedBox(height: 12),
                               _SummaryCard(
                                 billing: billing,
                                 onDiscount: () => _editDiscount(billing),
+                                onCharge: ([i]) => _editCharge(billing, i),
                                 onInvoiceQr: () => showInvoiceQrSheet(
                                   context,
                                   data: _invoiceQrData(
@@ -335,6 +427,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                       setState(() => _cashReceived = v),
                                 ),
                               ],
+                              if (context.read<InvoicesCubit?>() != null) ...[
+                                const SizedBox(height: 12),
+                                MenuGroup(children: [
+                                  MenuTile(
+                                    key: const ValueKey('make-invoice'),
+                                    icon: Icons.description_outlined,
+                                    title: tr('Make an invoice'),
+                                    subtitle: tr('A4 PDF to share; pay now or later'),
+                                    onTap: () => _toInvoice(
+                                        billing, InvoiceKind.invoice),
+                                  ),
+                                  MenuTile(
+                                    key: const ValueKey('make-estimate'),
+                                    icon: Icons.request_quote_outlined,
+                                    title: tr('Save as estimate'),
+                                    subtitle: tr('A price quote; nothing is sold yet'),
+                                    onTap: () => _toInvoice(
+                                        billing, InvoiceKind.estimate),
+                                  ),
+                                ]),
+                              ],
                             ],
                           ),
                   ),
@@ -347,23 +460,54 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
+  /// Opens the invoice editor with the cart's items, discount and customer.
+  void _toInvoice(BillingState billing, InvoiceKind kind) {
+    final draft = context.read<InvoicesCubit>().newDraft(
+          kind,
+          lines: [
+            for (final item in billing.cartItems)
+              InvoiceLine(
+                productId: item.product.id,
+                name: item.product.name,
+                unit: item.unitName,
+                price: item.unitPrice,
+                quantity: item.quantity,
+                costPrice: item.unitCost,
+                perUnit: item.perUnit,
+              ),
+            // On an invoice a charge is a line of its own.
+            for (final c in billing.charges)
+              InvoiceLine(name: c.name, price: c.amount, quantity: 1),
+          ],
+          discount: billing.discountAmount,
+          customer: billing.customer,
+        );
+    context.push('/invoices/new',
+        extra: InvoiceEditorArgs(draft, fromCart: true));
+  }
+
   String _invoiceQrData(String shopName, BillingState billing) {
     final buffer = StringBuffer()
-      ..writeln('=== INVOICE ===')
-      ..writeln('Shop: $shopName')
-      ..writeln('Date: ${DateFormat('dd/MM/yyyy HH:mm').format(_openedAt)}')
+      ..writeln(tr('=== INVOICE ==='))
+      ..writeln(tr('Shop: {shopName}', {'shopName': shopName}))
+      ..writeln(tr('Date: {date}', {'date': DateFormat('dd/MM/yyyy HH:mm').format(_openedAt)}))
       ..writeln('------------------------');
     for (final item in billing.cartItems) {
-      buffer.writeln('${item.quantity}x ${item.product.name}  '
-          '@${formatTzs(item.product.price)} = ${formatTzs(item.total)}');
+      buffer.writeln('${qtyWithUnit(item.quantity, item.unitName)} x '
+          '${item.product.name}  '
+          '@${formatTzs(item.unitPrice)} = ${formatTzs(item.total)}');
     }
     buffer.writeln('------------------------');
-    if (billing.discountAmount > 0) {
-      buffer
-        ..writeln('Subtotal: ${formatTzs(billing.subtotalAmount)}')
-        ..writeln('Discount: -${formatTzs(billing.discountAmount)}');
+    if (billing.discountAmount > 0 || billing.charges.isNotEmpty) {
+      buffer.writeln(tr('Subtotal: {amount}', {'amount': formatTzs(billing.subtotalAmount)}));
     }
-    buffer.write('TOTAL: ${formatTzs(billing.totalAmount)}');
+    if (billing.discountAmount > 0) {
+      buffer.writeln(tr('Discount: -{amount}', {'amount': formatTzs(billing.discountAmount)}));
+    }
+    for (final c in billing.charges) {
+      buffer.writeln('${c.name}: ${formatTzs(c.amount)}');
+    }
+    buffer.write(tr('TOTAL: {amount}', {'amount': formatTzs(billing.totalAmount)}));
     return buffer.toString();
   }
 }
@@ -397,7 +541,7 @@ class _CartHeader extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Back',
+            tooltip: tr('Back'),
             onPressed: onBack,
             icon: Icon(Icons.arrow_back_ios_new_rounded,
                 size: 22, color: colors.textPrimary),
@@ -407,7 +551,7 @@ class _CartHeader extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    'Cart',
+                    tr('Cart'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -445,7 +589,7 @@ class _CartHeader extends StatelessWidget {
           const SizedBox(width: 8),
           if (onPrint != null) ...[
             Tooltip(
-              message: 'Print receipt',
+              message: tr('Print receipt'),
               excludeFromSemantics: !compact,
               child: Material(
                 color: colors.accentSoft,
@@ -474,7 +618,7 @@ class _CartHeader extends StatelessWidget {
                           if (!compact) ...[
                             const SizedBox(width: 8),
                             Text(
-                              'Print',
+                              tr('Print'),
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
@@ -493,7 +637,7 @@ class _CartHeader extends StatelessWidget {
           ],
           if (onClear != null)
             Tooltip(
-              message: 'Clear cart',
+              message: tr('Clear cart'),
               child: Material(
                 color: colors.dangerSoft,
                 shape: const CircleBorder(),
@@ -544,7 +688,7 @@ class _AddItemsField extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Add item by name or code',
+                    tr('Add item by name or code'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 16, color: colors.textMuted),
@@ -559,14 +703,119 @@ class _AddItemsField extends StatelessWidget {
   }
 }
 
+/// Retail / Wholesale switch, shown when something in the cart has a
+/// wholesale price.
+class _PriceModeBar extends StatelessWidget {
+  final bool wholesale;
+  final ValueChanged<bool> onChanged;
+
+  const _PriceModeBar({required this.wholesale, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return _Toggle(
+      keyPrefix: 'price-mode',
+      options: [tr('Retail price'), tr('Wholesale price')],
+      selected: wholesale ? 1 : 0,
+      onSelected: (i) => onChanged(i == 1),
+    );
+  }
+}
+
+/// A row of two or more pill choices, the selected one filled.
+class _Toggle extends StatelessWidget {
+  final String keyPrefix;
+  final List<String> options;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final bool dense;
+
+  const _Toggle({
+    required this.keyPrefix,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    this.dense = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final toggle = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.stepperBg,
+        borderRadius: BorderRadius.circular(AppRadius.chip + 3),
+      ),
+      child: Row(
+        mainAxisSize: dense ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          for (var i = 0; i < options.length; i++)
+            _segment(
+              dense,
+              Semantics(
+                selected: i == selected,
+                button: true,
+                child: Material(
+                  key: ValueKey('$keyPrefix-$i'),
+                  color: i == selected ? colors.card : Colors.transparent,
+                  elevation: i == selected ? 1 : 0,
+                  shadowColor: Colors.black26,
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.chip),
+                    onTap: i == selected ? null : () => onSelected(i),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                          horizontal: dense ? 10 : 12, vertical: dense ? 6 : 9),
+                      child: Text(
+                        options[i],
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: dense ? null : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: dense ? 13 : 14,
+                          fontWeight:
+                              i == selected ? FontWeight.w700 : FontWeight.w500,
+                          color: i == selected
+                              ? colors.textPrimary
+                              : colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    // Dense toggles take their labels' width, shrinking only when they
+    // can't fit; full ones share the row equally.
+    return dense
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: toggle,
+          )
+        : toggle;
+  }
+
+  static Widget _segment(bool dense, Widget child) =>
+      dense ? child : Expanded(child: child);
+}
+
 class _CartLine extends StatelessWidget {
   final CartItem item;
   final VoidCallback onMinus;
   final VoidCallback onPlus;
   final VoidCallback onRemove;
   final VoidCallback onEditQuantity;
+  final ValueChanged<bool> onPack;
 
   const _CartLine({
+    super.key,
+    required this.onPack,
     required this.item,
     required this.onMinus,
     required this.onPlus,
@@ -612,15 +861,46 @@ class _CartLine extends StatelessWidget {
         ),
       ],
     );
-    final each = item.quantity > 1
-        ? FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+    final perUnitName = item.unitName;
+    final showEach = item.quantity != 1 ||
+        perUnitName != Product.defaultUnit ||
+        (item.wholesale && product.hasWholesale);
+    final each = showEach
+        ? Padding(
+            padding: const EdgeInsets.only(top: 2),
             child: Text(
-              product.unit == Product.defaultUnit
-                  ? '${formatTzs(product.price)} each'
-                  : '${formatTzs(product.price)} / ${product.unit}',
+              [
+                perUnitName == Product.defaultUnit
+                    ? tr('{amount} each', {'amount': formatTzs(item.unitPrice)})
+                    : '${formatTzs(item.unitPrice)} / ${unitLabel(perUnitName)}',
+                if (item.wholesale && product.hasWholesale) tr('Wholesale'),
+              ].join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 13, color: colors.textSecondary),
+            ),
+          )
+        : null;
+
+    // Pieces or packs, for products sold both ways.
+    final packToggle = product.hasPack
+        ? Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _Toggle(
+                keyPrefix: 'pack-${product.id}',
+                dense: true,
+                options: [
+                  unitLabel(product.unit),
+                  tr('{pack} of {n}', {
+                    'pack': unitLabel(product.packName),
+                    'n': formatQty(product.packSize),
+                  }),
+                ],
+                selected: item.asPack ? 1 : 0,
+                onSelected: (i) => onPack(i == 1),
+              ),
             ),
           )
         : null;
@@ -633,7 +913,7 @@ class _CartLine extends StatelessWidget {
     );
 
     final bin = IconButton(
-      tooltip: 'Remove item',
+      tooltip: tr('Remove item'),
       onPressed: onRemove,
       visualDensity: VisualDensity.compact,
       icon: Icon(Icons.delete_outline_rounded, color: colors.textMuted),
@@ -658,7 +938,9 @@ class _CartLine extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       info,
-                      if (each != null) ...[const SizedBox(height: 2), each],
+                      if (each != null) each,
+                      if (packToggle != null) packToggle,
+                      ExpiryHint(productId: product.id),
                     ],
                   ),
                 ),
@@ -676,20 +958,24 @@ class _CartLine extends StatelessWidget {
                 children: [
                   ProductThumb(product: product, size: _avatar),
                   const SizedBox(width: _gap),
-                  Expanded(child: info),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        info,
+                        if (each != null) each,
+                        if (packToggle != null) packToggle,
+                        ExpiryHint(productId: product.id),
+                      ],
+                    ),
+                  ),
                   bin,
                 ],
               ),
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.only(left: _avatar + _gap, right: 8),
-                child: Row(
-                  children: [
-                    Expanded(child: each ?? const SizedBox.shrink()),
-                    const SizedBox(width: 8),
-                    stepper,
-                  ],
-                ),
+                child: Align(alignment: Alignment.centerRight, child: stepper),
               ),
             ],
           );
@@ -700,7 +986,7 @@ class _CartLine extends StatelessWidget {
 }
 
 class _LineStepper extends StatelessWidget {
-  final int quantity;
+  final double quantity;
   final VoidCallback? onMinus;
   final VoidCallback onPlus;
   final VoidCallback onEdit;
@@ -724,7 +1010,7 @@ class _LineStepper extends StatelessWidget {
       children: [
         _RoundButton(
           icon: Icons.remove_rounded,
-          tooltip: 'One less',
+          tooltip: tr('One less'),
           onTap: onMinus,
           size: _button,
           background: colors.card,
@@ -733,7 +1019,7 @@ class _LineStepper extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Tooltip(
-          message: 'Change quantity',
+          message: tr('Change quantity'),
           child: Material(
             color: colors.card,
             shape: RoundedRectangleBorder(
@@ -752,7 +1038,7 @@ class _LineStepper extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
-                        '$quantity',
+                        formatQty(quantity),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -769,7 +1055,7 @@ class _LineStepper extends StatelessWidget {
         const SizedBox(width: 6),
         _RoundButton(
           icon: Icons.add_rounded,
-          tooltip: 'One more',
+          tooltip: tr('One more'),
           onTap: onPlus,
           size: _button,
           background: AppTheme.primaryColor,
@@ -831,11 +1117,15 @@ class _RoundButton extends StatelessWidget {
 class _SummaryCard extends StatelessWidget {
   final BillingState billing;
   final VoidCallback onDiscount;
+
+  /// Edits the charge at the given index, or adds one.
+  final void Function([int? index]) onCharge;
   final VoidCallback onInvoiceQr;
 
   const _SummaryCard({
     required this.billing,
     required this.onDiscount,
+    required this.onCharge,
     required this.onInvoiceQr,
   });
 
@@ -849,18 +1139,45 @@ class _SummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _AmountRow(
-            label: 'Subtotal',
+            label: tr('Subtotal'),
             value: formatTzs(billing.subtotalAmount),
           ),
           if (hasDiscount) ...[
             const SizedBox(height: 10),
             _AmountRow(
-              label: 'Discount '
-                  '(${NumberFormat('0.##').format(billing.discountPercent)}%)',
+              label: tr('Discount ({percent}%)', {
+                'percent': NumberFormat('0.##').format(billing.discountPercent)
+              }),
               value: formatTzs(-billing.discountAmount),
               color: colors.success,
             ),
           ],
+          if (billing.pointsDiscount > 0) ...[
+            const SizedBox(height: 10),
+            _AmountRow(
+              label: tr('Points used ({n})', {'n': billing.pointsUsed}),
+              value: formatTzs(-billing.pointsDiscount),
+              color: colors.success,
+            ),
+          ],
+          for (final (i, c) in billing.charges.indexed)
+            InkWell(
+              key: ValueKey('charge-row-$i'),
+              onTap: () => onCharge(i),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _AmountRow(
+                          label: c.name, value: formatTzs(c.amount)),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.edit_outlined, size: 16, color: colors.accent),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Divider(height: 1, thickness: 1, color: colors.divider),
@@ -870,7 +1187,7 @@ class _SummaryCard extends StatelessWidget {
               Expanded(
                 child: _SoftAction(
                   icon: Icons.qr_code_2_rounded,
-                  label: 'Invoice QR',
+                  label: tr('Invoice QR'),
                   background: colors.accentSoft,
                   foreground: colors.accent,
                   onTap: onInvoiceQr,
@@ -880,13 +1197,22 @@ class _SummaryCard extends StatelessWidget {
               Expanded(
                 child: _SoftAction(
                   icon: Icons.percent_rounded,
-                  label: hasDiscount ? 'Edit discount' : 'Add discount',
+                  label: hasDiscount ? tr('Edit discount') : tr('Add discount'),
                   background: colors.successSoft,
                   foreground: colors.success,
                   onTap: onDiscount,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          _SoftAction(
+            key: const ValueKey('add-charge'),
+            icon: Icons.local_shipping_outlined,
+            label: tr('Add delivery or other charge'),
+            background: colors.warningSoft,
+            foreground: colors.warning,
+            onTap: onCharge,
           ),
         ],
       ),
@@ -947,6 +1273,7 @@ class _SoftAction extends StatelessWidget {
   final VoidCallback onTap;
 
   const _SoftAction({
+    super.key,
     required this.icon,
     required this.label,
     required this.background,
@@ -1015,7 +1342,7 @@ class _TotalCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Total',
+                tr('Total'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -1024,7 +1351,7 @@ class _TotalCard extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                lines == 1 ? '1 line' : '$lines lines',
+                lines == 1 ? tr('1 line') : tr('{lines} lines', {'lines': lines}),
                 style: TextStyle(fontSize: 14, color: colors.textSecondary),
               ),
             ],
@@ -1110,7 +1437,7 @@ class _CashCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Cash received',
+                      tr('Cash received'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -1118,7 +1445,7 @@ class _CashCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Optional: works out the change',
+                      tr('Optional: works out the change'),
                       style:
                           TextStyle(fontSize: 13, color: colors.textSecondary),
                     ),
@@ -1158,7 +1485,7 @@ class _CashCard extends StatelessWidget {
                       },
                       icon: const Icon(Icons.cancel_rounded, size: 20),
                       color: colors.textMuted,
-                      tooltip: 'Clear',
+                      tooltip: tr('Clear'),
                     ),
               filled: true,
               fillColor: colors.stepperBg,
@@ -1178,7 +1505,7 @@ class _CashCard extends StatelessWidget {
             children: [
               for (final (i, amount) in _suggestions().indexed)
                 _QuickAmount(
-                  label: i == 0 ? 'Exact' : formatAmount(amount),
+                  label: i == 0 ? tr('Exact') : formatAmount(amount),
                   selected: cash == amount,
                   onTap: () => _pick(amount),
                 ),
@@ -1257,7 +1584,7 @@ class _ChangeResult extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 150),
             child: Text(
-              short ? 'Still to pay' : 'Change to give',
+              short ? tr('Still to pay') : tr('Change to give'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1347,7 +1674,7 @@ class _PayBar extends StatelessWidget {
               child: Row(
                 children: [
                   AppButton(
-                    label: 'Hold',
+                    label: tr('Hold'),
                     icon: Icons.pause_circle_outline_rounded,
                     style: AppButtonStyle.secondary,
                     expand: false,
@@ -1358,8 +1685,8 @@ class _PayBar extends StatelessWidget {
                   Expanded(
                     child: _CollectButton(
                       label: payLater
-                          ? 'Pay later ${formatTzs(total)}'
-                          : 'Collect ${formatTzs(total)}',
+                          ? tr('Pay later {amount}', {'amount': formatTzs(total)})
+                          : tr('Collect {amount}', {'amount': formatTzs(total)}),
                       saving: saving,
                       onTap: onCollect,
                     ),
@@ -1468,19 +1795,19 @@ class _CollectButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Center(
                 child: saving
-                    ? const Row(
+                    ? Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox(
+                          const SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
                                 strokeWidth: 2, color: Colors.white),
                           ),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Text(
-                            'Saving…',
-                            style: TextStyle(
+                            tr('Saving…'),
+                            style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -1545,7 +1872,7 @@ class _CustomerTile extends StatelessWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    'Add customer',
+                    tr('Add customer'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1557,7 +1884,7 @@ class _CustomerTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'Optional',
+                  tr('Optional'),
                   style: TextStyle(fontSize: 14, color: colors.textSecondary),
                 ),
               ],
@@ -1599,7 +1926,7 @@ class _CustomerTile extends StatelessWidget {
                     ),
                   if (balance > 0.5)
                     Text(
-                      'Owes ${formatTzs(balance)}',
+                      tr('Owes {amount}', {'amount': formatTzs(balance)}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -1612,11 +1939,95 @@ class _CustomerTile extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Remove customer',
+              tooltip: tr('Remove customer'),
               onPressed: onRemove,
               icon: Icon(Icons.close_rounded, color: colors.textSecondary),
             ),
           ],
+        ),
+      );
+    });
+  }
+}
+
+/// The customer's points: how many they have, what this sale adds, and a
+/// button to pay with them. Nothing while the shop gives no points.
+class _PointsTile extends StatelessWidget {
+  final BillingState billing;
+  final String method;
+  final void Function(LoyaltyRules rules, int balance) onUse;
+
+  const _PointsTile({
+    required this.billing,
+    required this.method,
+    required this.onUse,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    return PointsBuilder(builder: (context, rules, points) {
+      if (!rules.on) return const SizedBox.shrink();
+      final balance = points[billing.customer?.id] ?? 0;
+      final earns = rules.pointsFor(
+          billing.itemsPayable - billing.pointsDiscount, method);
+      final canUse = rules.usable(balance, billing.itemsPayable) > 0;
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SectionCard(
+          key: const ValueKey('points-tile'),
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            children: [
+              const IconChip(icon: Icons.stars_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pointsLabel(balance),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      earns > 0
+                          ? tr('+{n} with this sale', {'n': earns})
+                          : method == SaleTransaction.payLater &&
+                                  !rules.onCredit
+                              ? tr('No points when paying later')
+                              : tr('1 point for every {amount}',
+                                  {'amount': formatTzs(rules.spend)}),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 13, color: colors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              if (canUse || billing.pointsUsed > 0) ...[
+                const SizedBox(width: 10),
+                // A fixed width, so long labels shrink instead of
+                // squeezing the text beside them.
+                SizedBox(
+                  width: 124,
+                  child: AppButton(
+                    key: const ValueKey('use-points'),
+                    label: billing.pointsUsed > 0
+                        ? tr('Change')
+                        : tr('Use points'),
+                    style: AppButtonStyle.tonal,
+                    height: 42,
+                    onPressed: () => onUse(rules, balance),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       );
     });
@@ -1659,12 +2070,12 @@ class _CreditNote extends StatelessWidget {
           ),
         );
     if (c == null) {
-      return note('Pay later: choose who is buying on credit.');
+      return note(tr('Pay later: choose who is buying on credit.'));
     }
     return AccountsBuilder(builder: (context, accounts) {
       final after = (accounts[c.id]?.balance ?? 0) + total;
-      return note('${formatTzs(total)} goes on ${c.name}\'s account. '
-          'They will owe ${formatTzs(after)}.');
+      return note(tr('{amount} goes on {name}\'s account. '
+          'They will owe {amount2}.', {'amount': formatTzs(total), 'name': c.name, 'amount2': formatTzs(after)}));
     });
   }
 }

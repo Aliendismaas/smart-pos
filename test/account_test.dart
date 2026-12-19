@@ -1,4 +1,5 @@
 import 'package:billing_app/core/services/google_auth.dart';
+import 'package:billing_app/features/account/account_photo.dart';
 import 'dart:typed_data';
 
 import 'package:billing_app/core/data/hive_database.dart';
@@ -65,6 +66,8 @@ Future<void> _openBoxes(WidgetTester tester) => tester.runAsync(() async {
         HiveDatabase.customersBoxName,
         HiveDatabase.inventoryBoxName,
         HiveDatabase.staffBoxName,
+        HiveDatabase.invoicesBoxName,
+        HiveDatabase.safetyBoxName,
       ]) {
         await Hive.openBox(name, bytes: empty);
       }
@@ -288,6 +291,10 @@ void main() {
         expect(server.accounts['asha@gmail.com']!['business'],
             'Duka la Asha');
         expect(find.text('Sign out'), findsOneWidget);
+        // The Google photo shows next to the email.
+        expect(SyncService.userPhoto, isNotNull);
+        expect(find.byType(AccountPhoto), findsOneWidget);
+        expectNoOverflow(tester, 'signed in with photo');
 
         await SyncService.disconnect();
         await _closeBoxes(tester);

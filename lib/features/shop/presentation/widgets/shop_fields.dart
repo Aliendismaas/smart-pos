@@ -7,6 +7,7 @@ import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../onboarding/onboarding.dart';
 import '../../../sales/domain/entities/sale_transaction.dart';
 import '../../domain/entities/shop.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// A filled, rounded text field decoration used by the shop forms.
 InputDecoration shopField(BuildContext context, String label, String hint,
@@ -123,11 +124,11 @@ class PaymentOptions extends StatelessWidget {
           toggle(
             icon: Icons.payments_outlined,
             title: 'Cash',
-            subtitle: 'Always on',
+            subtitle: tr('Always on'),
             value: true,
           ),
         ]),
-        const SectionTitle('Mobile money'),
+        SectionTitle(tr('Mobile money')),
         MenuGroup(children: [
           for (final n in MobileNetwork.all)
             Column(mainAxisSize: MainAxisSize.min, children: [
@@ -156,21 +157,21 @@ class PaymentOptions extends StatelessWidget {
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(12),
                   ],
-                  decoration: shopField(context, '${n.name} Lipa number',
-                      'Optional, e.g. 5123456'),
+                  decoration: shopField(context, tr('{name} Lipa number', {'name': n.name}),
+                      tr('Optional, e.g. 5123456')),
                 ),
               ),
             ),
             ]),
         ]),
-        const SectionTitle('Other ways'),
+        SectionTitle(tr('Other ways')),
         MenuGroup(children: [
           for (final (value, label, icon) in otherPayMethods)
             toggle(
               icon: icon,
-              title: label,
+              title: tr(label),
               subtitle: value == SaleTransaction.payLater
-                  ? 'Customers pay you back later'
+                  ? tr('Customers pay you back later')
                   : null,
               value: methods.contains(value),
               onChanged: (on) {
@@ -265,9 +266,9 @@ class VatOptions extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              choice(true, Icons.verified_outlined, 'Yes, registered'),
+              choice(true, Icons.verified_outlined, tr('Yes, registered')),
               const SizedBox(width: 12),
-              choice(false, Icons.receipt_outlined, 'Not registered'),
+              choice(false, Icons.receipt_outlined, tr('Not registered')),
             ],
           ),
         ),
@@ -284,10 +285,10 @@ class VatOptions extends StatelessWidget {
               FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
               LengthLimitingTextInputFormatter(11),
             ],
-            decoration: shopField(context, 'TIN', '9 digits, e.g. 123-456-789')
+            decoration: shopField(context, tr('TIN'), tr('9 digits, e.g. 123-456-789'))
                 .copyWith(
               errorText: tin.text.isNotEmpty && !validTin(tin.text)
-                  ? 'A TIN has 9 digits'
+                  ? tr('A TIN has 9 digits')
                   : null,
             ),
           ),
@@ -296,7 +297,7 @@ class VatOptions extends StatelessWidget {
             controller: vrn,
             textCapitalization: TextCapitalization.characters,
             decoration:
-                shopField(context, 'VRN (optional)', 'e.g. 40-012345-A'),
+                shopField(context, tr('VRN (optional)'), 'e.g. 40-012345-A'),
           ),
           const SizedBox(height: AppSpacing.md),
           Container(
@@ -313,9 +314,9 @@ class VatOptions extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Prices are taken to include 18% VAT. Receipts show the '
+                    tr('Prices are taken to include 18% VAT. Receipts show the '
                     'VAT and your TIN, but they don\'t replace your EFD '
-                    'receipt.',
+                    'receipt.'),
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.35,

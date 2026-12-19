@@ -9,6 +9,7 @@ import '../data/hive_database.dart';
 import '../theme/app_theme.dart';
 import '../theme/pos_colors.dart';
 import 'ui/motion.dart';
+import '../../core/l10n/l10n.dart';
 
 /// Wraps the whole app so a theme change can spread out in a circle from
 /// where the user tapped, like ink, instead of flashing.
@@ -40,12 +41,20 @@ class ThemeReveal extends StatefulWidget {
 class _ThemeRevealState extends State<ThemeReveal>
     with SingleTickerProviderStateMixin {
   final _boundary = GlobalKey();
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 650),
-  );
+  late final AnimationController _controller;
   ui.Image? _snapshot;
   Offset _origin = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    // Made now, not at first use: that could be in dispose, when the whole
+    // app is taken down to switch business, which is too late.
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+  }
 
   @override
   void dispose() {
@@ -167,7 +176,7 @@ class ThemeToggle extends StatelessWidget {
     final duration = Motion.of(context, const Duration(milliseconds: 420));
     return Semantics(
       toggled: dark,
-      label: 'Dark theme',
+      label: tr('Dark theme'),
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(

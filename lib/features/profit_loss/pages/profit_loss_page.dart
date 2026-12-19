@@ -12,6 +12,7 @@ import '../../expenses/presentation/expense_types.dart';
 import '../../inventory/presentation/inventory_cubit.dart';
 import '../../sales/presentation/bloc/sales_bloc.dart';
 import '../profit_loss.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Sales, cost of items, expenses and what's left for one month.
 /// Route: /profit-loss (optionally ?month=yyyy-MM).
@@ -36,7 +37,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
 
   Future<void> _pickMonth() async {
     final picked = await showMonthPicker(context,
-        selected: _month, now: widget.now, title: 'Profit & loss for');
+        selected: _month, now: widget.now, title: tr('Profit & loss for'));
     if (picked != null && mounted) setState(() => _month = picked);
   }
 
@@ -64,7 +65,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     onPressed: () => context.canPop()
                         ? context.pop()
                         : context.go('/manage'),
@@ -73,7 +74,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                   ),
                   Expanded(
                     child: Text(
-                      'Profit & Loss',
+                      tr('Profit & Loss'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -96,22 +97,25 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              loss ? 'Net loss' : 'Net profit',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withValues(alpha: 0.85),
+                            Flexible(
+                              child: Text(
+                                loss ? tr('Net loss') : tr('Net profit'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
-                            const Spacer(),
                             Flexible(
-                              flex: 8,
                               child: Semantics(
                                 button: true,
-                                label: 'Month: $monthLabel',
+                                label: tr('Month: {monthLabel}', {'monthLabel': monthLabel}),
                                 excludeSemantics: true,
                                 child: HeroPill(
                                   label: monthLabel,
@@ -148,7 +152,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                                 child: HeroStatTile(
                                   icon: Icons.shopping_bag_outlined,
                                   value: formatTzs(pl.sales),
-                                  label: 'sales',
+                                  label: tr('sales'),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -156,7 +160,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                                 child: HeroStatTile(
                                   icon: Icons.receipt_long_outlined,
                                   value: '${pl.bills}',
-                                  label: pl.bills == 1 ? 'bill' : 'bills',
+                                  label: pl.bills == 1 ? tr('bill') : tr('bills'),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -166,7 +170,7 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                                   value: margin == null
                                       ? '—'
                                       : '${(margin * 100).round()}%',
-                                  label: 'margin',
+                                  label: tr('margin'),
                                 ),
                               ),
                             ],
@@ -182,18 +186,27 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                       children: [
                         _Line(
                           icon: Icons.shopping_bag_outlined,
-                          label: 'Sales',
-                          value: formatTzs(pl.sales),
+                          label: tr('Sales'),
+                          // Before returns, which get their own line.
+                          value: formatTzs(pl.sales + pl.returns),
                         ),
+                        if (pl.returns > 0)
+                          _Line(
+                            icon: Icons.assignment_return_outlined,
+                            iconColor: colors.danger,
+                            iconBackground: colors.dangerSoft,
+                            label: tr('Returns'),
+                            value: '−${formatTzs(pl.returns)}',
+                          ),
                         _Line(
                           icon: Icons.inventory_2_outlined,
                           iconColor: colors.warning,
                           iconBackground: colors.warningSoft,
-                          label: 'Cost of items sold',
+                          label: tr('Cost of items sold'),
                           value: '−${formatTzs(pl.costOfItems)}',
                         ),
                         _Total(
-                          label: 'Gross profit',
+                          label: tr('Gross profit'),
                           value: signedTzs(pl.grossProfit),
                           color: colors.textPrimary,
                           background: colors.stepperBg,
@@ -202,9 +215,9 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                           icon: Icons.account_balance_wallet_outlined,
                           iconColor: colors.coral,
                           iconBackground: colors.coralSoft,
-                          label: 'Expenses',
+                          label: tr('Expenses'),
                           value: '−${formatTzs(pl.expenses)}',
-                          tooltip: 'See expenses',
+                          tooltip: tr('See expenses'),
                           onTap: () =>
                               context.push('/expenses?month=$monthKey'),
                         ),
@@ -213,13 +226,13 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                             icon: Icons.report_gmailerrorred_rounded,
                             iconColor: colors.danger,
                             iconBackground: colors.dangerSoft,
-                            label: 'Stock written off',
+                            label: tr('Stock written off'),
                             value: '−${formatTzs(pl.writeOffs)}',
-                            tooltip: 'See stock history',
+                            tooltip: tr('See stock history'),
                             onTap: () => context.push('/inventory/history'),
                           ),
                         _Total(
-                          label: loss ? 'Net loss' : 'Net profit',
+                          label: loss ? tr('Net loss') : tr('Net profit'),
                           value: signedTzs(pl.netProfit),
                           color: loss ? colors.danger : colors.success,
                           background:
@@ -235,12 +248,12 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                       icon: Icons.warning_amber_rounded,
                       color: colors.warning,
                       background: colors.warningSoft,
-                      title: 'Sold items without a cost price: '
-                          '${pl.unitsWithoutCost}',
+                      title: tr('Sold items without a cost price: '
+                          '{unitsWithoutCost}', {'unitsWithoutCost': pl.unitsWithoutCost}),
                       message:
-                          'They sold for ${formatTzs(pl.salesWithoutCost)}, '
+                          tr('They sold for {amount}, '
                           "but their cost isn't counted, so profit looks "
-                          'higher than it is. Add cost prices in Products.',
+                          'higher than it is. Add cost prices in Products.', {'amount': formatTzs(pl.salesWithoutCost)}),
                     ),
                   ],
                   if (pl.onCredit > 0.5) ...[
@@ -249,21 +262,21 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                       icon: Icons.schedule_rounded,
                       color: colors.accent,
                       background: colors.accentSoft,
-                      title: '${formatTzs(pl.onCredit)} sold on credit',
-                      message: 'Pay later sales are counted when made, even '
-                          'if the customer has not paid yet.',
+                      title: tr('{amount} sold on credit', {'amount': formatTzs(pl.onCredit)}),
+                      message: tr('Pay later sales are counted when made, even '
+                          'if the customer has not paid yet.'),
                     ),
                   ],
                   if (pl.byType.isNotEmpty) ...[
-                    const SectionTitle('Where the money went'),
+                    SectionTitle(tr('Where the money went')),
                     MenuGroup(children: [
                       for (final t in pl.byType.take(6))
                         MenuTile(
                           icon: ExpenseTypes.iconFor(t.type),
-                          title: t.type,
+                          title: trData(t.type),
                           subtitle: pl.expenses > 0
-                              ? '${(t.amount / pl.expenses * 100).round()}% '
-                                  'of expenses'
+                              ? tr('{expenses}% '
+                                  'of expenses', {'expenses': (t.amount / pl.expenses * 100).round()})
                               : null,
                           value: formatTzs(t.amount),
                           iconColor: colors.coral,
@@ -277,9 +290,9 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                     SectionCard(
                       child: EmptyState(
                         icon: Icons.insights_rounded,
-                        title: 'Nothing in $monthLabel',
-                        message: 'Sales and expenses for this month will '
-                            'show here.',
+                        title: tr('Nothing in {monthLabel}', {'monthLabel': monthLabel}),
+                        message: tr('Sales and expenses for this month will '
+                            'show here.'),
                       ),
                     ),
                   ],
@@ -397,13 +410,17 @@ class _Total extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(
+          Flexible(
+            child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: large ? 17 : 15.5,
               fontWeight: FontWeight.w700,
               color: color,
             ),
+          ),
           ),
           const SizedBox(width: 12),
           Expanded(

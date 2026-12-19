@@ -29,13 +29,15 @@ class ShopModelAdapter extends TypeAdapter<ShopModel> {
       vatRegistered: fields[9] as bool? ?? false,
       tin: fields[10] as String? ?? '',
       vrn: fields[11] as String? ?? '',
+      receiptLayout: fields[12] as String? ?? '',
+      receiptHidden: (fields[13] as List?)?.cast<String>() ?? const [],
     );
   }
 
   @override
   void write(BinaryWriter writer, ShopModel obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.name)
       ..writeByte(1)
@@ -59,7 +61,11 @@ class ShopModelAdapter extends TypeAdapter<ShopModel> {
       ..writeByte(10)
       ..write(obj.tin)
       ..writeByte(11)
-      ..write(obj.vrn);
+      ..write(obj.vrn)
+      ..writeByte(12)
+      ..write(obj.receiptLayout)
+      ..writeByte(13)
+      ..write(obj.receiptHidden);
   }
 
   @override

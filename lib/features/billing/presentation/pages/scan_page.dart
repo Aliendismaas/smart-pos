@@ -12,6 +12,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/beep_helper.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../staff/staff.dart';
@@ -22,6 +23,7 @@ import '../widgets/product_search_sheet.dart';
 import '../../../product/presentation/widgets/product_thumb.dart';
 import '../widgets/cart_sheets.dart';
 import '../widgets/scan_sheets.dart';
+import '../../../../core/l10n/l10n.dart';
 
 /// Full-screen scanning: camera on top with Scanner / Type code / Torch /
 /// Zoom, then the last item added, a card for unknown barcodes and the
@@ -155,10 +157,10 @@ class _ScanPageState extends State<ScanPage> {
     if (!StaffSession.instance.can(Permission.manageProducts)) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
+        ..showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
-          content: Text("This item isn't in your products yet. Ask the "
-              'owner or a manager to add it.'),
+          content: Text(tr("This item isn't in your products yet. Ask the "
+              'owner or a manager to add it.')),
         ));
       return;
     }
@@ -205,12 +207,12 @@ class _ScanPageState extends State<ScanPage> {
 
   void _changeQuantity(CartItem item, int delta) {
     final bloc = context.read<BillingBloc>();
-    final next = item.quantity + delta;
+    final next = roundQty(item.quantity + delta);
     if (next <= 0) {
-      bloc.add(RemoveProductFromCartEvent(item.product.id));
+      bloc.add(RemoveProductFromCartEvent(item.key));
       setState(() => _lastProductId = null);
     } else {
-      bloc.add(UpdateQuantityEvent(item.product.id, next));
+      bloc.add(UpdateQuantityEvent(item.key, next));
     }
   }
 
@@ -283,17 +285,17 @@ class _ScanPageState extends State<ScanPage> {
             child: Row(
               children: [
                 IconButton(
-                  tooltip: 'Back',
+                  tooltip: tr('Back'),
                   icon: const Icon(Icons.arrow_back_ios_new_rounded,
                       color: Colors.white, size: 22),
                   onPressed: () =>
                       context.canPop() ? context.pop() : context.go('/home'),
                 ),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Scan',
+                    tr('Scan'),
                     maxLines: 1,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
@@ -303,7 +305,7 @@ class _ScanPageState extends State<ScanPage> {
                 ),
                 _GlassButton(
                   icon: Icons.search_rounded,
-                  tooltip: 'Search products',
+                  tooltip: tr('Search products'),
                   onTap: _search,
                 ),
               ],
@@ -320,8 +322,8 @@ class _ScanPageState extends State<ScanPage> {
                     icon: _cameraOn
                         ? Icons.qr_code_scanner_rounded
                         : Icons.pause_rounded,
-                    label: _cameraOn ? 'Scanner' : 'Paused',
-                    tooltip: _cameraOn ? 'Pause scanner' : 'Resume scanner',
+                    label: _cameraOn ? tr('Scanner') : tr('Paused'),
+                    tooltip: _cameraOn ? tr('Pause scanner') : tr('Resume scanner'),
                     active: !_cameraOn,
                     onTap: _toggleCamera,
                   ),
@@ -329,8 +331,8 @@ class _ScanPageState extends State<ScanPage> {
                 Expanded(
                   child: _CameraControl(
                     icon: Icons.keyboard_alt_outlined,
-                    label: 'Type code',
-                    tooltip: 'Type a barcode',
+                    label: tr('Type code'),
+                    tooltip: tr('Type a barcode'),
                     onTap: _typeCode,
                   ),
                 ),
@@ -339,8 +341,8 @@ class _ScanPageState extends State<ScanPage> {
                     icon: _torchOn
                         ? Icons.flashlight_on_rounded
                         : Icons.flashlight_off_rounded,
-                    label: 'Torch',
-                    tooltip: _torchOn ? 'Turn torch off' : 'Turn torch on',
+                    label: tr('Torch'),
+                    tooltip: _torchOn ? tr('Turn torch off') : tr('Turn torch on'),
                     active: _torchOn,
                     onTap: _cameraOn ? _toggleTorch : null,
                   ),
@@ -349,8 +351,8 @@ class _ScanPageState extends State<ScanPage> {
                   child: _CameraControl(
                     text: _zoomed ? null : '1×',
                     icon: Icons.zoom_in_rounded,
-                    label: 'Zoom',
-                    tooltip: _zoomed ? 'Zoom out' : 'Zoom in',
+                    label: tr('Zoom'),
+                    tooltip: _zoomed ? tr('Zoom out') : tr('Zoom in'),
                     active: _zoomed,
                     onTap: _cameraOn ? _toggleZoom : null,
                   ),
@@ -468,9 +470,9 @@ class _PausedOverlay extends StatelessWidget {
                 const Icon(Icons.pause_circle_outline_rounded,
                     color: Colors.white70, size: 44),
                 const SizedBox(height: 10),
-                const Text(
-                  'Scanner paused',
-                  style: TextStyle(
+                Text(
+                  tr('Scanner paused'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -478,7 +480,7 @@ class _PausedOverlay extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 AppButton(
-                  label: 'Resume',
+                  label: tr('Resume'),
                   icon: Icons.play_arrow_rounded,
                   expand: false,
                   height: 44,
@@ -699,7 +701,7 @@ class _HeldSalesCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  count == 1 ? '1 held sale' : '$count held sales',
+                  count == 1 ? tr('1 held sale') : tr('{count} held sales', {'count': count}),
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -707,7 +709,7 @@ class _HeldSalesCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Tap to resume',
+                  tr('Tap to resume'),
                   style: TextStyle(fontSize: 13, color: colors.textSecondary),
                 ),
               ],
@@ -741,7 +743,7 @@ class _ReadyCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ready to scan',
+                      tr('Ready to scan'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -750,7 +752,7 @@ class _ReadyCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Point the camera at a barcode. No barcode? Search by name.',
+                      tr('Point the camera at a barcode. No barcode? Search by name.'),
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.35,
@@ -764,7 +766,7 @@ class _ReadyCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           AppButton(
-            label: 'Search products',
+            label: tr('Search products'),
             icon: Icons.search_rounded,
             style: AppButtonStyle.tonal,
             height: 46,
@@ -800,7 +802,7 @@ class _AddedCard extends StatelessWidget {
                   size: 20, color: colors.success),
               const SizedBox(width: 6),
               Text(
-                'Added to cart',
+                tr('Added to cart'),
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -833,7 +835,9 @@ class _AddedCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        formatTzs(item.product.price),
+                        item.unitName == Product.defaultUnit
+                            ? formatTzs(item.unitPrice)
+                            : '${formatTzs(item.unitPrice)} / ${unitLabel(item.unitName)}',
                         maxLines: 1,
                         style: TextStyle(
                             fontSize: 14, color: colors.textSecondary),
@@ -858,7 +862,7 @@ class _AddedCard extends StatelessWidget {
 
 /// Coral − qty + pill. At 1 the minus becomes a bin.
 class _PillStepper extends StatelessWidget {
-  final int quantity;
+  final double quantity;
   final VoidCallback onMinus;
   final VoidCallback onPlus;
 
@@ -892,12 +896,12 @@ class _PillStepper extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           quantity <= 1
-              ? button(Icons.delete_outline_rounded, 'Remove item', onMinus)
-              : button(Icons.remove_rounded, 'One less', onMinus),
+              ? button(Icons.delete_outline_rounded, tr('Remove item'), onMinus)
+              : button(Icons.remove_rounded, tr('One less'), onMinus),
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 22),
             child: Text(
-              '$quantity',
+              formatQty(quantity),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 17,
@@ -906,7 +910,7 @@ class _PillStepper extends StatelessWidget {
               ),
             ),
           ),
-          button(Icons.add_rounded, 'One more', onPlus),
+          button(Icons.add_rounded, tr('One more'), onPlus),
         ],
       ),
     );
@@ -927,7 +931,7 @@ class _UnknownCodeCard extends StatelessWidget {
     final colors = PosColors.of(context);
     return Semantics(
       button: true,
-      label: 'New product $code. Add it',
+      label: tr('New product {code}. Add it', {'code': code}),
       child: Material(
         color: AppTheme.primaryColor,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -955,11 +959,11 @@ class _UnknownCodeCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'New product',
+                          Text(
+                            tr('New product'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
@@ -1041,9 +1045,9 @@ class _UnknownCodeCard extends StatelessWidget {
                           color: AppTheme.primaryColor, size: 26),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Add',
-                      style: TextStyle(
+                    Text(
+                      tr('Add'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1110,12 +1114,14 @@ class _ViewCartBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final count = items.fold<int>(0, (n, i) => n + i.quantity);
+    // 1.5 kg of sugar is one item; 3 sodas are three.
+    final count = items.fold<int>(
+        0, (n, i) => n + (i.allowsDecimals ? 1 : i.quantity.round()));
     final initial =
         lastName.trim().isEmpty ? '?' : lastName.trim()[0].toUpperCase();
     return Semantics(
       button: true,
-      label: 'View cart, $count items, ${formatTzs(total)}',
+      label: tr('View cart, {count} items, {amount}', {'count': count, 'amount': formatTzs(total)}),
       excludeSemantics: true,
       child: Container(
         decoration: const BoxDecoration(
@@ -1162,13 +1168,13 @@ class _ViewCartBar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const FittedBox(
+                          FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'View cart',
+                              tr('View cart'),
                               maxLines: 1,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
@@ -1176,7 +1182,7 @@ class _ViewCartBar extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            count == 1 ? '1 item' : '$count items',
+                            count == 1 ? tr('1 item') : tr('{count} items', {'count': count}),
                             maxLines: 1,
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.8),

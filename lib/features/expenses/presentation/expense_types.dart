@@ -5,6 +5,7 @@ import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/sync/sync_collections.dart';
 import '../domain/entities/expense.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// What money was spent on ("Spent on"), with an icon.
 class ExpenseType {
@@ -28,6 +29,7 @@ class ExpenseTypes {
     ExpenseType('Phone & internet', Icons.wifi_rounded),
     ExpenseType('Packaging', Icons.inventory_2_outlined),
     ExpenseType('Taxes & licences', Icons.account_balance_outlined),
+    ExpenseType('Bank & mobile fees', Icons.receipt_long_outlined),
     ExpenseType('Cleaning', Icons.cleaning_services_outlined),
     ExpenseType('Other', Icons.more_horiz_rounded),
   ];
@@ -110,7 +112,7 @@ const expensePaidBy = [
 ];
 
 String paidByLabel(String value) => switch (value) {
-      'Mobile Money' => 'Mobile money',
-      'Bank transfer' => 'Bank',
-      _ => value,
+      'Mobile Money' => tr('Mobile money'),
+      'Bank transfer' => tr('Bank'),
+      _ => trData(value),
     };

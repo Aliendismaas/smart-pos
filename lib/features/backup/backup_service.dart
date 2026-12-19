@@ -1,0 +1,614 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:hive/hive.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/data/hive_database.dart';
+import '../../core/services/sync_service.dart';
+import '../expenses/data/models/expense_model.dart';
+import '../product/data/models/product_model.dart';
+import '../safety/activity_log.dart';
+import '../staff/staff.dart';
+import '../../core/l10n/l10n.dart';
+
+/// Something went wrong with a backup; [message] is for the shopkeeper.
+class BackupException implements Exception {
+  final String message;
+
+  const BackupException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// The password didn't open a locked backup.
+class WrongPassword extends BackupException {
+  WrongPassword() : super(tr('Wrong password. Try again.'));
+}
+
+/// What a backup file holds, readable without its password.
+class BackupInfo {
+  final DateTime created;
+  final String shopName;
+  final bool locked;
+  final int photos;
+
+  /// Products, sales and expenses. Left out of locked backups.
+  final Map<String, int> counts;
+
+  const BackupInfo({
+    required this.created,
+    required this.shopName,
+    required this.locked,
+    required this.photos,
+    required this.counts,
+  });
+
+  factory BackupInfo._fromJson(Map json) => BackupInfo(
+        created: DateTime.tryParse('${json['created']}')?.toLocal() ??
+            DateTime.fromMillisecondsSinceEpoch(0),
+        shopName: '${json['shop'] ?? ''}',
+        locked: json['lock'] is Map,
+        photos: json['photos'] is int ? json['photos'] as int : 0,
+        counts: {
+          if (json['counts'] is Map)
+            for (final e in (json['counts'] as Map).entries)
+              if (e.value is int) '${e.key}': e.value as int,
+        },
+      );
+}
+
+/// A copy kept on this phone (no photos: they stay on the phone anyway).
+class RestorePoint {
+  final File file;
+  final DateTime created;
+
+  /// Saved just before a restore, so the restore can be undone.
+  final bool beforeRestore;
+
+  const RestorePoint(this.file, this.created, {required this.beforeRestore});
+}
+
+/// Backup files: the shop's data (and photos) in one zip, optionally locked
+/// with a password. Restoring replaces everything on this phone.
+abstract final class BackupService {
+  static const extension = 'smartpos';
+  static const _manifestName = 'smartpos-backup.json';
+  static const _lockedData = 'data.bin';
+  static const _format = 1;
+
+  /// Everything the shop owns. The sync queue isn't included: it is this
+  /// phone's link with the online account.
+  static const boxes = [
+    HiveDatabase.productBoxName,
+    HiveDatabase.shopBoxName,
+    HiveDatabase.settingsBoxName,
+    HiveDatabase.salesBoxName,
+    HiveDatabase.expensesBoxName,
+    HiveDatabase.dayBookBoxName,
+    HiveDatabase.customersBoxName,
+    HiveDatabase.inventoryBoxName,
+    HiveDatabase.staffBoxName,
+    HiveDatabase.invoicesBoxName,
+    HiveDatabase.safetyBoxName,
+  ];
+
+  // Settings, all kept on this phone and never in a backup.
+  static const lastBackupKey = 'backup_last_at';
+  static const lastWhereKey = 'backup_last_where';
+  static const dailyPointsKey = 'backup_daily_points';
+  static const lastPointKey = 'backup_last_point_at';
+  static const includePhotosKey = 'backup_include_photos';
+
+  /// Settings that belong to this phone: the online account sign-in, backup
+  /// schedule and the Bluetooth printer.
+  static bool keepsOnPhone(String key) =>
+      key.startsWith('sync_') ||
+      key.startsWith('backup_') ||
+      key == 'printer_mac' ||
+      key == 'printer_name';
+
+  /// Password stretching; lower in tests.
+  static int kdfIterations = 120000;
+
+  /// The open business's folder.
+  static Future<Directory> Function() documents =
+      HiveDatabase.businessDirectory;
+
+  /// Zipping and encryption run away from the screen so it doesn't freeze.
+  static Future<R> Function<R>(FutureOr<R> Function() task) heavy = Isolate.run;
+
+  static DateTime Function() now = DateTime.now;
+
+  static Box get _settings => HiveDatabase.settingsBox;
+
+  static DateTime? get lastBackup => _date(_settings.get(lastBackupKey));
+
+  /// 'file' or 'drive'.
+  static String? get lastWhere => _settings.get(lastWhereKey) as String?;
+
+  static bool get dailyPoints =>
+      _settings.get(dailyPointsKey, defaultValue: true) != false;
+
+  static bool get includePhotos =>
+      _settings.get(includePhotosKey, defaultValue: true) != false;
+
+  static Future<void> markBackedUp(String where) => _settings.putAll({
+        lastBackupKey: now().toIso8601String(),
+        lastWhereKey: where,
+      });
+
+  static DateTime? _date(Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
+
+  static String get shopName {
+    if (!Hive.isBoxOpen(HiveDatabase.shopBoxName)) return '';
+    final shops = HiveDatabase.shopBox.values;
+    return shops.isEmpty ? '' : shops.first.name;
+  }
+
+  /// e.g. `Smart-POS-Duka-la-Asha-2026-12-16-2248.smartpos`.
+  static String fileName([DateTime? at]) {
+    final shop = shopName
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final stamp = DateFormat('yyyy-MM-dd-HHmm').format(at ?? now());
+    return 'Smart-POS-${shop.isEmpty ? '' : '$shop-'}$stamp.$extension';
+  }
+
+  static Box _box(String name) => switch (name) {
+        HiveDatabase.productBoxName => HiveDatabase.productBox,
+        HiveDatabase.shopBoxName => HiveDatabase.shopBox,
+        HiveDatabase.salesBoxName => HiveDatabase.salesBox,
+        HiveDatabase.expensesBoxName => HiveDatabase.expensesBox,
+        _ => Hive.box(name),
+      };
+
+  // ------------------------------------------------------------- create
+
+  /// The whole shop as one file. Photos are the product and expense photos
+  /// that are still on the phone.
+  static Future<Uint8List> create({
+    bool includePhotos = true,
+    String? password,
+  }) async {
+    final boxFiles = await _boxFiles();
+    final photoPaths = includePhotos ? _photoPaths() : const <String>[];
+    final manifest = <String, dynamic>{
+      'app': 'Smart POS',
+      'format': _format,
+      'created': now().toUtc().toIso8601String(),
+      'shop': shopName,
+      'counts': {
+        'products': _count(HiveDatabase.productBoxName),
+        'sales': _count(HiveDatabase.salesBoxName),
+        'expenses': _count(HiveDatabase.expensesBoxName),
+      },
+    };
+    final iterations = kdfIterations;
+    return heavy(() => _build(
+          boxFiles: boxFiles,
+          photoPaths: photoPaths,
+          manifest: manifest,
+          password: password,
+          iterations: iterations,
+        ));
+  }
+
+  static int _count(String box) => Hive.isBoxOpen(box) ? _box(box).length : 0;
+
+  /// Each box written as its own Hive file, exactly as the phone keeps it.
+  static Future<Map<String, Uint8List>> _boxFiles() async {
+    final work = await Directory.systemTemp.createTemp('smartpos_backup');
+    final out = <String, Uint8List>{};
+    try {
+      for (final name in boxes) {
+        if (!Hive.isBoxOpen(name)) continue;
+        final entries = Map<dynamic, dynamic>.of(_box(name).toMap());
+        if (name == HiveDatabase.settingsBoxName) {
+          entries.removeWhere((k, _) => keepsOnPhone('$k'));
+        }
+        final copyName = 'backup_copy_$name';
+        final copy = await Hive.openBox(copyName, path: work.path);
+        try {
+          await copy.putAll(entries);
+        } finally {
+          await copy.close();
+        }
+        out[name] = await File('${work.path}/$copyName.hive').readAsBytes();
+      }
+    } finally {
+      try {
+        await work.delete(recursive: true);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  static List<String> _photoPaths() {
+    final paths = <String>{};
+    if (Hive.isBoxOpen(HiveDatabase.productBoxName)) {
+      for (final p in HiveDatabase.productBox.values) {
+        if (p.imagePath != null) paths.add(p.imagePath!);
+      }
+    }
+    if (Hive.isBoxOpen(HiveDatabase.expensesBoxName)) {
+      for (final e in HiveDatabase.expensesBox.values) {
+        if (e.photoPath != null) paths.add(e.photoPath!);
+      }
+    }
+    return paths.toList();
+  }
+
+  static Future<Uint8List> _build({
+    required Map<String, Uint8List> boxFiles,
+    required List<String> photoPaths,
+    required Map<String, dynamic> manifest,
+    required String? password,
+    required int iterations,
+  }) async {
+    final files = <ArchiveFile>[
+      for (final e in boxFiles.entries)
+        ArchiveFile.bytes('data/${e.key}.hive', e.value),
+    ];
+    final seen = <String>{};
+    for (final path in photoPaths) {
+      final name = _baseName(path);
+      final file = File(path);
+      if (!seen.add(name) || !file.existsSync()) continue;
+      final bytes = file.readAsBytesSync();
+      // Photos are already compressed.
+      files.add(ArchiveFile.noCompress('photos/$name', bytes.length, bytes));
+    }
+    manifest['photos'] = seen.length;
+
+    if (password == null) {
+      return _zip([_manifestFile(manifest), ...files]);
+    }
+    final salt = _randomBytes(16);
+    final key = await _key(password, salt, iterations);
+    final cipher = Chacha20.poly1305Aead();
+    final nonce = cipher.newNonce();
+    final sealed =
+        await cipher.encrypt(_zip(files), secretKey: key, nonce: nonce);
+    manifest
+      ..remove('counts')
+      ..['lock'] = {
+        'kdf': 'pbkdf2-hmac-sha256',
+        'iterations': iterations,
+        'salt': base64Encode(salt),
+        'cipher': 'chacha20-poly1305',
+        'nonce': base64Encode(nonce),
+        'mac': base64Encode(sealed.mac.bytes),
+      };
+    final data = Uint8List.fromList(sealed.cipherText);
+    return _zip([
+      _manifestFile(manifest),
+      ArchiveFile.noCompress(_lockedData, data.length, data),
+    ]);
+  }
+
+  static ArchiveFile _manifestFile(Map<String, dynamic> manifest) =>
+      ArchiveFile.string(_manifestName, jsonEncode(manifest));
+
+  static Uint8List _zip(List<ArchiveFile> files) {
+    final archive = Archive();
+    for (final f in files) {
+      archive.addFile(f);
+    }
+    return ZipEncoder().encodeBytes(archive);
+  }
+
+  static Future<SecretKey> _key(String password, List<int> salt, int rounds) =>
+      Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: rounds, bits: 256)
+          .deriveKeyFromPassword(password: password, nonce: salt);
+
+  static List<int> _randomBytes(int n) {
+    final random = Random.secure();
+    return List<int>.generate(n, (_) => random.nextInt(256));
+  }
+
+  static String _baseName(String path) => path.split(RegExp(r'[/\\]')).last;
+
+  // --------------------------------------------------------------- read
+
+  /// What's in a backup file; throws [BackupException] if it isn't one.
+  static BackupInfo readInfo(Uint8List bytes) =>
+      BackupInfo._fromJson(_manifest(_unzip(bytes)));
+
+  static Archive _unzip(Uint8List bytes) {
+    try {
+      return ZipDecoder().decodeBytes(bytes);
+    } catch (_) {
+      throw BackupException(tr("This isn't a Smart POS backup file."));
+    }
+  }
+
+  static Map _manifest(Archive archive) {
+    final file = archive.findFile(_manifestName);
+    Object? json;
+    try {
+      json = file == null ? null : jsonDecode(utf8.decode(file.content));
+    } catch (_) {}
+    if (json is! Map || json['app'] != 'Smart POS') {
+      throw BackupException(tr("This isn't a Smart POS backup file."));
+    }
+    if (json['format'] is! int || (json['format'] as int) > _format) {
+      throw BackupException(
+          tr('This backup was made by a newer version of Smart POS. Update the '
+          'app, then try again.'));
+    }
+    return json;
+  }
+
+  /// The files inside, unlocked.
+  static Future<Map<String, Uint8List>> _contents(
+      Uint8List bytes, String? password) async {
+    final outer = _unzip(bytes);
+    final manifest = _manifest(outer);
+    var archive = outer;
+    final lock = manifest['lock'];
+    if (lock is Map) {
+      if (password == null || password.isEmpty) throw WrongPassword();
+      final data = outer.findFile(_lockedData);
+      if (data == null) {
+        throw BackupException(tr('This backup file is damaged.'));
+      }
+      final List<int> plain;
+      try {
+        final key = await _key(password, base64Decode('${lock['salt']}'),
+            lock['iterations'] as int);
+        plain = await Chacha20.poly1305Aead().decrypt(
+          SecretBox(data.content,
+              nonce: base64Decode('${lock['nonce']}'),
+              mac: Mac(base64Decode('${lock['mac']}'))),
+          secretKey: key,
+        );
+      } on SecretBoxAuthenticationError {
+        throw WrongPassword();
+      } catch (_) {
+        throw BackupException(tr('This backup file is damaged.'));
+      }
+      archive = _unzip(Uint8List.fromList(plain));
+    }
+    return {
+      for (final f in archive.files)
+        if (f.isFile && f.name != _manifestName) f.name: f.content,
+    };
+  }
+
+  // ------------------------------------------------------------ restore
+
+  /// Checks a locked backup's password without changing anything.
+  static Future<void> checkPassword(Uint8List bytes, String password) async {
+    await heavy(() => _contents(bytes, password));
+  }
+
+  /// Replaces everything on this phone with the backup. A restore point is
+  /// saved first, so this can be undone.
+  static Future<void> restore(Uint8List bytes, {String? password}) async {
+    if (SyncService.isConnected) {
+      throw BackupException(
+          tr('This phone is signed in to an online account. Sign out first, '
+          'then restore.'));
+    }
+    final files = await heavy(() => _contents(bytes, password));
+
+    // Read everything before touching the shop's data.
+    final restored = <String, Map<dynamic, dynamic>>{};
+    for (final name in boxes) {
+      final data = files['data/$name.hive'];
+      if (data == null) continue;
+      final copyName = 'restore_copy_$name';
+      final copy = await Hive.openBox(copyName, bytes: data);
+      try {
+        restored[name] = Map<dynamic, dynamic>.of(copy.toMap());
+      } catch (_) {
+        throw BackupException(tr('This backup file is damaged.'));
+      } finally {
+        await copy.close();
+      }
+    }
+    if (!restored.containsKey(HiveDatabase.productBoxName) &&
+        !restored.containsKey(HiveDatabase.salesBoxName)) {
+      throw BackupException(tr('This backup file is damaged.'));
+    }
+
+    await saveRestorePoint(beforeRestore: true);
+
+    final photoDir = Directory('${(await documents()).path}/product_photos');
+    for (final e in files.entries) {
+      if (!e.key.startsWith('photos/')) continue;
+      await photoDir.create(recursive: true);
+      await File('${photoDir.path}/${_baseName(e.key)}')
+          .writeAsBytes(e.value, flush: true);
+    }
+    String? relink(String? path) {
+      if (path == null) return null;
+      final here = '${photoDir.path}/${_baseName(path)}';
+      if (File(here).existsSync()) return here;
+      return File(path).existsSync() ? path : null;
+    }
+
+    for (final name in boxes) {
+      if (!Hive.isBoxOpen(name)) continue;
+      final live = _box(name);
+      final entries = restored[name] ?? const {};
+      switch (name) {
+        case HiveDatabase.settingsBoxName:
+          await live
+              .deleteAll(live.keys.where((k) => !keepsOnPhone('$k')).toList());
+          await live.putAll({
+            for (final e in entries.entries)
+              if (!keepsOnPhone('${e.key}')) e.key: e.value,
+          });
+        case HiveDatabase.productBoxName:
+          await live.clear();
+          await HiveDatabase.productBox.putAll({
+            for (final e in entries.entries)
+              if (e.value is ProductModel)
+                e.key: _withImage(e.value as ProductModel,
+                    relink((e.value as ProductModel).imagePath)),
+          });
+        case HiveDatabase.expensesBoxName:
+          await live.clear();
+          await HiveDatabase.expensesBox.putAll({
+            for (final e in entries.entries)
+              if (e.value is ExpenseModel)
+                e.key: _withPhoto(e.value as ExpenseModel,
+                    relink((e.value as ExpenseModel).photoPath)),
+          });
+        case HiveDatabase.shopBoxName:
+          await live.clear();
+          await HiveDatabase.shopBox.putAll(entries.cast());
+        case HiveDatabase.salesBoxName:
+          await live.clear();
+          await HiveDatabase.salesBox.putAll(entries.cast());
+        case HiveDatabase.safetyBoxName:
+          // The activity log only grows: a restore can't hide what was done.
+          await live.deleteAll(live.keys
+              .where((k) => !'$k'.startsWith(ActivityLog.prefix))
+              .toList());
+          await live.putAll(entries);
+        default:
+          await live.clear();
+          await live.putAll(entries);
+      }
+    }
+
+    await ActivityLog.add(ActivityKind.backupRestored,
+        note: DateFormat('d MMM y, HH:mm').format(readInfo(bytes).created));
+    // Screens reload; whoever was at the till signs in again.
+    SyncService.dataVersion.value++;
+    final session = StaffSession.instance;
+    if (session.enabled) {
+      session.lock();
+    } else {
+      session.refresh();
+    }
+  }
+
+  static ProductModel _withImage(ProductModel p, String? path) =>
+      p.imagePath == path
+          ? p
+          : ProductModel.fromEntity(
+              p.toEntity().copyWith(
+                  imagePath: path,
+                  clearImage: path == null,
+                  photoId: path == null ? null : p.photoId));
+
+  static ExpenseModel _withPhoto(ExpenseModel e, String? path) =>
+      e.photoPath == path
+          ? e
+          : ExpenseModel(
+              id: e.id,
+              title: e.title,
+              description: e.description,
+              amount: e.amount,
+              dateTime: e.dateTime,
+              category: e.category,
+              type: e.type,
+              frequency: e.frequency,
+              customPeriodDays: e.customPeriodDays,
+              paidBy: e.paidBy,
+              fromDrawer: e.fromDrawer,
+              photoPath: path,
+              workerId: e.workerId,
+              payMonth: e.payMonth,
+              isAdvance: e.isAdvance,
+              accountId: e.accountId,
+            );
+
+  // ------------------------------------------------------ restore points
+
+  static const _keepDaily = 7;
+  static const _keepBeforeRestore = 3;
+
+  static Future<Directory> _pointsDir() async =>
+      Directory('${(await documents()).path}/restore_points');
+
+  static bool get _hasData =>
+      _count(HiveDatabase.productBoxName) > 0 ||
+      _count(HiveDatabase.salesBoxName) > 0 ||
+      _count(HiveDatabase.expensesBoxName) > 0 ||
+      _count(HiveDatabase.customersBoxName) > 0;
+
+  /// Saves a copy on this phone. Skipped while the shop is still empty.
+  static Future<RestorePoint?> saveRestorePoint(
+      {bool beforeRestore = false}) async {
+    if (!_hasData) return null;
+    final bytes = await create(includePhotos: false);
+    final dir = await _pointsDir();
+    await dir.create(recursive: true);
+    final at = now();
+    final kind = beforeRestore ? 'before-restore' : 'daily';
+    final file = File('${dir.path}/'
+        '${DateFormat('yyyyMMdd-HHmmss').format(at)}-$kind.$extension');
+    await file.writeAsBytes(bytes, flush: true);
+    if (!beforeRestore) {
+      await _settings.put(lastPointKey, at.toIso8601String());
+    }
+    await _prune();
+    return RestorePoint(file, at, beforeRestore: beforeRestore);
+  }
+
+  /// Newest first.
+  static Future<List<RestorePoint>> restorePoints() async {
+    final dir = await _pointsDir();
+    if (!dir.existsSync()) return const [];
+    final pattern =
+        RegExp(r'^(\d{8})-(\d{6})-(daily|before-restore)\.' + extension + r'$');
+    final points = <RestorePoint>[];
+    for (final f in dir.listSync().whereType<File>()) {
+      final m = pattern.firstMatch(_baseName(f.path));
+      if (m == null) continue;
+      final d = m[1]!, t = m[2]!;
+      int n(String s, int a, int b) => int.parse(s.substring(a, b));
+      final at = DateTime(n(d, 0, 4), n(d, 4, 6), n(d, 6, 8), n(t, 0, 2),
+          n(t, 2, 4), n(t, 4, 6));
+      points.add(RestorePoint(f, at, beforeRestore: m[3] != 'daily'));
+    }
+    points.sort((a, b) => b.created.compareTo(a.created));
+    return points;
+  }
+
+  static Future<void> _prune() async {
+    final points = await restorePoints();
+    var daily = 0, before = 0;
+    for (final p in points) {
+      final keep = p.beforeRestore
+          ? ++before <= _keepBeforeRestore
+          : ++daily <= _keepDaily;
+      if (!keep) {
+        try {
+          p.file.deleteSync();
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// Once a day, when the app opens. Never throws.
+  static Future<void> dailyRestorePoint() async {
+    try {
+      if (!dailyPoints) return;
+      final last = _date(_settings.get(lastPointKey));
+      if (last != null && now().difference(last) < const Duration(hours: 20)) {
+        return;
+      }
+      await saveRestorePoint();
+    } catch (_) {}
+  }
+
+  static Future<void> setDailyPoints(bool on) =>
+      _settings.put(dailyPointsKey, on);
+
+  static Future<void> setIncludePhotos(bool on) =>
+      _settings.put(includePhotosKey, on);
+}

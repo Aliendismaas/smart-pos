@@ -9,18 +9,25 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
+import '../widgets/stock_ui.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/qty.dart';
 
 enum _Show { all, notCounted, different }
 
 /// Count what's on the shelf; saving corrects the stock of every product
 /// that was counted. Route: /inventory/count.
 class StockCountPage extends StatefulWidget {
+  /// Where to count; null is the shop.
+  final StockPlace? place;
+
   /// Fixed clock for tests.
   final DateTime? now;
 
-  const StockCountPage({super.key, this.now});
+  const StockCountPage({super.key, this.place, this.now});
 
   @override
   State<StockCountPage> createState() => _StockCountPageState();
@@ -31,6 +38,42 @@ class _StockCountPageState extends State<StockCountPage> {
   String _query = '';
   _Show _show = _Show.all;
   bool _saving = false;
+  late StockPlace? _place = widget.place;
+
+  PlacesBook get _book => context.read<InventoryCubit>().state.book;
+
+  double _expected(Product p) => _book.quantity(p, _place?.id);
+
+  /// How far off the count is; null when not counted.
+  double? _change(Product p) {
+    final c = _counted(p.id);
+    if (c == null) return null;
+    return _place == null
+        ? _book.countChange(p, null, c)
+        : roundQty(c - _expected(p));
+  }
+
+  Future<void> _setPlace(StockPlace? place) async {
+    if (place?.id == _place?.id) return;
+    if (_counts.values.any((c) => c.text.isNotEmpty)) {
+      final yes = await showConfirmSheet(
+        context: context,
+        title: tr('Count {place} instead?',
+            {'place': StockPlace.label(place?.name)}),
+        message: tr('What you counted here is cleared. Save it first to '
+            'keep it.'),
+        keepLabel: tr('Back'),
+        actionLabel: tr('Clear and switch'),
+      );
+      if (!yes || !mounted) return;
+    }
+    setState(() {
+      for (final c in _counts.values) {
+        c.clear();
+      }
+      _place = place;
+    });
+  }
 
   @override
   void dispose() {
@@ -43,10 +86,7 @@ class _StockCountPageState extends State<StockCountPage> {
   TextEditingController _controller(String id) =>
       _counts.putIfAbsent(id, TextEditingController.new);
 
-  int? _counted(String id) {
-    final text = _counts[id]?.text.trim() ?? '';
-    return text.isEmpty ? null : int.tryParse(text);
-  }
+  double? _counted(String id) => parseQty(_counts[id]?.text ?? '');
 
   void _snack(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
@@ -59,43 +99,49 @@ class _StockCountPageState extends State<StockCountPage> {
   }
 
   Future<void> _save(List<Product> products) async {
-    final counted = <String, int>{
+    final counted = <String, double>{
       for (final p in products)
         if (_counted(p.id) != null) p.id: _counted(p.id)!,
     };
     final differ = products
-        .where((p) => counted[p.id] != null && counted[p.id] != p.stock)
+        .where((p) => _change(p) != null && _change(p) != 0)
         .toList();
     final valueChange = differ.fold<double>(
-        0, (s, p) => s + (counted[p.id]! - p.stock) * p.costPrice);
+        0,
+        (s, p) =>
+            s +
+            _book.countChange(p, _place?.id, _counted(p.id)!) * p.costPrice);
     final cubit = context.read<InventoryCubit>();
     final productBloc = context.read<ProductBloc>();
 
     if (differ.isNotEmpty) {
       final change = valueChange.abs() < 0.5
           ? ''
-          : ' Stock value goes ${valueChange < 0 ? 'down' : 'up'} by '
-              '${formatTzs(valueChange.abs())}.';
+          : ' ${valueChange < 0 ? tr('Stock value goes down by {amount}.', {
+                  'amount': formatTzs(valueChange.abs())
+                }) : tr('Stock value goes up by {amount}.', {
+                  'amount': formatTzs(valueChange.abs())
+                })}';
       final yes = await showConfirmSheet(
         context: context,
-        title: 'Save the count?',
-        message: '${differ.length} '
-            '${differ.length == 1 ? 'product changes' : 'products change'} '
-            'to what you counted.$change',
-        keepLabel: 'Back',
-        actionLabel: 'Save count',
+        title: tr('Save the count?'),
+        message: trn(differ.length, '{n} product changes to what you counted.',
+                '{n} products change to what you counted.') +
+            change,
+        keepLabel: tr('Back'),
+        actionLabel: tr('Save count'),
       );
       if (!yes || !mounted) return;
     }
     setState(() => _saving = true);
     try {
-      final changed = await cubit.count(counted, time: widget.now);
+      final changed = await cubit.count(counted, place: _place, time: widget.now);
       productBloc.add(LoadProducts());
       if (!mounted) return;
       _snack(changed == 0
-          ? 'Stock matches your count'
-          : 'Stock corrected for $changed '
-              '${changed == 1 ? 'product' : 'products'}');
+          ? tr('Stock matches your count')
+          : trn(changed, 'Stock corrected for {n} product',
+              'Stock corrected for {n} products'));
       context.canPop() ? context.pop(true) : context.go('/inventory');
     } on InventoryException catch (e) {
       if (mounted) {
@@ -115,9 +161,11 @@ class _StockCountPageState extends State<StockCountPage> {
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final countedCount = products.where((p) => _counted(p.id) != null).length;
     final differCount = products
-        .where((p) => _counted(p.id) != null && _counted(p.id) != p.stock)
+        .where((p) => _change(p) != null && _change(p) != 0)
         .length;
     final q = _query.trim().toLowerCase();
+    final hasPlaces =
+        context.select((InventoryCubit c) => c.state.places.isNotEmpty);
     final shown = products.where((p) {
       if (q.isNotEmpty &&
           !p.name.toLowerCase().contains(q) &&
@@ -128,7 +176,7 @@ class _StockCountPageState extends State<StockCountPage> {
       return switch (_show) {
         _Show.all => true,
         _Show.notCounted => c == null,
-        _Show.different => c != null && c != p.stock,
+        _Show.different => c != null && _change(p) != 0,
       };
     }).toList();
 
@@ -146,12 +194,13 @@ class _StockCountPageState extends State<StockCountPage> {
             child: Row(
               children: [
                 Expanded(
+                  flex: 4,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$countedCount of ${products.length} counted',
+                        tr('{count} of {count2} counted', {'count': countedCount, 'count2': products.length}),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -162,8 +211,8 @@ class _StockCountPageState extends State<StockCountPage> {
                       ),
                       Text(
                         differCount == 0
-                            ? 'No differences'
-                            : '$differCount different',
+                            ? tr('No differences')
+                            : tr('{count} different', {'count': differCount}),
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 13,
@@ -176,14 +225,17 @@ class _StockCountPageState extends State<StockCountPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                AppButton(
-                  label: 'Save count',
+                Flexible(
+                  flex: 5,
+                  child: AppButton(
+                  label: tr('Save count'),
                   icon: Icons.check_rounded,
                   expand: false,
                   height: 56,
                   onPressed: countedCount > 0 && !_saving
                       ? () => _save(products)
                       : null,
+                ),
                 ),
               ],
             ),
@@ -194,22 +246,30 @@ class _StockCountPageState extends State<StockCountPage> {
         bottom: false,
         child: Column(
           children: [
-            const InventoryHeader(title: 'Stock count'),
+            InventoryHeader(title: tr('Stock count')),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
               child: Column(
                 children: [
                   AppSearchField(
-                    hint: 'Search name or barcode',
+                    hint: tr('Search name or barcode'),
                     onChanged: (v) => setState(() => _query = v),
                   ),
+                  if (hasPlaces) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: PlaceChips(
+                          value: _place?.id, onChanged: _setPlace),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
                   PillToggle<_Show>(
-                    options: const [
-                      PillOption(_Show.all, 'All'),
-                      PillOption(_Show.notCounted, 'To count'),
-                      PillOption(_Show.different, 'Different'),
+                    options: [
+                      PillOption(_Show.all, tr('All')),
+                      PillOption(_Show.notCounted, tr('To count')),
+                      PillOption(_Show.different, tr('Different')),
                     ],
                     value: _show,
                     onChanged: (v) => setState(() => _show = v),
@@ -219,22 +279,22 @@ class _StockCountPageState extends State<StockCountPage> {
             ),
             Expanded(
               child: products.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: EmptyState(
                         icon: Icons.inventory_2_outlined,
-                        title: 'No stock to count',
-                        message: 'Turn on stock counting for products, or '
-                            'receive stock first.',
+                        title: tr('No stock to count'),
+                        message: tr('Turn on stock counting for products, or '
+                            'receive stock first.'),
                       ),
                     )
                   : shown.isEmpty
                       ? Center(
                           child: EmptyState(
                             icon: Icons.search_off_rounded,
-                            title: 'Nothing here',
+                            title: tr('Nothing here'),
                             message: _show == _Show.different
-                                ? 'No counted product differs from stock.'
-                                : 'Try another search.',
+                                ? tr('No counted product differs from stock.')
+                                : tr('Try another search.'),
                           ),
                         )
                       : ListView.builder(
@@ -250,8 +310,9 @@ class _StockCountPageState extends State<StockCountPage> {
                                   const EdgeInsets.only(bottom: AppSpacing.sm),
                               child: _CountRow(
                                 product: p,
+                                expected: _expected(p),
+                                diff: _change(p),
                                 controller: _controller(p.id),
-                                counted: _counted(p.id),
                                 onChanged: () => setState(() {}),
                               ),
                             );
@@ -268,21 +329,22 @@ class _StockCountPageState extends State<StockCountPage> {
 class _CountRow extends StatelessWidget {
   final Product product;
   final TextEditingController controller;
-  final int? counted;
+  final double expected;
+  final double? diff;
   final VoidCallback onChanged;
 
   const _CountRow({
     required this.product,
     required this.controller,
-    required this.counted,
+    required this.expected,
+    required this.diff,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final c = counted;
-    final diff = c == null ? null : c - product.stock;
+    final diff = this.diff;
     return SectionCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       child: Row(
@@ -307,17 +369,17 @@ class _CountRow extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'Expected ${product.stock}',
+                      tr('Expected {stock}', {'stock': qtyWithUnit(expected, product.unit)}),
                       style:
                           TextStyle(fontSize: 13, color: colors.textSecondary),
                     ),
                     if (diff != null)
                       StatusTag(
                         label: diff == 0
-                            ? 'Matches'
+                            ? tr('Matches')
                             : diff > 0
-                                ? '+$diff'
-                                : '$diff',
+                                ? '+${formatQty(diff)}'
+                                : formatQty(diff),
                         color: diff == 0 ? colors.success : colors.warning,
                         background:
                             diff == 0 ? colors.successSoft : colors.warningSoft,
@@ -331,14 +393,20 @@ class _CountRow extends StatelessWidget {
           SizedBox(
             width: 84,
             child: Semantics(
-              label: 'Counted ${product.name}',
+              label: tr('Counted {name}', {'name': product.name}),
               child: TextField(
                 key: ValueKey('count-${product.id}'),
                 controller: controller,
                 textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
+                keyboardType: product.allowsDecimals
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.number,
                 textInputAction: TextInputAction.next,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  product.allowsDecimals
+                      ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+                      : FilteringTextInputFormatter.digitsOnly,
+                ],
                 onChanged: (_) => onChanged(),
                 style: TextStyle(
                   fontSize: 18,

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../staff.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Shown instead of a screen the signed-in person may not open.
 /// Route: /no-access.
@@ -24,22 +25,22 @@ class NoAccessPage extends StatelessWidget {
               children: [
                 EmptyState(
                   icon: Icons.lock_person_outlined,
-                  title: 'Ask the owner or a manager',
+                  title: tr('Ask the owner or a manager'),
                   message: me == null
-                      ? 'This screen needs another person to sign in.'
-                      : '${me.name} is signed in as ${me.role.label}, which '
-                          "can't open this screen.",
+                      ? tr('This screen needs another person to sign in.')
+                      : tr('{name} is signed in as {label}, which '
+                          "can't open this screen.", {'name': me.name, 'label': me.role.label}),
                 ),
                 const SizedBox(height: 16),
                 AppButton(
-                  label: 'Back',
+                  label: tr('Back'),
                   icon: Icons.arrow_back_rounded,
                   onPressed: () =>
                       context.canPop() ? context.pop() : context.go('/home'),
                 ),
                 const SizedBox(height: 10),
                 AppButton(
-                  label: 'Switch person',
+                  label: tr('Switch person'),
                   icon: Icons.switch_account_outlined,
                   style: AppButtonStyle.secondary,
                   onPressed: StaffSession.instance.lock,

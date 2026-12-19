@@ -24,6 +24,12 @@ class Shop extends Equatable {
   final String tin;
   final String vrn;
 
+  /// How receipts look: the name of a ReceiptLayout; '' = the first one.
+  final String receiptLayout;
+
+  /// Parts left off receipts: the names of ReceiptParts.
+  final List<String> receiptHidden;
+
   /// Tanzania's standard VAT rate. Shop prices include it.
   static const double vatRate = 0.18;
 
@@ -40,6 +46,8 @@ class Shop extends Equatable {
     this.vatRegistered = false,
     this.tin = '',
     this.vrn = '',
+    this.receiptLayout = '',
+    this.receiptHidden = const [],
   });
 
   /// Whether checkout should offer [method] ('Cash' always).
@@ -65,6 +73,8 @@ class Shop extends Equatable {
     bool? vatRegistered,
     String? tin,
     String? vrn,
+    String? receiptLayout,
+    List<String>? receiptHidden,
   }) {
     return Shop(
       name: name ?? this.name,
@@ -79,6 +89,8 @@ class Shop extends Equatable {
       vatRegistered: vatRegistered ?? this.vatRegistered,
       tin: tin ?? this.tin,
       vrn: vrn ?? this.vrn,
+      receiptLayout: receiptLayout ?? this.receiptLayout,
+      receiptHidden: receiptHidden ?? this.receiptHidden,
     );
   }
 
@@ -96,5 +108,7 @@ class Shop extends Equatable {
         vatRegistered,
         tin,
         vrn,
+        receiptLayout,
+        receiptHidden,
       ];
 }
