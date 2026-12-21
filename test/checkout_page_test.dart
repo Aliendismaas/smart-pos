@@ -193,7 +193,7 @@ void main() {
       expect(find.text('−TZS 500,010,200'), findsOneWidget);
       await _scrollTo(tester, find.text('3 lines'));
       expect(find.text('TZS 4,500,091,800'), findsOneWidget);
-      expect(find.text('Collect TZS 4,500,091,800'), findsOneWidget);
+      expect(find.text('Cash TZS 4,500,091,800 · Save'), findsOneWidget);
       await _toTop(tester);
 
       // Steppers: Cosmo is at 1, so its minus is disabled.
@@ -221,7 +221,7 @@ void main() {
       await tester.tap(find.text('Remove discount'));
       await tester.pumpAndSettle();
       expect(find.text('Add discount'), findsOneWidget);
-      expect(find.text('Collect TZS 5,000,109,000'), findsOneWidget);
+      expect(find.text('Cash TZS 5,000,109,000 · Save'), findsOneWidget);
 
       // Cash helper.
       await _tap(tester, find.text('Exact'));
@@ -237,25 +237,28 @@ void main() {
       await screenshot(tester, shot, 'cart_bottom_${c.name}');
 
       // Invoice QR opens in a sheet.
-      await _scrollTo(tester, find.text('Invoice QR'), up: true);
-      await _tap(tester, find.text('Invoice QR'));
+      await tester.tap(find.byTooltip('Invoice QR'));
+      await tester.pumpAndSettle();
       expect(find.text('Invoice QR code'), findsOneWidget);
       expectNoOverflow(tester, 'qr sheet');
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
       // Other payment methods hide the cash helper.
-      await tester.tap(find.text('Mobile money'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Mobile money'));
       expect(find.text('Cash received'), findsNothing);
+      expect(find.text('Mobile money TZS 5,000,109,000 · Save'),
+          findsOneWidget);
+      await _tap(tester, find.text('Cash'));
 
       // Remove the flour line with its bin.
       await _toTop(tester);
       await _tap(tester, _inLine(_flour.name, find.byTooltip('Remove item')));
       expect(find.text('2'), findsOneWidget);
-      expect(find.text('Collect TZS 5,000,095,000'), findsOneWidget);
+      expect(find.text('Cash TZS 5,000,095,000 · Save'), findsOneWidget);
 
       // Hold: back to scanning with an empty cart.
+      await _scrollTo(tester, find.text('Hold'));
       await tester.tap(find.text('Hold'));
       await tester.pumpAndSettle();
       expect(find.text('Scan stub'), findsOneWidget);
@@ -274,7 +277,7 @@ void main() {
       expect(billing.state.heldCarts, isEmpty);
 
       // Collect records the sale and returns to scanning.
-      await tester.tap(find.text('Collect TZS 5,000,095,000'));
+      await tester.tap(find.text('Cash TZS 5,000,095,000 · Save'));
       await tester.pumpAndSettle();
       expect(find.text('Scan stub'), findsOneWidget);
       expect(repos.sales.single.totalAmount, 5000095000);
@@ -286,7 +289,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open cart'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Clear cart'));
+      await _scrollTo(tester, find.text('Clear cart'));
+      await tester.tap(find.text('Clear cart'));
       await tester.pumpAndSettle();
       expect(find.text('Clear the cart?'), findsOneWidget);
       expectNoOverflow(tester, 'clear sheet');

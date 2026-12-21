@@ -196,7 +196,7 @@ void main() {
       expect(info.shopName, 'Duka la Asha');
       expect(info.counts, isEmpty);
       final names = ZipDecoder().decodeBytes(bytes).files.map((f) => f.name);
-      expect(names, unorderedEquals(['smartpos-backup.json', 'data.bin']));
+      expect(names, unorderedEquals(['trezora-backup.json', 'data.bin']));
 
       final other = await newPhone();
       try {
@@ -228,6 +228,48 @@ void main() {
       }
     });
 
+    test('backups from when the app was called Smart POS still open', () async {
+      await _fillShop(phone);
+      Uint8List old(Uint8List bytes) {
+        final archive = Archive();
+        for (final f in ZipDecoder().decodeBytes(bytes).files) {
+          if (f.name == 'trezora-backup.json') {
+            final json = jsonDecode(utf8.decode(f.content)) as Map;
+            expect(json['app'], 'Trezora');
+            json['app'] = 'Smart POS';
+            archive.addFile(
+                ArchiveFile.string('smartpos-backup.json', jsonEncode(json)));
+          } else {
+            archive.addFile(ArchiveFile.bytes(f.name, f.content));
+          }
+        }
+        return ZipEncoder().encodeBytes(archive);
+      }
+
+      final plain = old(await BackupService.create());
+      final locked = old(await BackupService.create(password: 'kariakoo'));
+      final point = (await BackupService.saveRestorePoint())!;
+      point.file.renameSync(
+          point.file.path.replaceFirst('.trezora', '.smartpos'));
+      expect(await BackupService.restorePoints(), hasLength(1));
+      expect(BackupService.isBackupName('a.smartpos'), isTrue);
+      expect(BackupService.isBackupName('a.trezora'), isTrue);
+      expect(BackupService.isBackupName('a.zip'), isFalse);
+
+      final other = await newPhone();
+      try {
+        await _otherShop();
+        expect(BackupService.readInfo(plain).shopName, 'Duka la Asha');
+        await BackupService.restore(plain);
+        expect(HiveDatabase.productBox.keys, unorderedEquals(['p1', 'p2']));
+        await _otherShop();
+        await BackupService.restore(locked, password: 'kariakoo');
+        expect(HiveDatabase.productBox.keys, unorderedEquals(['p1', 'p2']));
+      } finally {
+        await other.destroy();
+      }
+    });
+
     test('other files are refused', () async {
       expect(() => BackupService.readInfo(Uint8List.fromList([1, 2, 3])),
           throwsA(isA<BackupException>()));
@@ -236,10 +278,10 @@ void main() {
       expect(
           () => BackupService.readInfo(zip),
           throwsA(isA<BackupException>().having((e) => e.message, 'message',
-              "This isn't a Smart POS backup file.")));
+              "This isn't a Trezora backup file.")));
       final newer = ZipEncoder().encodeBytes(Archive()
-        ..addFile(ArchiveFile.string('smartpos-backup.json',
-            jsonEncode({'app': 'Smart POS', 'format': 99}))));
+        ..addFile(ArchiveFile.string('trezora-backup.json',
+            jsonEncode({'app': 'Trezora', 'format': 99}))));
       expect(
           () => BackupService.readInfo(newer),
           throwsA(isA<BackupException>()
@@ -392,7 +434,7 @@ void main() {
       await _fillShop(phone);
       for (var i = 0; i < 6; i++) {
         final ok = await DriveBackup.upload(
-            await BackupService.create(), 'b$i.smartpos');
+            await BackupService.create(), 'b$i.trezora');
         expect(ok, isTrue);
       }
       expect(driveFiles, hasLength(5));
@@ -402,7 +444,7 @@ void main() {
       expect(DriveBackup.lastBackup, isNotNull);
 
       final files = (await DriveBackup.list())!;
-      expect(files.first.name, 'b5.smartpos');
+      expect(files.first.name, 'b5.trezora');
       final bytes = (await DriveBackup.download(files.first))!;
       expect(BackupService.readInfo(bytes).shopName, 'Duka la Asha');
     });
@@ -416,19 +458,19 @@ void main() {
         }
         return 0;
       };
-      expect(await DriveBackup.upload(Uint8List(3), 'a.smartpos'), isTrue);
+      expect(await DriveBackup.upload(Uint8List(3), 'a.trezora'), isTrue);
       expect(requests[1].headers['Authorization'], 'Bearer token-2');
     });
 
     test('clear messages, and cancelling is not an error', () async {
       failWith = (_) => 403;
       await expectLater(
-          DriveBackup.upload(Uint8List(3), 'a.smartpos'),
+          DriveBackup.upload(Uint8List(3), 'a.trezora'),
           throwsA(isA<BackupException>().having(
               (e) => e.message, 'message', contains("isn't switched on"))));
 
       DriveBackup.accessToken = ({required bool prompt}) async => null;
-      expect(await DriveBackup.upload(Uint8List(3), 'a.smartpos'), isFalse);
+      expect(await DriveBackup.upload(Uint8List(3), 'a.trezora'), isFalse);
       expect(BackupService.lastBackup, isNull);
     });
 
@@ -523,7 +565,7 @@ void main() {
       Uint8List? shared;
       BackupFiles.share = (bytes, name) async {
         shared = bytes;
-        expect(name, startsWith('Smart-POS-Duka-la-Asha-'));
+        expect(name, startsWith('Trezora-Duka-la-Asha-'));
         return true;
       };
       await pumpPage(tester);

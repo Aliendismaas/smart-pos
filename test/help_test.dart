@@ -139,7 +139,7 @@ Map<String, Object?> _subscription(
         {String whatsapp = '0712 345 678', String phone = '0755 000 111'}) =>
     {
       'shop_code': 'SP-AB12',
-      'plan': 'Smart POS',
+      'plan': 'Trezora',
       'on_trial': true,
       'ends_at': DateTime.now()
           .add(const Duration(days: 20))
@@ -159,7 +159,7 @@ void main() {
     SubscriptionStore.current.value = null;
     printer = _Printer();
     AppInfo.read = () async => PackageInfo(
-        appName: 'Smart POS',
+        appName: 'Trezora',
         packageName: 'tz.example.pos',
         version: '1.2.0',
         buildNumber: '7');
@@ -203,7 +203,7 @@ void main() {
       final text = await Support.message('Duka la Neema');
       expect(
           text,
-          startsWith('Hello, I need help with Smart POS.\n\n'
+          startsWith('Hello, I need help with Trezora.\n\n'
               'Shop: Duka la Neema (SP-AB12)\nApp version: 1.2.0 (7)\nPhone: '));
       expect(text, endsWith('\n\nMy problem: '));
       // Nothing known: no empty lines about it.

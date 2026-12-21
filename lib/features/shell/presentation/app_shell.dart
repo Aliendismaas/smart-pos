@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
+import '../../../core/widgets/ui/app_icons.dart';
 import '../../../core/widgets/ui/motion.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -58,18 +58,17 @@ class AppShell extends StatelessWidget {
 class _NavItem {
   final String _label;
   final IconData icon;
-  final IconData activeIcon;
 
-  const _NavItem(this._label, this.icon, this.activeIcon);
+  const _NavItem(this._label, this.icon);
 
   String get label => tr(_label);
 }
 
 const _items = [
-  _NavItem('Home', Icons.home_outlined, Icons.home_rounded),
-  _NavItem('Products', Icons.inventory_2_outlined, Icons.inventory_2_rounded),
-  _NavItem('Sales', Icons.receipt_long_outlined, Icons.receipt_long_rounded),
-  _NavItem('Manage', Icons.grid_view_outlined, Icons.grid_view_rounded),
+  _NavItem('Home', AppIcons.home),
+  _NavItem('Products', AppIcons.products),
+  _NavItem('Sales', AppIcons.sales),
+  _NavItem('Manage', AppIcons.manage),
 ];
 
 /// Floating rounded bar: Home · Products · [Scan] · Sales · Manage.
@@ -79,10 +78,10 @@ class AppNavBar extends StatelessWidget {
   final VoidCallback onScan;
 
   static const double barHeight = 66;
-  static const double scanSize = 62;
+  static const double scanSize = 60;
 
   /// How far the scan button rises above the bar.
-  static const double scanRise = 14;
+  static const double scanRise = 12;
 
   const AppNavBar({
     super.key,
@@ -162,8 +161,6 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final color = selected ? colors.accent : colors.textMuted;
-    final duration = Motion.of(context, const Duration(milliseconds: 300));
     return Semantics(
       button: true,
       selected: selected,
@@ -174,61 +171,32 @@ class _NavButton extends StatelessWidget {
         radius: 36,
         highlightShape: BoxShape.rectangle,
         highlightColor: Colors.transparent,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Indicator pill that grows out behind the selected icon.
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: duration,
-                  curve: Motion.standard,
-                  width: selected ? 52 : 24,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? colors.accentSoft
-                        : colors.accentSoft.withValues(alpha: 0),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+        // Only the colour shows which tab is open.
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: selected ? colors.accent : colors.textMuted),
+          duration: Motion.of(context, const Duration(milliseconds: 220)),
+          curve: Motion.standard,
+          builder: (context, color, _) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(item.icon, size: 24, color: color),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.2,
+                    letterSpacing: 0,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: color,
                   ),
                 ),
-                AnimatedScale(
-                  scale: selected ? 1.08 : 1,
-                  duration: duration,
-                  curve: Curves.easeOutBack,
-                  child: AnimatedSwitcher(
-                    duration: duration,
-                    switchInCurve: Curves.easeOutBack,
-                    transitionBuilder: (child, animation) => ScaleTransition(
-                      scale: Tween(begin: 0.6, end: 1.0).animate(animation),
-                      child: FadeTransition(opacity: animation, child: child),
-                    ),
-                    child: Icon(
-                      selected ? item.activeIcon : item.icon,
-                      key: ValueKey(selected),
-                      size: 24,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: AnimatedDefaultTextStyle(
-                duration: duration,
-                style: TextStyle(
-                  fontFamily: DefaultTextStyle.of(context).style.fontFamily,
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: color,
-                ),
-                child: Text(item.label, maxLines: 1),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -246,39 +214,19 @@ class _ScanButton extends StatelessWidget {
       message: tr('Scan & sell'),
       child: PressScale(
         scale: 0.9,
-        builder: (context, onHighlight) => Container(
-          width: AppNavBar.scanSize,
-          height: AppNavBar.scanSize,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x554953CF),
-                blurRadius: 16,
-                offset: Offset(0, 6),
-              ),
-            ],
-          ),
+        builder: (context, onHighlight) => SizedBox.square(
+          dimension: AppNavBar.scanSize,
           child: Material(
+            color: PosColors.of(context).accent,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
-            child: Ink(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF6A72F0), AppTheme.primaryColor],
-                ),
-              ),
-              child: InkWell(
-                onHighlightChanged: onHighlight,
-                onTap: () {
-                  Haptics.tap();
-                  onTap();
-                },
-                child: const Icon(Icons.qr_code_scanner_rounded,
-                    size: 28, color: Colors.white),
-              ),
+            child: InkWell(
+              onHighlightChanged: onHighlight,
+              onTap: () {
+                Haptics.tap();
+                onTap();
+              },
+              child: const Icon(AppIcons.scan, size: 30, color: Colors.white),
             ),
           ),
         ),

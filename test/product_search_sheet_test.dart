@@ -188,7 +188,7 @@ void main() {
       expect(find.byTooltip('Add Tomatoes'), findsOneWidget);
 
       // Book 1 + Sugar 2 remain: 2,000 + 7,000.
-      expect(find.text('IN CART · 3 ITEMS'), findsOneWidget);
+      expect(find.text('3 items'), findsOneWidget);
       expect(find.text('TZS 9,000'), findsOneWidget);
 
       // Unknown name offers to create the product.

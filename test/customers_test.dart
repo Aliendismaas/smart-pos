@@ -419,19 +419,15 @@ void main() {
         expect(find.text('Optional'), findsOneWidget);
 
         // Pay later without a customer asks for one.
-        await tester.scrollUntilVisible(find.text('Pay later'), 150,
-            scrollable: find
-                .byWidgetPredicate((w) =>
-                    w is Scrollable && w.axisDirection == AxisDirection.right)
-                .last);
+        await _see(tester, find.text('Pay later'));
         await _tap(tester, find.text('Pay later'));
-        expect(find.text('Pay later TZS 10,000'), findsOneWidget);
+        expect(find.text('Pay later TZS 10,000 · Save'), findsOneWidget);
         await _see(
             tester, find.text('Pay later: choose who is buying on credit.'));
         expectNoOverflow(tester, 'cart pay later');
         await screenshot(tester, shot, 'cust_cart_paylater_${c.name}');
 
-        await _tap(tester, find.text('Pay later TZS 10,000'));
+        await _tap(tester, find.text('Pay later TZS 10,000 · Save'));
         expect(find.text('Select customer'), findsOneWidget);
         expect(find.text('No customers yet. Add one to sell on credit.'),
             findsOneWidget);
@@ -493,7 +489,7 @@ void main() {
         expectNoOverflow(tester, 'cart with customer');
         await screenshot(tester, shot, 'cust_cart_customer_${c.name}');
         // Paying now (cash) still links the sale to her.
-        await _tap(tester, find.text('Collect TZS 3,000'));
+        await _tap(tester, find.text('Cash TZS 3,000 · Save'));
         expect(repos.sales.last.customerId, asha.id);
         expect(repos.sales.last.isPayLater, isFalse);
         _clearSnacks(tester);

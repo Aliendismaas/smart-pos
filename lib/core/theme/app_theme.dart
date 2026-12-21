@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../widgets/ui/page_motion.dart';
 import 'pos_colors.dart';
@@ -9,6 +10,16 @@ import 'pos_colors.dart';
 /// chips. Sizes are in logical pixels and shared through [AppSpacing] and
 /// [AppRadius] so every screen lines up.
 class AppTheme {
+  /// Clock, battery and navigation buttons drawn so they show on the page:
+  /// dark on the light theme, white on the dark one.
+  static SystemUiOverlayStyle systemBars({required bool dark}) =>
+      (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness:
+            dark ? Brightness.light : Brightness.dark,
+      );
+
   static const String fontFamily = 'Inter';
 
   // Brand
@@ -71,18 +82,27 @@ class AppTheme {
       brightness: brightness,
       fontFamily: fontFamily,
     );
+    // Material spreads the letters of small text apart; Inter is drawn to be
+    // read without that.
+    const tight = TextStyle(letterSpacing: 0);
     final textTheme = base.textTheme
         .copyWith(
+          titleSmall: tight,
+          bodySmall: tight,
+          labelMedium: tight,
+          labelSmall: tight,
           headlineSmall: const TextStyle(
               fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3),
           titleLarge: const TextStyle(
               fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.2),
           titleMedium:
-              const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          bodyLarge: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-          bodyMedium: const TextStyle(fontSize: 14),
-          labelLarge:
-              const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              const TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 0),
+          bodyLarge: const TextStyle(
+              fontSize: 16, fontWeight: FontWeight.w500, letterSpacing: 0),
+          bodyMedium: const TextStyle(fontSize: 14, letterSpacing: 0),
+          labelLarge: const TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: 0),
         )
         .apply(bodyColor: text, displayColor: text, fontFamily: fontFamily);
 
@@ -93,6 +113,7 @@ class AppTheme {
       fontFamily: fontFamily,
       fontSize: 16,
       fontWeight: FontWeight.w600,
+      letterSpacing: 0,
     );
 
     return base.copyWith(
@@ -283,6 +304,9 @@ class AppRadius {
 /// Shared component sizes (logical pixels).
 class AppSize {
   static const double button = 52;
-  static const double iconChip = 40;
-  static const double headerAction = 42;
+  static const double iconChip = 38;
+  static const double headerAction = 40;
+
+  /// Text size of the title at the top of a page.
+  static const double pageTitle = 21;
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -69,6 +70,8 @@ class MyApp extends StatelessWidget {
         BlocProvider<ProductBloc>(
             create: (context) => di.sl<ProductBloc>()..add(LoadProducts())),
         BlocProvider<ShopBloc>(
+            // Loaded at once: labels and shared products carry its name.
+            lazy: false,
             create: (context) => di.sl<ShopBloc>()..add(LoadShopEvent())),
         BlocProvider<BillingBloc>(
             create: (context) => BillingBloc(
@@ -101,7 +104,7 @@ class MyApp extends StatelessWidget {
           return ValueListenableBuilder<AppLanguage>(
             valueListenable: L10n.language,
             builder: (context, language, _) => MaterialApp.router(
-            title: 'Smart POS',
+            title: 'Trezora',
             locale: language.locale,
             supportedLocales: [for (final l in AppLanguage.values) l.locale],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -112,8 +115,11 @@ class MyApp extends StatelessWidget {
             themeAnimationCurve: Curves.easeInOutCubic,
             routerConfig: router,
             debugShowCheckedModeBanner: false,
-            builder: (context, child) =>
-                LanguageRebuilder(child: child ?? const SizedBox()),
+            // Pages with their own look (Scan) set theirs over this.
+            builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: AppTheme.systemBars(dark: isDarkMode),
+              child: LanguageRebuilder(child: child ?? const SizedBox()),
+            ),
             ),
           );
         },

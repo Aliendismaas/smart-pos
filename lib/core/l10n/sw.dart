@@ -165,7 +165,7 @@ const swahili = <String, String>{
   'Continue with Google': 'Endelea na Google',
   // backup_page
   'Save backup': 'Hifadhi nakala',
-  'Smart POS backup': 'Nakala ya Smart POS',
+  'Trezora backup': 'Nakala ya Trezora',
   'Something went wrong: {e}': 'Kuna tatizo: {e}',
   'Save a backup file': 'Hifadhi faili la nakala',
   'Save it to Files or Google Drive, or send it to yourself on WhatsApp. Keep it off this phone.':
@@ -255,7 +255,7 @@ const swahili = <String, String>{
   '{n} expenses': 'matumizi {n}',
   '{photos} photos': 'picha {photos}',
   'Locked with a password': 'Imefungwa kwa nenosiri',
-  'Smart POS shop': 'Duka la Smart POS',
+  'Trezora shop': 'Duka la Trezora',
   'Backed up {date}': 'Nakala ya {date}',
   'Everything on this phone is replaced with this backup. A restore point is saved first, so you can undo it.':
       'Kila kitu kwenye simu hii kitabadilishwa na nakala hii. Kumbukumbu ya kurejesha inahifadhiwa kwanza, ili uweze kurudisha ulivyokuwa.',
@@ -263,10 +263,10 @@ const swahili = <String, String>{
   'Restoring…': 'Inarejesha…',
   // backup_service
   'Wrong password. Try again.': 'Nenosiri si sahihi. Jaribu tena.',
-  'This isn\'t a Smart POS backup file.':
-      'Hili si faili la nakala la Smart POS.',
-  'This backup was made by a newer version of Smart POS. Update the app, then try again.':
-      'Nakala hii imetengenezwa na toleo jipya zaidi la Smart POS. Sasisha programu, kisha ujaribu tena.',
+  'This isn\'t a Trezora backup file.':
+      'Hili si faili la nakala la Trezora.',
+  'This backup was made by a newer version of Trezora. Update the app, then try again.':
+      'Nakala hii imetengenezwa na toleo jipya zaidi la Trezora. Sasisha programu, kisha ujaribu tena.',
   'This backup file is damaged.': 'Faili hili la nakala limeharibika.',
   'This phone is signed in to an online account. Sign out first, then restore.':
       'Simu hii imeingia kwenye akaunti ya mtandaoni. Toka kwanza, kisha urejeshe.',
@@ -310,12 +310,6 @@ const swahili = <String, String>{
   'Your cart is empty': 'Kikapu chako ni tupu',
   'Scan or search for products to sell.': 'Skani au tafuta bidhaa za kuuza.',
   'Start scanning': 'Anza kuskani',
-  'Make an invoice': 'Tengeneza ankara',
-  'A4 PDF to share; pay now or later':
-      'PDF ya A4 ya kushiriki; lipa sasa au baadaye',
-  'Save as estimate': 'Hifadhi kama makadirio',
-  'A price quote; nothing is sold yet':
-      'Makadirio ya bei; hakuna kinachouzwa bado',
   '=== INVOICE ===': '=== ANKARA ===',
   'Shop: {shopName}': 'Duka: {shopName}',
   'Date: {date}': 'Tarehe: {date}',
@@ -340,13 +334,12 @@ const swahili = <String, String>{
   '1 line': 'Mstari 1',
   '{lines} lines': 'Mistari {lines}',
   'Cash received': 'Taslimu iliyopokelewa',
-  'Optional: works out the change': 'Si lazima: inakokotoa chenji',
   'Clear': 'Futa',
   'Exact': 'Kamili',
   'Still to pay': 'Bado kulipwa',
   'Change to give': 'Chenji ya kurudisha',
   'Hold': 'Weka kando',
-  'Collect {amount}': 'Pokea {amount}',
+  '{method} {amount} · Save': '{method} {amount} · Hifadhi',
   'Saving…': 'Inahifadhi…',
   'Add customer': 'Ongeza mteja',
   'Optional': 'Si lazima',
@@ -426,9 +419,6 @@ const swahili = <String, String>{
   'Add it to your products, then it will show up here.':
       'Iongeze kwenye bidhaa zako, kisha itaonekana hapa.',
   'Add new product': 'Ongeza bidhaa mpya',
-  'CART IS EMPTY': 'KIKAPU NI TUPU',
-  'IN CART · {n} ITEM': 'KWENYE KIKAPU · BIDHAA {n}',
-  'IN CART · {n} ITEMS': 'KWENYE KIKAPU · BIDHAA {n}',
   'Done': 'Tayari',
   'Add {name}': 'Ongeza {name}',
   'Out of stock': 'Imeisha',
@@ -443,6 +433,13 @@ const swahili = <String, String>{
   'Product name': 'Jina la bidhaa',
   'Selling price': 'Bei ya kuuza',
   'More details': 'Maelezo zaidi',
+  'Generate a code': 'Tengeneza msimbo',
+  'Scan or type a code': 'Skani au andika msimbo',
+  'In stock ({unit})': 'Iliyopo ({unit})',
+  'Alert me below': 'Nijulishe ikishuka hadi',
+  'MRP & wholesale price': 'MRP na bei ya jumla',
+  'Sell by box or pack': 'Uza kwa boksi au pakiti',
+  'Stop selling by the pack': 'Acha kuuza kwa pakiti',
   'Stock tracking and labels': 'Ufuatiliaji wa stoku na lebo',
   'Save and add to cart': 'Hifadhi na uongeze kwenye kikapu',
   // customers_page
@@ -1151,20 +1148,14 @@ const swahili = <String, String>{
   'Loss': 'Hasara',
   '{p}% of price': '{p}% ya bei',
   'Barcode': 'Barcode',
-  'Scan or type': 'Skani au andika',
   'Scan barcode with camera': 'Skani barcode kwa kamera',
   'No barcode? Leave it empty and an in-store code is created when you save.':
       'Hakuna barcode? Iache wazi na namba ya dukani itatengenezwa ukihifadhi.',
   'Print label after saving': 'Chapisha lebo baada ya kuhifadhi',
-  'Generate one now': 'Tengeneza moja sasa',
   'Replace with in-store code': 'Badilisha kwa namba ya dukani',
   'Print label': 'Chapisha lebo',
-  'Track stock': 'Fuatilia stoku',
-  'Goes down with every sale; you are warned when it runs low.':
-      'Inapungua kila mauzo; unaonywa ikikaribia kuisha.',
   'Not counted: can always be sold (services, loose goods).':
       'Haihesabiwi: inaweza kuuzwa wakati wowote (huduma, bidhaa za rejareja).',
-  'In stock now': 'Zilizopo sasa',
   'Enter how many you have': 'Weka idadi uliyonayo',
   'Save & new': '+ Nyingine',
   // product_list_page
@@ -1524,7 +1515,6 @@ const swahili = <String, String>{
   'Owner added cash': 'Mmiliki ameongeza pesa',
   'Paid a supplier': 'Nimemlipa msambazaji',
   'Owner took cash': 'Mmiliki amechukua pesa',
-  'Pay later {amount}': 'Lipa baadaye {amount}',
   '{n} sold': '{n} zimeuzwa',
   'units': 'vipande',
   'products': 'bidhaa',
@@ -1700,8 +1690,8 @@ const swahili = <String, String>{
   'Your shop is kept safe in an online account. Sign in with Google to start your free trial.':
       'Duka lako linahifadhiwa salama kwenye akaunti ya mtandaoni. Ingia na Google uanze majaribio yako bure.',
   'Connect your Google account': 'Unganisha akaunti yako ya Google',
-  'Smart POS now keeps every shop in an online account. Sign in to keep selling. Everything on this phone stays and is backed up to the account.':
-      'Sasa Smart POS inahifadhi kila duka kwenye akaunti ya mtandaoni. Ingia ili uendelee kuuza. Kila kitu kwenye simu hii kinabaki na kinahifadhiwa kwenye akaunti.',
+  'Trezora now keeps every shop in an online account. Sign in to keep selling. Everything on this phone stays and is backed up to the account.':
+      'Sasa Trezora inahifadhi kila duka kwenye akaunti ya mtandaoni. Ingia ili uendelee kuuza. Kila kitu kwenye simu hii kinabaki na kinahifadhiwa kwenye akaunti.',
   'Sign in with email instead': 'Ingia kwa barua pepe badala yake',
   'Free trial': 'Majaribio bure',
   'Everything in the app, no payment needed to start.':
@@ -1761,8 +1751,8 @@ const swahili = <String, String>{
       'Ukishalipa, tarehe mpya inaonekana hapa ndani ya dakika chache.',
   'Last checked {time}. After you pay, your new date shows here within minutes.':
       'Imeangaliwa mwisho {time}. Ukishalipa, tarehe mpya inaonekana hapa ndani ya dakika chache.',
-  'Hello, I have paid for Smart POS. Shop: {shop} ({code}). Payment reference: ':
-      'Habari, nimelipia Smart POS. Duka: {shop} ({code}). Namba ya muamala: ',
+  'Hello, I have paid for Trezora. Shop: {shop} ({code}). Payment reference: ':
+      'Habari, nimelipia Trezora. Duka: {shop} ({code}). Namba ya muamala: ',
   'Couldn\'t open {link}': 'Imeshindikana kufungua {link}',
   '{n} day left': 'Imebaki siku {n}',
   '{n} days left': 'Zimebaki siku {n}',
@@ -1797,16 +1787,12 @@ const swahili = <String, String>{
   'Retail price': 'Bei ya rejareja',
   'Wholesale price': 'Bei ya jumla',
   '{pack} of {n}': '{pack} ({n})',
-  'Wholesale price, selling by the box, shelf, description':
-      'Bei ya jumla, kuuza kwa boksi, rafu, maelezo',
-  'Other prices': 'Bei nyingine',
   'Wholesale price / {unit}': 'Bei ya jumla / {unit}',
   'Used when the cart is switched to Wholesale.':
       'Inatumika kikapu kikiwekwa kwenye Jumla.',
   'MRP / {unit}': 'Bei elekezi / {unit}',
   'The price printed on the item, for your reference.':
       'Bei iliyochapishwa kwenye bidhaa, kwa kumbukumbu yako.',
-  'Also sold by the box or pack': 'Inauzwa pia kwa boksi au pakiti',
   'Sell one {unit} or a whole pack. Stock is counted in {unit}.':
       'Uza {unit} moja au pakiti nzima. Stoku inahesabiwa kwa {unit}.',
   '{unit} in one {pack}': '{unit} ndani ya {pack} moja',
@@ -1856,7 +1842,6 @@ const swahili = <String, String>{
   'What is it for?': 'Ni ya nini?',
   'Add charge': 'Ongeza gharama',
   'Remove charge': 'Ondoa gharama',
-  'Add delivery or other charge': 'Ongeza usafirishaji au gharama nyingine',
   'Give back extra charges': 'Rudisha gharama za ziada',
   'Extra charges: {amount}': 'Gharama za ziada: {amount}',
   'Includes {amount} of extra charges.':
@@ -2655,8 +2640,8 @@ const swahili = <String, String>{
   '{n} monthly expense to add': 'Tumizi {n} la mwezi la kuandika',
   '{n} monthly expenses to add': 'Matumizi {n} ya mwezi ya kuandika',
   'Notifications are blocked': 'Arifa zimezuiwa',
-  'Allow notifications for Smart POS in the phone\'s settings, then turn reminders on again.':
-      'Ruhusu arifa za Smart POS kwenye mipangilio ya simu, kisha washa vikumbusho tena.',
+  'Allow notifications for Trezora in the phone\'s settings, then turn reminders on again.':
+      'Ruhusu arifa za Trezora kwenye mipangilio ya simu, kisha washa vikumbusho tena.',
   'Open settings': 'Fungua mipangilio',
   'Not now': 'Sio sasa',
   'Reminders come every day at {time}':
@@ -2679,8 +2664,8 @@ const swahili = <String, String>{
   'Or on the day they promised to pay': 'Au siku waliyoahidi kulipa',
   'For products with an expiry date': 'Kwa bidhaa zenye tarehe ya kuisha',
   'Try it now': 'Jaribu sasa',
-  'Some phones stop apps to save battery. If no reminder comes, turn off battery saving for Smart POS in the phone\'s settings.':
-      'Baadhi ya simu huzima app kuokoa betri. Kikumbusho kisipokuja, zima uokoaji wa betri kwa Smart POS kwenye mipangilio ya simu.',
+  'Some phones stop apps to save battery. If no reminder comes, turn off battery saving for Trezora in the phone\'s settings.':
+      'Baadhi ya simu huzima app kuokoa betri. Kikumbusho kisipokuja, zima uokoaji wa betri kwa Trezora kwenye mipangilio ya simu.',
   'Open the app at least once every two weeks to keep reminders coming.':
       'Fungua app angalau mara moja kila wiki mbili ili vikumbusho viendelee kuja.',
   'Daily reminder': 'Kikumbusho cha kila siku',
@@ -2703,8 +2688,8 @@ const swahili = <String, String>{
   'Free software this app is built with':
       'Programu za bure zilizotumika kutengeneza app hii',
   'Where your records are': 'Kumbukumbu zako ziko wapi',
-  'Your sales, products and customers are kept on this phone. With an online account they are also kept on the Smart POS server, so your other phones can show them and nothing is lost with this one.':
-      'Mauzo, bidhaa na wateja wako vinahifadhiwa kwenye simu hii. Ukiwa na akaunti ya mtandaoni vinahifadhiwa pia kwenye seva ya Smart POS, ili simu zako nyingine zivione na visipotee simu hii ikipotea.',
+  'Your sales, products and customers are kept on this phone. With an online account they are also kept on the Trezora server, so your other phones can show them and nothing is lost with this one.':
+      'Mauzo, bidhaa na wateja wako vinahifadhiwa kwenye simu hii. Ukiwa na akaunti ya mtandaoni vinahifadhiwa pia kwenye seva ya Trezora, ili simu zako nyingine zivione na visipotee simu hii ikipotea.',
   'Could not open the phone app': 'Imeshindwa kufungua sehemu ya kupiga simu',
   'Tips will show again as you open each screen':
       'Vidokezo vitaonekana tena unapofungua kila ukurasa',
@@ -2723,8 +2708,8 @@ const swahili = <String, String>{
   'Show me': 'Nionyeshe',
   'Selling': 'Kuuza',
   'How do I sell something?': 'Nauzaje bidhaa?',
-  'Tap Scan and point the camera at the barcode, or search for the product by name. Open the cart, choose how the customer pays, then tap Collect.':
-      'Gusa Skani na uelekeze kamera kwenye msimbopau, au tafuta bidhaa kwa jina. Fungua kikapu, chagua mteja analipaje, kisha gusa Pokea.',
+  'Tap Scan and point the camera at the barcode, or search for the product by name. Open the cart, choose how the customer pays, then tap the Save button at the bottom.':
+      'Gusa Skani na uelekeze kamera kwenye msimbopau, au tafuta bidhaa kwa jina. Fungua kikapu, chagua mteja analipaje, kisha gusa kitufe cha Hifadhi chini.',
   'The barcode does not scan': 'Msimbopau hausomeki',
   'Turn on the torch, wipe the barcode and hold the phone a little further away. You can always search by name. For items without a barcode, print your own labels.':
       'Washa tochi, futa msimbopau na usogeze simu mbali kidogo. Unaweza kutafuta kwa jina wakati wowote. Kwa bidhaa zisizo na msimbopau, chapisha lebo zako mwenyewe.',
@@ -2798,7 +2783,7 @@ const swahili = <String, String>{
   'What if I lose my phone?': 'Je, nikipoteza simu yangu?',
   'Sign in to your online account on another phone, or restore a backup. Make backups often if you don\'t use an online account.':
       'Ingia kwenye akaunti yako ya mtandaoni kwa simu nyingine, au rejesha nakala. Hifadhi nakala mara kwa mara kama hutumii akaunti ya mtandaoni.',
-  'Hello, I need help with Smart POS.': 'Habari, nahitaji msaada na Smart POS.',
+  'Hello, I need help with Trezora.': 'Habari, nahitaji msaada na Trezora.',
   'Shop: {shop}': 'Duka: {shop}',
   'App version: {version}': 'Toleo la app: {version}',
   'Phone: {phone}': 'Simu: {phone}',
@@ -2902,10 +2887,10 @@ const swahili = <String, String>{
   'Choose from contacts': 'Chagua kwenye anwani za simu',
   'Could not read your contacts': 'Imeshindikana kusoma anwani zako',
   'Allow access to contacts': 'Ruhusu kusoma anwani',
-  'Contacts are turned off for Smart POS. In the phone\'s settings, tap Permissions, then Contacts, then Allow.':
-      'Smart POS haijaruhusiwa kusoma anwani. Kwenye mipangilio ya simu, gusa Ruhusa, kisha Anwani, kisha Ruhusu.',
-  'Smart POS shows your contacts so you can choose customers. Only the people you choose are saved.':
-      'Smart POS inaonyesha anwani zako ili uchague wateja. Watu unaowachagua tu ndio wanaohifadhiwa.',
+  'Contacts are turned off for Trezora. In the phone\'s settings, tap Permissions, then Contacts, then Allow.':
+      'Trezora haijaruhusiwa kusoma anwani. Kwenye mipangilio ya simu, gusa Ruhusa, kisha Anwani, kisha Ruhusu.',
+  'Trezora shows your contacts so you can choose customers. Only the people you choose are saved.':
+      'Trezora inaonyesha anwani zako ili uchague wateja. Watu unaowachagua tu ndio wanaohifadhiwa.',
   'Allow': 'Ruhusu',
   'No contacts found': 'Hakuna anwani',
   'There are no contacts with a phone number on this phone.':
@@ -2916,4 +2901,57 @@ const swahili = <String, String>{
   'Add {n} customers': 'Ongeza wateja {n}',
   '{n} customer added': 'Mteja {n} ameongezwa',
   '{n} customers added': 'Wateja {n} wameongezwa',
+  'Pay now': 'Lipa sasa',
+  '{n} expired': '{n} zimeisha',
+  '{n} soon': '{n} karibuni',
+  '{n} coming': '{n} njiani',
+  '{n} to bring': '{n} za kuleta',
+  '{n} to restock': '{n} za kuongeza',
+  'Backed up {when}': 'Nakala imehifadhiwa {when}',
+  // product_page, food_label_page
+  'Print QR': 'Chapisha QR',
+  'Copy code': 'Nakili namba',
+  'Copied {code}': 'Umenakili {code}',
+  'Margin / unit': 'Faida kwa kimoja',
+  'Units sold': 'Vilivyouzwa',
+  'Revenue': 'Mapato',
+  'Details': 'Maelezo zaidi',
+  'Product code': 'Namba ya bidhaa',
+  'Low-stock alert': 'Tahadhari ya stoku',
+  'At {qty}': 'Ikifika {qty}',
+  'Tracks stock': 'Stoku inahesabiwa',
+  'Sales, deliveries and counts of this product will show here.':
+      'Mauzo, mizigo iliyopokelewa na hesabu za bidhaa hii vitaonekana hapa.',
+  'Food label details': 'Maelezo ya lebo ya chakula',
+  'For packed food labels': 'Kwa lebo za vyakula vilivyofungashwa',
+  'Print food label': 'Chapisha lebo ya chakula',
+  'Keeps {n} day': 'Hudumu siku {n}',
+  'Keeps {n} days': 'Hudumu siku {n}',
+  'Copies': 'Nakala',
+  'Packed on': 'Imefungashwa',
+  'Packed by': 'Imefungashwa na',
+  'Best before': 'Tumia kabla ya',
+  'Best before {date}': 'Tumia kabla ya {date}',
+  'Print on Bluetooth printer': 'Chapisha kwa printa ya Bluetooth',
+  'Vegetarian': 'Haina nyama',
+  'Not vegetarian': 'Ina nyama',
+  'Net quantity': 'Uzito au ujazo',
+  'Shelf life (days)': 'Hudumu (siku)',
+  'Ingredients': 'Viungo',
+  'Wheat flour, sugar, butter, milk': 'Unga wa ngano, sukari, siagi, maziwa',
+  'Contains': 'Ina',
+  'Contains (allergens)': 'Ina (vinavyoleta mzio)',
+  'Wheat, milk, nuts': 'Ngano, maziwa, karanga',
+  'Storage': 'Uhifadhi',
+  'Keep in a cool, dry place': 'Hifadhi mahali pakavu na pa baridi',
+  'Nutrition per 100 g': 'Virutubisho kwa gramu 100',
+  'Energy (kcal)': 'Nishati (kcal)',
+  'Protein (g)': 'Protini (g)',
+  'Carbohydrate (g)': 'Wanga (g)',
+  'Total sugars (g)': 'Sukari yote (g)',
+  'Added sugars (g)': 'Sukari iliyoongezwa (g)',
+  'Total fat (g)': 'Mafuta yote (g)',
+  'Saturated fat (g)': 'Mafuta yaliyoganda (g)',
+  'Trans fat (g)': 'Mafuta ya trans (g)',
+  'Sodium (mg)': 'Sodiamu (mg)',
 };

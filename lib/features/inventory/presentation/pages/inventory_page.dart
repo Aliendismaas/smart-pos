@@ -113,7 +113,7 @@ class InventoryPage extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: HeroStatTile(
-                                  icon: Icons.inventory_2_outlined,
+                                  icon: AppIcons.products,
                                   value: formatQty(s.units),
                                   label: tr('units'),
                                 ),
@@ -121,7 +121,7 @@ class InventoryPage extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: HeroStatTile(
-                                  icon: Icons.category_outlined,
+                                  icon: AppIcons.kinds,
                                   value: '${s.tracked}',
                                   label: tr('products'),
                                 ),
@@ -129,7 +129,7 @@ class InventoryPage extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: HeroStatTile(
-                                  icon: Icons.warning_amber_rounded,
+                                  icon: AppIcons.warning,
                                   value: '${s.needRestock}',
                                   label: tr('to restock'),
                                 ),
@@ -151,8 +151,8 @@ class InventoryPage extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.info_outline_rounded,
-                              color: colors.warning, size: 22),
+                          Icon(AppIcons.info,
+                              color: colors.warning, size: 20),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -173,105 +173,87 @@ class InventoryPage extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.md),
+                  // One line each; the right side only says what needs doing.
+                  const SizedBox(height: AppSpacing.lg),
                   MenuGroup(children: [
                     MenuTile(
-                      icon: Icons.move_to_inbox_outlined,
+                      icon: AppIcons.receive,
                       title: tr('Receive stock'),
-                      subtitle: tr('Add a delivery from a supplier'),
-                      iconColor: colors.success,
-                      iconBackground: colors.successSoft,
                       onTap: () => context.push('/inventory/receive'),
                     ),
                     MenuTile(
-                      icon: Icons.fact_check_outlined,
+                      icon: AppIcons.count,
                       title: tr('Stock count'),
-                      subtitle: tr('Count the shelves and correct stock'),
-                      iconColor: colors.warning,
-                      iconBackground: colors.warningSoft,
                       onTap: () => context.push('/inventory/count'),
                     ),
                     MenuTile(
-                      icon: Icons.report_gmailerrorred_rounded,
+                      icon: AppIcons.warning,
                       title: tr('Damaged or lost'),
-                      subtitle: tr("Write off stock you can't sell"),
                       iconColor: colors.danger,
                       iconBackground: colors.dangerSoft,
                       onTap: () => _writeOff(context),
                     ),
                   ]),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.lg),
                   MenuGroup(children: [
                     MenuTile(
-                      icon: Icons.notifications_active_outlined,
+                      icon: AppIcons.bell,
                       title: tr('Stock alerts'),
-                      subtitle: s.needRestock == 0
-                          ? tr('Everything is stocked')
-                          : tr('{count} out · {count2} running low', {'count': s.out.length, 'count2': s.low.length}),
                       value: s.needRestock == 0 ? null : '${s.needRestock}',
+                      valueColor: colors.warning,
+                      iconColor: colors.warning,
+                      iconBackground: colors.warningSoft,
                       onTap: () => context.push('/inventory/alerts'),
                     ),
                     MenuTile(
                       key: const ValueKey('expiry-dates'),
-                      icon: Icons.event_note_outlined,
+                      icon: AppIcons.expiry,
                       title: tr('Expiry dates'),
-                      subtitle: expired + soon == 0
-                          ? tr('See what expires and when')
-                          : tr('{expired} expired · {soon} expiring soon',
-                              {'expired': expired, 'soon': soon}),
-                      value: expired + soon == 0 ? null : '${expired + soon}',
-                      iconColor: expired > 0
-                          ? colors.danger
+                      value: expired > 0
+                          ? tr('{n} expired', {'n': expired})
                           : soon > 0
-                              ? colors.warning
+                              ? tr('{n} soon', {'n': soon})
                               : null,
-                      iconBackground: expired > 0
-                          ? colors.dangerSoft
-                          : soon > 0
-                              ? colors.warningSoft
-                              : null,
+                      valueColor: expired > 0 ? colors.danger : colors.warning,
+                      iconColor: colors.coral,
+                      iconBackground: colors.coralSoft,
                       onTap: () => context.push('/inventory/expiry'),
                     ),
                     MenuTile(
-                      icon: Icons.history_rounded,
+                      icon: AppIcons.history,
                       title: tr('Stock history'),
-                      subtitle: tr('Deliveries, sales, counts and write-offs'),
                       onTap: () => context.push('/inventory/history'),
                     ),
                   ]),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.lg),
                   MenuGroup(children: [
                     MenuTile(
                       key: const ValueKey('orders'),
-                      icon: Icons.local_shipping_outlined,
+                      icon: AppIcons.order,
                       title: tr('Orders to suppliers'),
-                      subtitle: late > 0
+                      value: late > 0
                           ? trn(late, '{n} is late', '{n} are late')
                           : coming > 0
-                              ? tr('Waiting for deliveries')
-                              : tr('Order stock and tick it off'),
-                      value: coming == 0 ? null : '$coming',
-                      iconColor: late > 0 ? colors.danger : null,
-                      iconBackground: late > 0 ? colors.dangerSoft : null,
+                              ? tr('{n} coming', {'n': coming})
+                              : null,
+                      valueColor: late > 0 ? colors.danger : null,
                       onTap: () => context.push('/inventory/orders'),
                     ),
                     MenuTile(
                       key: const ValueKey('places'),
-                      icon: Icons.warehouse_outlined,
+                      icon: AppIcons.places,
                       title: tr('Stock places'),
-                      subtitle: bring > 0
-                          ? trn(bring, '{n} product to bring to the shop',
-                              '{n} products to bring to the shop')
-                          : tr('Shop, store room, godown'),
-                      value: bring == 0 ? null : '$bring',
+                      value: bring == 0
+                          ? null
+                          : tr('{n} to bring', {'n': bring}),
+                      valueColor: colors.warning,
                       onTap: () => context.push('/inventory/places'),
                     ),
                     if (StaffSession.instance.can(Permission.manageProducts))
                       MenuTile(
                         key: const ValueKey('import'),
-                        icon: Icons.upload_file_outlined,
+                        icon: AppIcons.importFile,
                         title: tr('Import products'),
-                        subtitle: tr('From an Excel or CSV file'),
                         onTap: () => context.push('/inventory/import'),
                       ),
                   ]),

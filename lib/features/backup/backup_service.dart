@@ -79,8 +79,21 @@ class RestorePoint {
 /// Backup files: the shop's data (and photos) in one zip, optionally locked
 /// with a password. Restoring replaces everything on this phone.
 abstract final class BackupService {
-  static const extension = 'smartpos';
-  static const _manifestName = 'smartpos-backup.json';
+  static const extension = 'trezora';
+  static const _manifestName = 'trezora-backup.json';
+
+  // The app was called Smart POS before: its backups still open.
+  static const _oldExtension = 'smartpos';
+  static const _oldManifestName = 'smartpos-backup.json';
+  static const _appNames = ['Trezora', 'Smart POS'];
+
+  static bool isBackupName(String name) =>
+      name.endsWith('.$extension') || name.endsWith('.$_oldExtension');
+
+  /// The shop's part of a [fileName], under the app's new or old name.
+  static String shopInName(String name) => name
+      .replaceFirst(RegExp(r'\d{4}-\d{2}-\d{2}-\d{4}\..*$'), '')
+      .replaceFirst(RegExp(r'^(Trezora|Smart-POS)-'), '');
   static const _lockedData = 'data.bin';
   static const _format = 1;
 
@@ -154,13 +167,13 @@ abstract final class BackupService {
     return shops.isEmpty ? '' : shops.first.name;
   }
 
-  /// e.g. `Smart-POS-Duka-la-Asha-2026-12-16-2248.smartpos`.
+  /// e.g. `Trezora-Duka-la-Asha-2026-12-16-2248.trezora`.
   static String fileName([DateTime? at]) {
     final shop = shopName
         .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
     final stamp = DateFormat('yyyy-MM-dd-HHmm').format(at ?? now());
-    return 'Smart-POS-${shop.isEmpty ? '' : '$shop-'}$stamp.$extension';
+    return 'Trezora-${shop.isEmpty ? '' : '$shop-'}$stamp.$extension';
   }
 
   static Box _box(String name) => switch (name) {
@@ -182,7 +195,7 @@ abstract final class BackupService {
     final boxFiles = await _boxFiles();
     final photoPaths = includePhotos ? _photoPaths() : const <String>[];
     final manifest = <String, dynamic>{
-      'app': 'Smart POS',
+      'app': 'Trezora',
       'format': _format,
       'created': now().toUtc().toIso8601String(),
       'shop': shopName,
@@ -206,7 +219,7 @@ abstract final class BackupService {
 
   /// Each box written as its own Hive file, exactly as the phone keeps it.
   static Future<Map<String, Uint8List>> _boxFiles() async {
-    final work = await Directory.systemTemp.createTemp('smartpos_backup');
+    final work = await Directory.systemTemp.createTemp('trezora_backup');
     final out = <String, Uint8List>{};
     try {
       for (final name in boxes) {
@@ -327,22 +340,23 @@ abstract final class BackupService {
     try {
       return ZipDecoder().decodeBytes(bytes);
     } catch (_) {
-      throw BackupException(tr("This isn't a Smart POS backup file."));
+      throw BackupException(tr("This isn't a Trezora backup file."));
     }
   }
 
   static Map _manifest(Archive archive) {
-    final file = archive.findFile(_manifestName);
+    final file = archive.findFile(_manifestName) ??
+        archive.findFile(_oldManifestName);
     Object? json;
     try {
       json = file == null ? null : jsonDecode(utf8.decode(file.content));
     } catch (_) {}
-    if (json is! Map || json['app'] != 'Smart POS') {
-      throw BackupException(tr("This isn't a Smart POS backup file."));
+    if (json is! Map || !_appNames.contains(json['app'])) {
+      throw BackupException(tr("This isn't a Trezora backup file."));
     }
     if (json['format'] is! int || (json['format'] as int) > _format) {
       throw BackupException(
-          tr('This backup was made by a newer version of Smart POS. Update the '
+          tr('This backup was made by a newer version of Trezora. Update the '
           'app, then try again.'));
     }
     return json;
@@ -380,7 +394,10 @@ abstract final class BackupService {
     }
     return {
       for (final f in archive.files)
-        if (f.isFile && f.name != _manifestName) f.name: f.content,
+        if (f.isFile &&
+            f.name != _manifestName &&
+            f.name != _oldManifestName)
+          f.name: f.content,
     };
   }
 
@@ -563,8 +580,8 @@ abstract final class BackupService {
   static Future<List<RestorePoint>> restorePoints() async {
     final dir = await _pointsDir();
     if (!dir.existsSync()) return const [];
-    final pattern =
-        RegExp(r'^(\d{8})-(\d{6})-(daily|before-restore)\.' + extension + r'$');
+    final pattern = RegExp(r'^(\d{8})-(\d{6})-(daily|before-restore)\.'
+        '($extension|$_oldExtension)\$');
     final points = <RestorePoint>[];
     for (final f in dir.listSync().whereType<File>()) {
       final m = pattern.firstMatch(_baseName(f.path));

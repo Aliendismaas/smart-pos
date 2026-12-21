@@ -123,9 +123,9 @@ class _ContactPickerState extends State<_ContactPicker>
         icon: Icons.contacts_outlined,
         title: tr('Allow access to contacts'),
         message: blocked
-            ? tr('Contacts are turned off for Smart POS. In the phone\'s '
+            ? tr('Contacts are turned off for Trezora. In the phone\'s '
                 'settings, tap Permissions, then Contacts, then Allow.')
-            : tr('Smart POS shows your contacts so you can choose '
+            : tr('Trezora shows your contacts so you can choose '
                 'customers. Only the people you choose are saved.'),
         actionLabel: blocked ? tr('Open settings') : tr('Allow'),
         onAction: blocked ? openAppSettings : () => _load(ask: true),

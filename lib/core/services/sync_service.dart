@@ -170,7 +170,7 @@ class SyncService {
   static bool autoSync = true;
 
   /// Name sent with sign-in so the owner can tell phones apart later.
-  static String deviceName = 'Smart POS phone';
+  static String deviceName = 'Trezora phone';
 
   /// True while a sync runs (drives spinners).
   static final ValueNotifier<bool> busy = ValueNotifier(false);

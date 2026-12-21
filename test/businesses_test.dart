@@ -437,7 +437,7 @@ void main() {
       for (var i = 0; i < 7; i++)
         {
           'id': 'duka$i',
-          'name': 'Smart-POS-Duka-la-Asha-2026-12-0${i + 1}-0900.smartpos',
+          'name': 'Trezora-Duka-la-Asha-2026-12-0${i + 1}-0900.trezora',
           if (i > 3) 'appProperties': {'shop': 't1'},
         },
       for (var i = 0; i < 4; i++)
@@ -448,7 +448,7 @@ void main() {
       for (var i = 0; i < 3; i++)
         {
           'id': 'salon$i',
-          'name': 'Smart-POS-Jina-Jipya-2026-12-0${i + 1}-0900.smartpos',
+          'name': 'Trezora-Jina-Jipya-2026-12-0${i + 1}-0900.trezora',
           'appProperties': {'shop': 't2'},
         },
     ];
@@ -572,8 +572,10 @@ void main() {
           await products.addProduct(_product('p1', 'Sukari 1kg'));
         });
         await start(tester);
-        await waitFor(tester, key('manage-businesses'));
-        expect(find.text('Have another business? Add it here'), findsOneWidget);
+        await waitFor(tester, key('manage-shop-pill'));
+        // Dark icons on the light theme, also after Scan drew its own.
+        expect(SystemChrome.latestStyle?.statusBarIconBrightness,
+            c.dark ? Brightness.light : Brightness.dark);
         expectNoOverflow(tester, 'manage');
         await screenshot(tester, shot, 'biz_manage_${c.name}');
 
@@ -624,7 +626,7 @@ void main() {
         server.added['t4'] = {'email': _email, 'name': 'Old kiosk'};
         server.closing.add('t4');
         await tap(tester, find.text('Manage').last);
-        await tap(tester, key('manage-businesses'));
+        await tap(tester, key('manage-shop-pill'));
         await waitFor(tester, find.text('Open now'));
         await settle(tester);
         await screenshot(tester, shot, 'biz_list_${c.name}');

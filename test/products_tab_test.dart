@@ -1,5 +1,6 @@
 import 'package:billing_app/core/error/failure.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/product/domain/repositories/product_repository.dart';
@@ -96,13 +97,15 @@ const _catalog = [
 ];
 
 /// Scrolls the page's list until [finder] is built and visible, then taps.
-Future<void> _scrollTap(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(finder, 200,
-      scrollable: find
-          .descendant(
-              of: find.byType(ListView), matching: find.byType(Scrollable))
-          .first);
-  await _tap(tester, finder);
+/// A tap opens the product's page; holding it offers the form at once.
+Future<void> _holdAndEdit(WidgetTester tester, String name) async {
+  await tester.scrollUntilVisible(find.text(name), 120,
+      scrollable: find.byType(Scrollable).last);
+  await tester.pumpAndSettle();
+  await tester.longPress(find.text(name));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Edit'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -185,7 +188,8 @@ void main() {
 
       // ── List ──
       expect(find.text('Products'), findsOneWidget);
-      expect(find.text('TZS 300 / Bottle'), findsOneWidget);
+      expect(find.text('TZS 300'), findsOneWidget);
+      expect(find.text('per bottle'), findsOneWidget);
       expect(find.byTooltip('Needs restock'), findsOneWidget);
       await screenshot(tester, shot, 'products_list_${c.name}');
 
@@ -205,8 +209,10 @@ void main() {
       expect(find.text('Cosmo'), findsOneWidget);
       expect(find.text('Sprite'), findsNothing);
 
-      // Quick add to cart.
-      await tester.tap(find.byTooltip('Add Cosmo to cart'));
+      // Hold a product to put it in the cart.
+      await tester.longPress(find.text('Cosmo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to cart'));
       await tester.pumpAndSettle();
       expect(billing.state.cartItems.single.product.name, 'Cosmo');
       expect(find.text('Added Cosmo to the cart'), findsOneWidget);
@@ -240,13 +246,13 @@ void main() {
       expectNoOverflow(tester, 'actions sheet');
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      await tester.tap(find.byIcon(AppIcons.down));
       await tester.pumpAndSettle();
       await tester.tap(find.text('All categories'));
       await tester.pumpAndSettle();
 
       // ── Edit: price and cost show the profit ──
-      await _scrollTap(tester, find.text('Nivea Men'));
+      await _holdAndEdit(tester, 'Nivea Men');
       expect(find.text('Edit product'), findsOneWidget);
       expectNoOverflow(tester, 'edit form');
       await tester.enterText(_field('Selling price / Piece'), '5,500');
@@ -273,8 +279,20 @@ void main() {
       ScaffoldMessenger.of(tester.element(find.text('Edit product')))
           .clearSnackBars();
       await tester.pumpAndSettle();
-      await reveal(find.byKey(const ValueKey('more-details')));
-      await _tap(tester, find.byKey(const ValueKey('more-details')));
+      // Its own restock level, beside the stock.
+      if (find.byKey(const ValueKey('alert-field')).evaluate().isEmpty) {
+        await _tap(tester, find.byKey(const ValueKey('track-stock')));
+      }
+      await reveal(find.byKey(const ValueKey('stock-field')));
+      await tester.enterText(find.byKey(const ValueKey('stock-field')), '40');
+      await tester.enterText(find.byKey(const ValueKey('alert-field')), '15');
+      await reveal(find.byKey(const ValueKey('shelf-field')));
+      await tester.enterText(find.byKey(const ValueKey('shelf-field')), 'B2');
+      await tester.pumpAndSettle();
+      await screenshot(tester, shot, 'product_stock_${c.name}');
+
+      await reveal(find.byKey(const ValueKey('more-prices')));
+      await _tap(tester, find.byKey(const ValueKey('more-prices')));
       await reveal(find.byKey(const ValueKey('wholesale-field')));
       await tester.enterText(
           find.byKey(const ValueKey('wholesale-field')), '4,800');
@@ -285,8 +303,11 @@ void main() {
       await reveal(find.byKey(const ValueKey('pack-size-field')));
       await tester.enterText(
           find.byKey(const ValueKey('pack-size-field')), '12');
-      await reveal(find.byKey(const ValueKey('shelf-field')));
-      await tester.enterText(find.byKey(const ValueKey('shelf-field')), 'B2');
+      await reveal(find.byKey(const ValueKey('more-description')));
+      await _tap(tester, find.byKey(const ValueKey('more-description')));
+      await reveal(find.byKey(const ValueKey('description-field')));
+      await tester.enterText(
+          find.byKey(const ValueKey('description-field')), 'Blue tin');
       await tester.pumpAndSettle();
       expectNoOverflow(tester, 'more details');
       await screenshot(tester, shot, 'product_more_details_${c.name}');
@@ -300,6 +321,9 @@ void main() {
       expect(repo.byName('Nivea Men').packSize, 12);
       expect(repo.byName('Nivea Men').packPrice, 0);
       expect(repo.byName('Nivea Men').shelf, 'B2');
+      expect(repo.byName('Nivea Men').description, 'Blue tin');
+      expect(repo.byName('Nivea Men').stock, 40);
+      expect(repo.byName('Nivea Men').reorderLevel, 15);
       expect(find.text('Products'), findsOneWidget);
 
       // ── Add: validation, unit, new category, in-store code ──
@@ -311,6 +335,23 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Enter a product name'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.text('Add product')))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+      // Saving from the bottom of the form still checks the top, and goes
+      // back up to show what is missing.
+      await _tap(tester, find.byKey(const ValueKey('more-description')));
+      await tester.ensureVisible(
+          find.byKey(const ValueKey('description-field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add product'), findsOneWidget);
+      final message = tester.getRect(find.text('Enter a product name'));
+      expect(message.top,
+          greaterThan(tester.getRect(find.text('Add product')).bottom));
+      expect(message.bottom, lessThan(tester.getRect(find.text('Save')).top));
 
       await tester.enterText(find.byType(TextField).first, 'Mchele Super');
       await tester.enterText(_field('Selling price / Piece'), '3,200');
@@ -355,13 +396,13 @@ void main() {
       // ── Delete from the form ──
       await tester.enterText(find.byType(TextField), 'soda');
       await tester.pumpAndSettle();
-      await _tap(tester, find.text('Soda'));
+      await _holdAndEdit(tester, 'Soda');
       // Earlier messages are still queued (test time stands still); clear
       // them so they don't cover the button.
       ScaffoldMessenger.of(tester.element(find.text('Edit product')))
           .clearSnackBars();
       await tester.pumpAndSettle();
-      await _scrollTap(tester, find.text('Delete product'));
+      await _tap(tester, find.text('Delete product'));
       expect(find.text('Delete product?'), findsOneWidget);
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();

@@ -164,8 +164,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       IconButton(
                         tooltip: tr('Back'),
                         onPressed: () => _go(_step - 1),
-                        icon: Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 22, color: colors.textPrimary),
+                        icon: Icon(AppIcons.back,
+                            size: 26, color: colors.textPrimary),
                       ),
                       Expanded(
                         child: Text(
@@ -382,7 +382,7 @@ class _Welcome extends StatelessWidget {
               ),
               const SizedBox(height: 28),
               Text(
-                'Smart POS',
+                'Trezora',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 32,

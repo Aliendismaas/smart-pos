@@ -187,7 +187,7 @@ class _LockPageState extends State<LockPage> {
 
   Widget _shopName(PosColors colors) => BlocBuilder<ShopBloc, ShopState>(
         builder: (context, state) => Text(
-          state is ShopLoaded ? state.shop.name : 'Smart POS',
+          state is ShopLoaded ? state.shop.name : 'Trezora',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,

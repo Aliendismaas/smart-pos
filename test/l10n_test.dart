@@ -11,6 +11,8 @@ import 'package:billing_app/core/theme/app_theme.dart';
 import 'package:billing_app/features/accounts/account_store.dart';
 import 'package:billing_app/features/accounts/money_account.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
+import 'package:billing_app/features/billing/presentation/pages/checkout_page.dart';
+import 'package:billing_app/features/invoices/presentation/invoice_editor_page.dart';
 import 'package:billing_app/features/customers/data/customer_store.dart';
 import 'package:billing_app/features/customers/domain/customer.dart';
 import 'package:billing_app/features/customers/presentation/customers_cubit.dart';
@@ -454,6 +456,8 @@ void main() {
           '/manage',
           '/checkout',
           '/products/add',
+          '/products/view/p1',
+          '/products/view/p1/food',
           '/products/edit/p1',
           '/products/labels',
           '/end-of-day',
@@ -520,7 +524,44 @@ void main() {
             await screenshot(tester, shot, 'sw_${name}_end_${c.name}');
           }
         }
+
+        // The cart with something in it: every way to pay and all four
+        // actions, then the items go over to an estimate.
+        router.go('/checkout');
+        await tester.pumpAndSettle();
+        tester.element(find.byType(CheckoutPage)).read<BillingBloc>()
+          ..add(AddProductToCartEvent(_products.first))
+          ..add(SetCustomerEvent(asha));
+        await tester.pumpAndSettle();
+        check('/checkout (filled)');
+        await screenshot(tester, shot, 'sw_cart_${c.name}');
+        final makeEstimate = find.byKey(const ValueKey('make-estimate'));
+        await tester.scrollUntilVisible(makeEstimate, 200,
+            scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        for (final key in ['hold-sale', 'make-invoice', 'clear-cart']) {
+          if (find.byKey(ValueKey(key)).evaluate().isEmpty) {
+            problems.add('/checkout: no $key');
+          }
+        }
+        check('/checkout (filled, bottom)');
+        await screenshot(tester, shot, 'sw_cart_end_${c.name}');
+        await tester.ensureVisible(makeEstimate);
+        await tester.pumpAndSettle();
+        await tester.tap(makeEstimate);
+        await tester.pumpAndSettle();
+        check('estimate from the cart');
+        await screenshot(tester, shot, 'sw_cart_estimate_${c.name}');
         FlutterError.onError = onError;
+        expect(find.byType(InvoiceEditorPage), findsOneWidget);
+        expect(find.textContaining('Valid until'), findsNothing);
+        await tester.scrollUntilVisible(
+            find.textContaining(_products.first.name), 200,
+            scrollable: find
+                .descendant(
+                    of: find.byType(InvoiceEditorPage),
+                    matching: find.byType(Scrollable))
+                .first);
         await tester.runAsync(SubscriptionStore.clear);
         expect(problems, isEmpty);
         expect(L10n.missing, isEmpty,

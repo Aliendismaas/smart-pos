@@ -41,7 +41,7 @@ class HelpTopic {
               tr('How do I sell something?'),
               tr('Tap Scan and point the camera at the barcode, or search '
                   'for the product by name. Open the cart, choose how the '
-                  'customer pays, then tap Collect.'),
+                  'customer pays, then tap the Save button at the bottom.'),
               '/scan'),
           HelpAnswer(
               tr('The barcode does not scan'),

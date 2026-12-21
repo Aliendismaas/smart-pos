@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/pos_colors.dart';
+import 'app_icons.dart';
 import 'motion.dart';
 
 /// Rounded square with a tinted background behind an icon, used at the start
@@ -199,14 +200,14 @@ class MenuGroup extends StatelessWidget {
       if (i > 0) {
         items.add(Padding(
           padding: const EdgeInsets.only(
-              left: AppSpacing.lg + AppSize.iconChip + 14, right: 16),
+              left: 14 + AppSize.iconChip + 12, right: 14),
           child: Divider(height: 1, thickness: 1, color: colors.divider),
         ));
       }
       items.add(children[i]);
     }
     return SectionCard(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(mainAxisSize: MainAxisSize.min, children: items),
     );
   }
@@ -222,6 +223,9 @@ class MenuTile extends StatelessWidget {
   /// Short text shown before the chevron, e.g. the current setting.
   final String? value;
 
+  /// Colour of [value] when it needs attention.
+  final Color? valueColor;
+
   /// Replaces the chevron, e.g. a switch or a badge.
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -235,6 +239,7 @@ class MenuTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.value,
+    this.valueColor,
     this.trailing,
     this.onTap,
     this.iconColor,
@@ -248,15 +253,14 @@ class MenuTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 60),
+        constraints: const BoxConstraints(minHeight: 54),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
               IconChip(
                   icon: icon, color: iconColor, background: iconBackground),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,7 +294,7 @@ class MenuTile extends StatelessWidget {
               if (value != null) ...[
                 const SizedBox(width: 8),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 120),
+                  constraints: const BoxConstraints(maxWidth: 130),
                   child: SwapIn(
                     alignment: Alignment.centerRight,
                     child: Text(
@@ -299,7 +303,13 @@ class MenuTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
-                          TextStyle(fontSize: 15, color: colors.textSecondary),
+                          TextStyle(
+                        fontSize: 14,
+                        fontWeight: valueColor == null
+                            ? FontWeight.w400
+                            : FontWeight.w500,
+                        color: valueColor ?? colors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -308,9 +318,8 @@ class MenuTile extends StatelessWidget {
                 const SizedBox(width: 8),
                 trailing!,
               ] else if (showChevron && onTap != null) ...[
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right_rounded,
-                    size: 22, color: colors.textMuted),
+                const SizedBox(width: 8),
+                Icon(AppIcons.forward, size: 18, color: colors.textMuted),
               ],
             ],
           ),
@@ -437,4 +446,82 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Card with a dashed outline, for something optional to add.
+class DashedCard extends StatelessWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  /// Defaults to a soft indigo.
+  final Color? outline;
+  final Color? color;
+
+  const DashedCard({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.padding = const EdgeInsets.all(12),
+    this.radius = AppRadius.field,
+    this.outline,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    return CustomPaint(
+      foregroundPainter: _DashedBorderPainter(
+        color: outline ?? colors.accent.withValues(alpha: 0.45),
+        radius: radius,
+      ),
+      child: Material(
+        color: color ?? Colors.transparent,
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  _DashedBorderPainter({required this.color, required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(0.65),
+        Radius.circular(radius),
+      ));
+    const dash = 6.0;
+    const gap = 4.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(
+          metric.extractPath(distance, distance + dash),
+          paint,
+        );
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter old) =>
+      old.color != color || old.radius != radius;
 }

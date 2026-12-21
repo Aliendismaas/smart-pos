@@ -39,8 +39,8 @@ class InventoryHeader extends StatelessWidget {
             tooltip: tr('Back'),
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go('/manage'),
-            icon: Icon(Icons.arrow_back_ios_new_rounded,
-                size: 22, color: colors.textPrimary),
+            icon: Icon(AppIcons.back,
+                size: 26, color: colors.textPrimary),
           ),
           Expanded(
             child: Text(
@@ -48,7 +48,7 @@ class InventoryHeader extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 26,
+                fontSize: AppSize.pageTitle,
                 fontWeight: FontWeight.w700,
                 color: colors.textPrimary,
               ),
@@ -73,23 +73,23 @@ String stockLabel(Product p) {
     BuildContext context, StockMoveKind? kind) {
   final colors = PosColors.of(context);
   return switch (kind) {
-    null => (Icons.receipt_long_outlined, colors.accent, colors.accentSoft),
+    null => (AppIcons.sales, colors.accent, colors.accentSoft),
     StockMoveKind.received => (
-        Icons.move_to_inbox_outlined,
+        AppIcons.receive,
         colors.success,
         colors.successSoft
       ),
     StockMoveKind.counted => (
-        Icons.fact_check_outlined,
+        AppIcons.count,
         colors.warning,
         colors.warningSoft
       ),
     StockMoveKind.moved => (
-        Icons.swap_horiz_rounded,
+        AppIcons.moved,
         colors.accent,
         colors.accentSoft
       ),
-    _ => (Icons.report_gmailerrorred_rounded, colors.danger, colors.dangerSoft),
+    _ => (AppIcons.warning, colors.danger, colors.dangerSoft),
   };
 }
 
@@ -98,7 +98,14 @@ class StockEventRow extends StatelessWidget {
   final StockEvent event;
   final bool showDate;
 
-  const StockEventRow({super.key, required this.event, this.showDate = false});
+  /// Off on a product's own page: what happened takes the name's place.
+  final bool showName;
+
+  const StockEventRow(
+      {super.key,
+      required this.event,
+      this.showDate = false,
+      this.showName = true});
 
   @override
   Widget build(BuildContext context) {
@@ -117,17 +124,17 @@ class StockEventRow extends StatelessWidget {
           ? null
           : () => context.push('/sales/receipt/${sale.id}', extra: sale),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Row(
           children: [
             IconChip(icon: icon, color: color, background: background),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    e.productName,
+                    showName ? e.productName : what,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -137,7 +144,11 @@ class StockEventRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    [when, what, if (e.detail.isNotEmpty) e.detail].join(' · '),
+                    [
+                      when,
+                      if (showName) what,
+                      if (e.detail.isNotEmpty) e.detail
+                    ].join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: colors.textSecondary),

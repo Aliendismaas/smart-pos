@@ -120,7 +120,7 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      tr('Smart POS now keeps every shop in an online account. '
+                      tr('Trezora now keeps every shop in an online account. '
                           'Sign in to keep selling. Everything on this phone '
                           'stays and is backed up to the account.'),
                       textAlign: TextAlign.center,

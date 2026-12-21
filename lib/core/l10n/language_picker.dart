@@ -20,7 +20,7 @@ class LanguageTile extends StatelessWidget {
       selected: L10n.current,
       options: [
         for (final l in AppLanguage.values)
-          PickerOption(l, l.name_, icon: Icons.translate_rounded),
+          PickerOption(l, l.name_, icon: AppIcons.language),
       ],
     );
     if (picked != null) await L10n.set(picked);
@@ -32,7 +32,7 @@ class LanguageTile extends StatelessWidget {
       valueListenable: L10n.language,
       builder: (context, language, _) => MenuTile(
         key: const ValueKey('language-tile'),
-        icon: Icons.translate_rounded,
+        icon: AppIcons.language,
         title: _title,
         value: language.name_,
         onTap: () => _pick(context),

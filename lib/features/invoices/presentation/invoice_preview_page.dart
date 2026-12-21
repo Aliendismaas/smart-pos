@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
+import '../../../core/widgets/ui/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../shop/domain/entities/shop.dart';
@@ -37,8 +38,8 @@ class InvoicePreviewPage extends StatelessWidget {
                   IconButton(
                     tooltip: tr('Back'),
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 22, color: colors.textPrimary),
+                    icon: Icon(AppIcons.back,
+                        size: 26, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(

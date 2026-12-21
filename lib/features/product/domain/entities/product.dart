@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/utils/qty.dart';
+import 'food_label.dart';
 
 class Product extends Equatable {
   /// Products at or below this stock level count as "low stock".
@@ -63,6 +64,12 @@ class Product extends Equatable {
   /// fetch it. Null when there is no photo or it hasn't been named yet.
   final String? photoId;
 
+  /// When it was added; null for products from before this was kept.
+  final DateTime? addedAt;
+
+  /// Details for the label of a packed food, if any were filled in.
+  final FoodLabel? foodLabel;
+
   const Product({
     required this.id,
     required this.name,
@@ -83,6 +90,8 @@ class Product extends Equatable {
     this.shelf = '',
     this.description = '',
     this.photoId,
+    this.addedAt,
+    this.foodLabel,
   }) : trackStock = trackStock ?? stock > 0;
 
   /// The stock level that counts as low for this product.
@@ -134,6 +143,8 @@ class Product extends Equatable {
     String? shelf,
     String? description,
     String? photoId,
+    DateTime? addedAt,
+    FoodLabel? foodLabel,
   }) {
     return Product(
       id: id,
@@ -159,6 +170,11 @@ class Product extends Equatable {
       packPrice: packPrice ?? this.packPrice,
       shelf: shelf ?? this.shelf,
       description: description ?? this.description,
+      addedAt: addedAt ?? this.addedAt,
+      // An empty one takes the details away.
+      foodLabel: foodLabel == null
+          ? this.foodLabel
+          : (foodLabel.isEmpty ? null : foodLabel),
     );
   }
 
@@ -183,6 +199,8 @@ class Product extends Equatable {
         shelf,
         description,
         photoId,
+        addedAt,
+        foodLabel,
       ];
 }
 

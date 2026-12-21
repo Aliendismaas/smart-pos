@@ -10,7 +10,7 @@ import '../subscription/subscription.dart';
 
 /// This copy of the app.
 abstract final class AppInfo {
-  static const name = 'Smart POS';
+  static const name = 'Trezora';
 
   /// True once the app can be found on Google Play. Until then there is
   /// nothing to rate.
@@ -83,7 +83,7 @@ abstract final class Support {
     final version = await AppInfo.version();
     final code = SubscriptionStore.current.value?.shopCode ?? '';
     return [
-      tr('Hello, I need help with Smart POS.'),
+      tr('Hello, I need help with Trezora.'),
       '',
       if (shopName.trim().isNotEmpty)
         tr('Shop: {shop}', {

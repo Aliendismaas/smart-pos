@@ -105,7 +105,7 @@ class FakeSyncServer {
     final ends = now.add(Duration(days: days)).toUtc().toIso8601String();
     return {
       'shop_code': code,
-      'plan': 'Smart POS',
+      'plan': 'Trezora',
       'status': 'trial',
       'can_sell': true,
       'on_trial': !paid,
@@ -119,7 +119,7 @@ class FakeSyncServer {
       'server_time': now.toUtc().toIso8601String(),
       'price': {'currency': 'TZS', 'month': 20000, 'year': 200000},
       'pay_to': [
-        {'network': 'M-Pesa', 'number': '5123456', 'name': 'SMART POS LTD'},
+        {'network': 'M-Pesa', 'number': '5123456', 'name': 'TREZORA LTD'},
       ],
       'contact': {'whatsapp': '255712000000', 'phone': '0712000000'},
       'pay_note': '',

@@ -41,6 +41,8 @@ Permission? permissionFor(String path) {
   bool under(String p) => path == p || path.startsWith('$p/');
   if (under('/products/add') ||
       under('/products/edit') ||
+      // Shows the cost, the profit and what was sold.
+      under('/products/view') ||
       under('/products/labels') ||
       // Sets names and prices.
       under('/inventory/import')) {

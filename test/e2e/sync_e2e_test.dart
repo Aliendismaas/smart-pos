@@ -1,4 +1,4 @@
-// Runs the app's sync against a real Smart POS API server:
+// Runs the app's sync against a real Trezora API server:
 //   flutter test test/e2e --dart-define=SYNC_E2E_URL=http://127.0.0.1:8077
 // Skipped when SYNC_E2E_URL isn't given.
 import 'package:billing_app/core/data/hive_database.dart';

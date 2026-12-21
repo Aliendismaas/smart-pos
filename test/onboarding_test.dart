@@ -314,7 +314,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Welcome.
-        expect(find.text('Smart POS'), findsOneWidget);
+        expect(find.text('Trezora'), findsOneWidget);
         expectNoOverflow(tester, 'welcome');
         await screenshot(tester, shot, 'onb_welcome_${c.name}');
         await _tap(tester, find.text('Get started'));

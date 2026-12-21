@@ -44,15 +44,15 @@ class _PayMethod {
 }
 
 const _payMethods = [
-  _PayMethod('Cash', 'Cash', Icons.payments_outlined),
-  _PayMethod('Mobile Money', 'Mobile money', Icons.phone_android_rounded),
-  _PayMethod('Card', 'Card', Icons.credit_card_rounded),
-  _PayMethod('Bank transfer', 'Bank', Icons.account_balance_outlined),
-  _PayMethod(SaleTransaction.payLater, 'Pay later', Icons.schedule_rounded),
+  _PayMethod('Cash', 'Cash', AppIcons.cash),
+  _PayMethod('Mobile Money', 'Mobile money', AppIcons.phone),
+  _PayMethod('Card', 'Card', AppIcons.card),
+  _PayMethod('Bank transfer', 'Bank', AppIcons.bank),
+  _PayMethod(SaleTransaction.payLater, 'Pay later', AppIcons.clock),
 ];
 
 /// The ways to pay [shop] takes. With a single mobile money network the
-/// chip is named after it (the sale still records 'Mobile Money').
+/// tile is named after it (the sale still records 'Mobile Money').
 List<_PayMethod> _methodsFor(Shop? shop) {
   final networks = shop?.lipaNumbers.keys.toList() ?? const <String>[];
   return [
@@ -297,6 +297,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
             final shop = shopState is ShopLoaded ? shopState.shop : null;
             final items = billing.cartItems;
             final isCash = _paymentMethod == 'Cash';
+            final methods = _methodsFor(shop);
+            final invoices = context.read<InvoicesCubit?>() != null;
+            final busy = billing.isSaving;
 
             return Scaffold(
               backgroundColor: colors.panel,
@@ -305,13 +308,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
               bottomNavigationBar: items.isEmpty
                   ? null
                   : _PayBar(
-                      methods: _methodsFor(shop),
-                      method: _paymentMethod,
+                      method: methods
+                              .where((m) => m.value == _paymentMethod)
+                              .map((m) => m.label)
+                              .firstOrNull ??
+                          tr(_paymentMethod),
                       total: billing.totalAmount,
-                      payLater: _paymentMethod == SaleTransaction.payLater,
                       saving: billing.isSaving,
-                      onMethod: (m) => setState(() => _paymentMethod = m),
-                      onHold: billing.isSaving ? null : _hold,
                       // Locked while saving so a double tap can't record
                       // the sale twice.
                       onCollect:
@@ -326,20 +329,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       printing: billing.isPrinting,
                       onBack: _leave,
                       onPrint: items.isEmpty ? null : () => _print(shop),
-                      onClear:
-                          items.isEmpty ? null : () => _clear(items.length),
+                      onInvoiceQr: items.isEmpty
+                          ? null
+                          : () => showInvoiceQrSheet(
+                                context,
+                                data: _invoiceQrData(
+                                    shop?.name ?? 'Trezora', billing),
+                              ),
                     ),
                   ),
                   Expanded(
                     child: items.isEmpty
                         ? Center(
                             child: EmptyState(
-                              icon: Icons.shopping_cart_outlined,
+                              icon: AppIcons.cart,
                               title: tr('Your cart is empty'),
                               message: tr('Scan or search for products to sell.'),
                               action: AppButton(
                                 label: tr('Start scanning'),
-                                icon: Icons.qr_code_scanner_rounded,
+                                icon: AppIcons.scan,
                                 expand: false,
                                 onPressed: _leave,
                               ),
@@ -376,9 +384,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   onRemove: () => _setQuantity(item, 0),
                                   onEditQuantity: () => _editQuantity(item),
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 9),
                               ],
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               _CustomerTile(
                                 customer: billing.customer,
                                 onPick: () => _pickCustomer(billing.customer),
@@ -398,16 +406,26 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                 billing: billing,
                                 onDiscount: () => _editDiscount(billing),
                                 onCharge: ([i]) => _editCharge(billing, i),
-                                onInvoiceQr: () => showInvoiceQrSheet(
-                                  context,
-                                  data: _invoiceQrData(
-                                      shop?.name ?? 'Smart POS', billing),
-                                ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                               _TotalCard(
                                 total: billing.totalAmount,
                                 lines: items.length,
+                              ),
+                              const SizedBox(height: 20),
+                              SquareTiles(
+                                choice: true,
+                                tiles: [
+                                  for (final m in methods)
+                                    SquareTile(
+                                      key: ValueKey('pay-${m.value}'),
+                                      icon: m.icon,
+                                      label: m.label,
+                                      selected: m.value == _paymentMethod,
+                                      onTap: () => setState(
+                                          () => _paymentMethod = m.value),
+                                    ),
+                                ],
                               ),
                               if (_paymentMethod ==
                                   SaleTransaction.payLater) ...[
@@ -427,27 +445,42 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                       setState(() => _cashReceived = v),
                                 ),
                               ],
-                              if (context.read<InvoicesCubit?>() != null) ...[
-                                const SizedBox(height: 12),
-                                MenuGroup(children: [
-                                  MenuTile(
-                                    key: const ValueKey('make-invoice'),
-                                    icon: Icons.description_outlined,
-                                    title: tr('Make an invoice'),
-                                    subtitle: tr('A4 PDF to share; pay now or later'),
-                                    onTap: () => _toInvoice(
-                                        billing, InvoiceKind.invoice),
+                              const SizedBox(height: 10),
+                              SquareTiles(
+                                tiles: [
+                                  SquareTile(
+                                    key: const ValueKey('hold-sale'),
+                                    icon: AppIcons.pause,
+                                    label: tr('Hold'),
+                                    onTap: busy ? null : _hold,
                                   ),
-                                  MenuTile(
-                                    key: const ValueKey('make-estimate'),
-                                    icon: Icons.request_quote_outlined,
-                                    title: tr('Save as estimate'),
-                                    subtitle: tr('A price quote; nothing is sold yet'),
-                                    onTap: () => _toInvoice(
-                                        billing, InvoiceKind.estimate),
+                                  if (invoices) ...[
+                                    SquareTile(
+                                      key: const ValueKey('make-invoice'),
+                                      icon: AppIcons.invoice,
+                                      label: tr('Invoice'),
+                                      onTap: () => _toInvoice(
+                                          billing, InvoiceKind.invoice),
+                                    ),
+                                    SquareTile(
+                                      key: const ValueKey('make-estimate'),
+                                      icon: AppIcons.estimate,
+                                      label: tr('Estimate'),
+                                      onTap: () => _toInvoice(
+                                          billing, InvoiceKind.estimate),
+                                    ),
+                                  ],
+                                  SquareTile(
+                                    key: const ValueKey('clear-cart'),
+                                    icon: AppIcons.delete,
+                                    label: tr('Clear cart'),
+                                    danger: true,
+                                    onTap: busy
+                                        ? null
+                                        : () => _clear(items.length),
                                   ),
-                                ]),
-                              ],
+                                ],
+                              ),
                             ],
                           ),
                   ),
@@ -519,22 +552,19 @@ class _CartHeader extends StatelessWidget {
   final bool printing;
   final VoidCallback onBack;
   final VoidCallback? onPrint;
-  final VoidCallback? onClear;
+  final VoidCallback? onInvoiceQr;
 
   const _CartHeader({
     required this.lines,
     required this.printing,
     required this.onBack,
     required this.onPrint,
-    required this.onClear,
+    required this.onInvoiceQr,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final media = MediaQuery.of(context);
-    // Drop the "Print" label when space is short.
-    final compact = media.size.width < 360 || media.textScaler.scale(1) > 1.15;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
@@ -543,8 +573,7 @@ class _CartHeader extends StatelessWidget {
           IconButton(
             tooltip: tr('Back'),
             onPressed: onBack,
-            icon: Icon(Icons.arrow_back_ios_new_rounded,
-                size: 22, color: colors.textPrimary),
+            icon: Icon(AppIcons.back, size: 26, color: colors.textPrimary),
           ),
           Expanded(
             child: Row(
@@ -555,19 +584,18 @@ class _CartHeader extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
+                      fontSize: AppSize.pageTitle,
+                      fontWeight: FontWeight.w700,
                       color: colors.textPrimary,
                     ),
                   ),
                 ),
                 if (lines > 0) ...[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Container(
-                    constraints: const BoxConstraints(minWidth: 32),
+                    constraints: const BoxConstraints(minWidth: 28),
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                     decoration: BoxDecoration(
                       color: colors.accentSoft,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -576,7 +604,7 @@ class _CartHeader extends StatelessWidget {
                       '$lines',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: colors.accent,
                       ),
@@ -587,70 +615,30 @@ class _CartHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if (onPrint != null) ...[
-            Tooltip(
-              message: tr('Print receipt'),
-              excludeFromSemantics: !compact,
-              child: Material(
-                color: colors.accentSoft,
-                shape: const StadiumBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: printing ? null : onPrint,
-                  child: SizedBox(
-                    height: AppSize.headerAction,
-                    child: Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: compact ? 11 : 16),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (printing)
-                            SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: colors.accent),
-                            )
-                          else
-                            Icon(Icons.print_outlined,
-                                size: 20, color: colors.accent),
-                          if (!compact) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              tr('Print'),
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: colors.accent,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          if (onInvoiceQr != null) ...[
+            HeaderAction(
+              icon: AppIcons.qr,
+              tooltip: tr('Invoice QR'),
+              tonal: true,
+              onPressed: onInvoiceQr,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
-          if (onClear != null)
-            Tooltip(
-              message: tr('Clear cart'),
-              child: Material(
-                color: colors.dangerSoft,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onClear,
-                  child: SizedBox.square(
-                    dimension: AppSize.headerAction,
-                    child: Icon(Icons.delete_outline_rounded,
-                        size: 22, color: colors.danger),
-                  ),
-                ),
+          if (printing)
+            SizedBox.square(
+              dimension: AppSize.headerAction,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: colors.accent),
               ),
+            )
+          else if (onPrint != null)
+            HeaderAction(
+              icon: AppIcons.printer,
+              tooltip: tr('Print receipt'),
+              tonal: true,
+              onPressed: onPrint,
             ),
         ],
       ),
@@ -672,26 +660,26 @@ class _AddItemsField extends StatelessWidget {
     return Material(
       color: colors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.field + 2),
-        side: BorderSide(color: colors.border, width: 1.5),
+        borderRadius: BorderRadius.circular(AppRadius.field),
+        side: BorderSide(color: colors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: const BoxConstraints(minHeight: 50),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
             child: Row(
               children: [
-                Icon(Icons.search_rounded, color: colors.textMuted),
-                const SizedBox(width: 12),
+                Icon(AppIcons.search, size: 21, color: colors.textMuted),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Text(
                     tr('Add item by name or code'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, color: colors.textMuted),
+                    style: TextStyle(fontSize: 15, color: colors.textMuted),
                   ),
                 ),
               ],
@@ -823,50 +811,71 @@ class _CartLine extends StatelessWidget {
     required this.onEditQuantity,
   });
 
-  static const double _avatar = 48;
-  static const double _gap = 12;
+  static const double _avatar = 46;
+  static const double _gap = 11;
+  static const double _bin = 36;
+
+  /// Name and amount fit beside the buttons without being cut short.
+  bool _fitsOneRow(BuildContext context, double room, TextStyle name,
+      TextStyle amount, String total) {
+    final base = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    if (room < 80 * scaler.scale(1)) return false;
+    final names = TextPainter(
+      text: TextSpan(text: item.product.name, style: base.merge(name)),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      maxLines: 2,
+    )..layout(maxWidth: room);
+    final amounts = TextPainter(
+      text: TextSpan(text: total, style: base.merge(amount)),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout();
+    final fits = !names.didExceedMaxLines && amounts.width <= room * 1.15;
+    names.dispose();
+    amounts.dispose();
+    return fits;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     final product = item.product;
+    final total = formatTzs(item.total);
+    final nameStyle = TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+      color: colors.textPrimary,
+    );
+    final totalStyle = TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w700,
+      color: colors.textPrimary,
+    );
 
+    final perUnitName = item.unitName;
+    final showEach = item.quantity != 1 ||
+        perUnitName != Product.defaultUnit ||
+        (item.wholesale && product.hasWholesale);
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           product.name,
-          maxLines: 2,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            height: 1.25,
-            color: colors.textPrimary,
-          ),
+          style: nameStyle,
         ),
         const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            formatTzs(item.total),
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-            ),
-          ),
+          child: Text(total, style: totalStyle),
         ),
-      ],
-    );
-    final perUnitName = item.unitName;
-    final showEach = item.quantity != 1 ||
-        perUnitName != Product.defaultUnit ||
-        (item.wholesale && product.hasWholesale);
-    final each = showEach
-        ? Padding(
+        if (showEach)
+          Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               [
@@ -877,31 +886,26 @@ class _CartLine extends StatelessWidget {
               ].join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, color: colors.textSecondary),
+              style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
             ),
-          )
-        : null;
+          ),
+      ],
+    );
 
     // Pieces or packs, for products sold both ways.
     final packToggle = product.hasPack
-        ? Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _Toggle(
-                keyPrefix: 'pack-${product.id}',
-                dense: true,
-                options: [
-                  unitLabel(product.unit),
-                  tr('{pack} of {n}', {
-                    'pack': unitLabel(product.packName),
-                    'n': formatQty(product.packSize),
-                  }),
-                ],
-                selected: item.asPack ? 1 : 0,
-                onSelected: (i) => onPack(i == 1),
-              ),
-            ),
+        ? _Toggle(
+            keyPrefix: 'pack-${product.id}',
+            dense: true,
+            options: [
+              unitLabel(product.unit),
+              tr('{pack} of {n}', {
+                'pack': unitLabel(product.packName),
+                'n': formatQty(product.packSize),
+              }),
+            ],
+            selected: item.asPack ? 1 : 0,
+            onSelected: (i) => onPack(i == 1),
           )
         : null;
 
@@ -915,67 +919,52 @@ class _CartLine extends StatelessWidget {
     final bin = IconButton(
       tooltip: tr('Remove item'),
       onPressed: onRemove,
-      visualDensity: VisualDensity.compact,
-      icon: Icon(Icons.delete_outline_rounded, color: colors.textMuted),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: _bin, height: 44),
+      style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      icon: Icon(AppIcons.delete, size: 19, color: colors.textMuted),
     );
 
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // TZS amounts are long, so on phones the stepper sits on its
-          // own row; wide screens fit everything on one.
-          final inline =
-              constraints.maxWidth - _avatar - _gap - _LineStepper.width - 48 >=
-                  180 * scale;
-          if (inline) {
-            return Row(
-              children: [
-                ProductThumb(product: product, size: _avatar),
-                const SizedBox(width: _gap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      info,
-                      if (each != null) each,
-                      if (packToggle != null) packToggle,
-                      ExpiryHint(productId: product.id),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                stepper,
-                bin,
-              ],
-            );
-          }
+          final room = constraints.maxWidth -
+              _avatar -
+              _gap -
+              _LineStepper.width -
+              _bin;
+          // Long names, large amounts and packs get a second row for the
+          // buttons, so nothing is cut short.
+          final oneRow = packToggle == null &&
+              _fitsOneRow(context, room, nameStyle, totalStyle, total);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ProductThumb(product: product, size: _avatar),
                   const SizedBox(width: _gap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        info,
-                        if (each != null) each,
-                        if (packToggle != null) packToggle,
-                        ExpiryHint(productId: product.id),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: info),
+                  if (oneRow) stepper,
                   bin,
                 ],
               ),
-              const SizedBox(height: 8),
+              if (!oneRow)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, right: 6),
+                  child: Row(
+                    children: [
+                      Expanded(child: packToggle ?? const SizedBox.shrink()),
+                      const SizedBox(width: 4),
+                      stepper,
+                    ],
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.only(left: _avatar + _gap, right: 8),
-                child: Align(alignment: Alignment.centerRight, child: stepper),
+                padding: const EdgeInsets.only(right: 8),
+                child: ExpiryHint(productId: product.id),
               ),
             ],
           );
@@ -998,9 +987,9 @@ class _LineStepper extends StatelessWidget {
     required this.onEdit,
   });
 
-  static const double _button = 34;
-  static const double _box = 44;
-  static const double width = _button * 2 + _box + 12;
+  static const double _button = 29;
+  static const double _box = 40;
+  static const double width = _RoundButton.reach * 2 + _box;
 
   @override
   Widget build(BuildContext context) {
@@ -1009,7 +998,7 @@ class _LineStepper extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _RoundButton(
-          icon: Icons.remove_rounded,
+          icon: AppIcons.minus,
           tooltip: tr('One less'),
           onTap: onMinus,
           size: _button,
@@ -1017,33 +1006,31 @@ class _LineStepper extends StatelessWidget {
           foreground: colors.textPrimary,
           border: colors.border,
         ),
-        const SizedBox(width: 6),
         Tooltip(
           message: tr('Change quantity'),
-          child: Material(
-            color: colors.card,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.chip),
-              side: BorderSide(color: colors.border, width: 1.5),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onEdit,
-              child: SizedBox(
-                width: _box,
-                height: _button,
-                child: Center(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.chip),
+            onTap: onEdit,
+            child: SizedBox(
+              width: _box,
+              height: _RoundButton.height,
+              child: Center(
+                child: Container(
+                  height: _button,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colors.border, width: 1.2),
+                  ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        formatQty(quantity),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
+                    child: Text(
+                      formatQty(quantity),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
                       ),
                     ),
                   ),
@@ -1052,13 +1039,12 @@ class _LineStepper extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 6),
         _RoundButton(
-          icon: Icons.add_rounded,
+          icon: AppIcons.add,
           tooltip: tr('One more'),
           onTap: onPlus,
           size: _button,
-          background: AppTheme.primaryColor,
+          background: colors.accent,
           foreground: Colors.white,
         ),
       ],
@@ -1066,6 +1052,7 @@ class _LineStepper extends StatelessWidget {
   }
 }
 
+/// A small circle that can be tapped a little outside its edge too.
 class _RoundButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -1085,25 +1072,35 @@ class _RoundButton extends StatelessWidget {
     this.border,
   });
 
+  /// How wide and high the tap area is.
+  static const double reach = 38;
+  static const double height = 44;
+
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Opacity(
-        opacity: onTap == null ? 0.4 : 1,
-        child: Material(
-          color: background,
-          shape: CircleBorder(
-            side: border == null
-                ? BorderSide.none
-                : BorderSide(color: border!, width: 1.5),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: size,
-              child: Icon(icon, size: 20, color: foreground),
+      child: InkResponse(
+        onTap: onTap,
+        radius: 22,
+        child: SizedBox(
+          width: reach,
+          height: height,
+          child: Center(
+            child: Opacity(
+              opacity: onTap == null ? 0.4 : 1,
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: background,
+                  shape: BoxShape.circle,
+                  border: border == null
+                      ? null
+                      : Border.all(color: border!, width: 1.2),
+                ),
+                child: Icon(icon, size: 17, color: foreground),
+              ),
             ),
           ),
         ),
@@ -1120,13 +1117,11 @@ class _SummaryCard extends StatelessWidget {
 
   /// Edits the charge at the given index, or adds one.
   final void Function([int? index]) onCharge;
-  final VoidCallback onInvoiceQr;
 
   const _SummaryCard({
     required this.billing,
     required this.onDiscount,
     required this.onCharge,
-    required this.onInvoiceQr,
   });
 
   @override
@@ -1134,7 +1129,7 @@ class _SummaryCard extends StatelessWidget {
     final colors = PosColors.of(context);
     final hasDiscount = billing.discountAmount > 0;
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(15, 15, 15, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1173,30 +1168,31 @@ class _SummaryCard extends StatelessWidget {
                           label: c.name, value: formatTzs(c.amount)),
                     ),
                     const SizedBox(width: 8),
-                    Icon(Icons.edit_outlined, size: 16, color: colors.accent),
+                    Icon(AppIcons.edit, size: 15, color: colors.accent),
                   ],
                 ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 11),
             child: Divider(height: 1, thickness: 1, color: colors.divider),
           ),
           Row(
             children: [
               Expanded(
                 child: _SoftAction(
-                  icon: Icons.qr_code_2_rounded,
-                  label: tr('Invoice QR'),
+                  key: const ValueKey('add-charge'),
+                  icon: AppIcons.addProduct,
+                  label: tr('Add charge'),
                   background: colors.accentSoft,
                   foreground: colors.accent,
-                  onTap: onInvoiceQr,
+                  onTap: onCharge,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: _SoftAction(
-                  icon: Icons.percent_rounded,
+                  icon: AppIcons.percent,
                   label: hasDiscount ? tr('Edit discount') : tr('Add discount'),
                   background: colors.successSoft,
                   foreground: colors.success,
@@ -1204,15 +1200,6 @@ class _SummaryCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          _SoftAction(
-            key: const ValueKey('add-charge'),
-            icon: Icons.local_shipping_outlined,
-            label: tr('Add delivery or other charge'),
-            background: colors.warningSoft,
-            foreground: colors.warning,
-            onTap: onCharge,
           ),
         ],
       ),
@@ -1240,7 +1227,7 @@ class _AmountRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 14.5,
               color: color ?? colors.textSecondary,
             ),
           ),
@@ -1253,8 +1240,8 @@ class _AmountRow extends StatelessWidget {
             child: Text(
               value,
               style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
                 color: color ?? colors.textPrimary,
               ),
             ),
@@ -1290,21 +1277,21 @@ class _SoftAction extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 46,
+          height: 40,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 20, color: foreground),
-                    const SizedBox(width: 8),
+                    Icon(icon, size: 17, color: foreground),
+                    const SizedBox(width: 6),
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: foreground,
                       ),
@@ -1330,7 +1317,7 @@ class _TotalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: colors.accentSoft,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -1344,7 +1331,7 @@ class _TotalCard extends StatelessWidget {
               Text(
                 tr('Total'),
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: colors.accent,
                 ),
@@ -1352,7 +1339,8 @@ class _TotalCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 lines == 1 ? tr('1 line') : tr('{lines} lines', {'lines': lines}),
-                style: TextStyle(fontSize: 14, color: colors.textSecondary),
+                style: TextStyle(
+                    fontSize: 13, color: colors.accent.withValues(alpha: 0.75)),
               ),
             ],
           ),
@@ -1364,9 +1352,8 @@ class _TotalCard extends StatelessWidget {
               child: Text(
                 formatTzs(total),
                 style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
                   color: colors.accent,
                 ),
               ),
@@ -1414,47 +1401,12 @@ class _CashCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final cash = cashReceived;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.field),
-      borderSide: BorderSide.none,
-    );
 
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              IconChip(
-                icon: Icons.savings_outlined,
-                color: colors.success,
-                background: colors.successSoft,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('Cash received'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      tr('Optional: works out the change'),
-                      style:
-                          TextStyle(fontSize: 13, color: colors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           TextField(
             controller: controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -1467,15 +1419,11 @@ class _CashCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: colors.textPrimary,
             ),
-            decoration: InputDecoration(
-              prefixText: 'TZS  ',
-              prefixStyle: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: colors.textSecondary,
-              ),
-              hintText: '0',
-              hintStyle: TextStyle(color: colors.textMuted),
+            decoration: boxFieldDecoration(
+              colors,
+              label: tr('Cash received'),
+              hint: '0',
+              prefix: 'TZS  ',
               suffixIcon: controller.text.isEmpty
                   ? null
                   : IconButton(
@@ -1483,22 +1431,13 @@ class _CashCard extends StatelessWidget {
                         controller.clear();
                         onChanged(null);
                       },
-                      icon: const Icon(Icons.cancel_rounded, size: 20),
+                      icon: const Icon(AppIcons.close, size: 19),
                       color: colors.textMuted,
                       tooltip: tr('Clear'),
                     ),
-              filled: true,
-              fillColor: colors.stepperBg,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              border: border,
-              enabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: colors.accent, width: 1.5),
-              ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1512,7 +1451,7 @@ class _CashCard extends StatelessWidget {
             ],
           ),
           if (cash != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             _ChangeResult(difference: cash - total),
           ],
         ],
@@ -1536,13 +1475,13 @@ class _QuickAmount extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Material(
-      color: selected ? AppTheme.primaryColor : colors.accentSoft,
+      color: selected ? colors.accent : colors.accentSoft,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Text(
             label,
             style: TextStyle(
@@ -1576,7 +1515,7 @@ class _ChangeResult extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            short ? Icons.error_outline_rounded : Icons.check_circle_outline,
+            short ? AppIcons.problem : AppIcons.done,
             size: 20,
             color: color,
           ),
@@ -1618,30 +1557,21 @@ class _ChangeResult extends StatelessWidget {
 // ── Pay bar ────────────────────────────────────────────────────────────────
 
 class _PayBar extends StatelessWidget {
-  final List<_PayMethod> methods;
   final String method;
   final double total;
-  final bool payLater;
   final bool saving;
-  final ValueChanged<String> onMethod;
-  final VoidCallback? onHold;
   final VoidCallback? onCollect;
 
   const _PayBar({
-    required this.methods,
     required this.method,
     required this.total,
-    required this.payLater,
     required this.saving,
-    required this.onMethod,
-    required this.onHold,
     required this.onCollect,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return Container(
       decoration: BoxDecoration(
         color: colors.panel,
@@ -1649,118 +1579,14 @@ class _PayBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 44 + 8 * scale + 12,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                itemCount: methods.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemBuilder: (_, i) {
-                  final m = methods[i];
-                  return _PayChip(
-                    method: m,
-                    selected: m.value == method,
-                    onTap: () => onMethod(m.value),
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(
-                children: [
-                  AppButton(
-                    label: tr('Hold'),
-                    icon: Icons.pause_circle_outline_rounded,
-                    style: AppButtonStyle.secondary,
-                    expand: false,
-                    height: 56,
-                    onPressed: onHold,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CollectButton(
-                      label: payLater
-                          ? tr('Pay later {amount}', {'amount': formatTzs(total)})
-                          : tr('Collect {amount}', {'amount': formatTzs(total)}),
-                      saving: saving,
-                      onTap: onCollect,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PayChip extends StatelessWidget {
-  final _PayMethod method;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PayChip({
-    required this.method,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = PosColors.of(context);
-    final fg = selected ? Colors.white : colors.textPrimary;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? AppTheme.primaryColor : colors.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field + 2),
-          side: selected
-              ? BorderSide.none
-              : BorderSide(color: colors.border, width: 1.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 34,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? Colors.white.withValues(alpha: 0.2)
-                        : colors.accentSoft,
-                    borderRadius: BorderRadius.circular(AppRadius.chip - 2),
-                  ),
-                  child: Icon(
-                    method.icon,
-                    size: 19,
-                    color: selected ? Colors.white : colors.accent,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  method.label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: _CollectButton(
+            // Says how it is paid, since the choice may be scrolled away.
+            label: tr('{method} {amount} · Save',
+                {'method': method, 'amount': formatTzs(total)}),
+            saving: saving,
+            onTap: onCollect,
           ),
         ),
       ),
@@ -1790,7 +1616,7 @@ class _CollectButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: SizedBox(
-            height: 56,
+            height: AppSize.button,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Center(
@@ -1808,8 +1634,8 @@ class _CollectButton extends StatelessWidget {
                           Text(
                             tr('Saving…'),
                             style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w600,
                               color: Colors.white,
                             ),
                           ),
@@ -1820,8 +1646,8 @@ class _CollectButton extends StatelessWidget {
                         child: Text(
                           label,
                           style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w600,
                             color: Colors.white,
                           ),
                         ),
@@ -1854,42 +1680,34 @@ class _CustomerTile extends StatelessWidget {
     final colors = PosColors.of(context);
     final c = customer;
     if (c == null) {
-      return Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field + 2),
-          side: BorderSide(color: colors.border, width: 1.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPick,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Icon(Icons.person_add_alt_1_outlined,
-                    color: colors.accent, size: 24),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    tr('Add customer'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textPrimary,
-                    ),
-                  ),
+      return DashedCard(
+        onTap: onPick,
+        color: colors.card,
+        outline: colors.textMuted.withValues(alpha: 0.5),
+        radius: AppRadius.card,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            Icon(AppIcons.addCustomer, color: colors.accent, size: 21),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                tr('Add customer'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  tr('Optional'),
-                  style: TextStyle(fontSize: 14, color: colors.textSecondary),
-                ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Text(
+              tr('Optional'),
+              style: TextStyle(fontSize: 13.5, color: colors.textSecondary),
+            ),
+          ],
         ),
       );
     }
@@ -1941,7 +1759,8 @@ class _CustomerTile extends StatelessWidget {
             IconButton(
               tooltip: tr('Remove customer'),
               onPressed: onRemove,
-              icon: Icon(Icons.close_rounded, color: colors.textSecondary),
+              icon: Icon(AppIcons.close,
+                  size: 20, color: colors.textSecondary),
             ),
           ],
         ),
@@ -1979,7 +1798,7 @@ class _PointsTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           child: Row(
             children: [
-              const IconChip(icon: Icons.stars_outlined),
+              const IconChip(icon: AppIcons.star),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -2054,7 +1873,7 @@ class _CreditNote extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.schedule_rounded, color: colors.warning, size: 22),
+              Icon(AppIcons.clock, color: colors.warning, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(

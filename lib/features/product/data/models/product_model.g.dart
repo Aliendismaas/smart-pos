@@ -38,13 +38,15 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       shelf: fields[16] as String?,
       description: fields[17] as String?,
       photoId: fields[18] as String?,
+      addedAt: fields[19] as DateTime?,
+      foodLabel: FoodLabel.fromMap(fields[20]),
     );
   }
 
   @override
   void write(BinaryWriter writer, ProductModel obj) {
     writer
-      ..writeByte(19)
+      ..writeByte(21)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -82,7 +84,11 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       ..writeByte(17)
       ..write(obj.description)
       ..writeByte(18)
-      ..write(obj.photoId);
+      ..write(obj.photoId)
+      ..writeByte(19)
+      ..write(obj.addedAt)
+      ..writeByte(20)
+      ..write(obj.foodLabel?.toMap());
   }
 
   @override

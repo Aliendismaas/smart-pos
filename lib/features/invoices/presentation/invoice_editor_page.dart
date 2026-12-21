@@ -314,8 +314,8 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                   IconButton(
                     tooltip: tr('Back'),
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 22, color: colors.textPrimary),
+                    icon: Icon(AppIcons.back,
+                        size: 26, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(
@@ -323,7 +323,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: AppSize.pageTitle,
                         fontWeight: FontWeight.w700,
                         color: colors.textPrimary,
                       ),
@@ -369,7 +369,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                           [
                             dateFormat.format(_draft.date),
                             if (due != null)
-                              '${_asEstimate ? 'Valid until' : 'Due by'} '
+                              '${_asEstimate ? tr('Valid until') : tr('Due by')} '
                                   '${dateFormat.format(due)}',
                           ].join(' · '),
                           style: TextStyle(

@@ -139,7 +139,11 @@ void main() {
     });
 
     test('selling more than the shop had, then counting it', () async {
-      await cubit.moveStock({_sugar: 28}, from: null, to: store);
+      // Clearly before the count: on one clock tick their order is random.
+      await cubit.moveStock({_sugar: 28},
+          from: null,
+          to: store,
+          time: DateTime.now().subtract(const Duration(minutes: 1)));
       // 5 sold, though only 2 were in the shop: 3 were never brought over.
       await repo.adjustStock('sugar', -5);
       expect(book().quantity(now('sugar'), null), 0);

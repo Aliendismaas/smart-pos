@@ -23,7 +23,7 @@ void main() {
     final a = await TestPhone.create('safe_a');
     final b = await TestPhone.create('safe_b');
     addTearDown(() async {
-      SyncService.deviceName = 'Smart POS phone';
+      SyncService.deviceName = 'Trezora phone';
       await a.destroy();
       await b.destroy();
     });

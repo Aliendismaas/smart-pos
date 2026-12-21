@@ -234,8 +234,7 @@ void main() {
       await tester.tap(_navLabel('Manage'));
       await tester.pumpAndSettle();
       expectNoOverflow(tester, 'manage');
-      expect(find.text('Edit shop details'), findsOneWidget);
-      expect(find.text('Reports'), findsOneWidget);
+      expect(find.byTooltip('Edit shop details'), findsOneWidget);
       await screenshot(tester, shot, 'shell_manage_${c.name}');
 
       final manageList = find.byType(Scrollable).first;

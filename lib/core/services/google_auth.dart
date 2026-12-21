@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/l10n/l10n.dart';
 
-/// The Web OAuth client id of the Smart POS Google Cloud project. Google
+/// The Web OAuth client id of the app's Google Cloud project. Google
 /// issues the ID token for this id, and the server checks it (server .env
 /// GOOGLE_CLIENT_ID). Client ids are public, not secrets.
 const googleServerClientId =

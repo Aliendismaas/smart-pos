@@ -23,7 +23,7 @@ abstract final class ExportFiles {
   static Future<bool> Function(Uint8List bytes, String name) save = _save;
 
   static Future<bool> _share(Uint8List bytes, String name) async {
-    final dir = await Directory.systemTemp.createTemp('smartpos_export');
+    final dir = await Directory.systemTemp.createTemp('trezora_export');
     final file = File('${dir.path}/$name');
     await file.writeAsBytes(bytes, flush: true);
     final result = await Share.shareXFiles(

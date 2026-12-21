@@ -50,12 +50,12 @@ abstract final class BackupFiles {
   }
 
   static Future<bool> _share(Uint8List bytes, String name) async {
-    final dir = await Directory.systemTemp.createTemp('smartpos_share');
+    final dir = await Directory.systemTemp.createTemp('trezora_share');
     final file = File('${dir.path}/$name');
     await file.writeAsBytes(bytes, flush: true);
     final result = await Share.shareXFiles(
       [XFile(file.path, mimeType: 'application/octet-stream')],
-      subject: tr('Smart POS backup'),
+      subject: tr('Trezora backup'),
     );
     return result.status != ShareResultStatus.dismissed;
   }
@@ -354,14 +354,14 @@ class _BackupPageState extends State<BackupPage> {
               tooltip: tr('Back'),
               onPressed: () =>
                   context.canPop() ? context.pop() : context.go('/manage'),
-              icon: Icon(Icons.arrow_back_ios_new_rounded,
-                  size: 22, color: colors.textPrimary),
+              icon: Icon(AppIcons.back,
+                  size: 26, color: colors.textPrimary),
             ),
             Expanded(
               child: Text(
                 tr('Backup & Restore'),
                 style: TextStyle(
-                  fontSize: 26,
+                  fontSize: AppSize.pageTitle,
                   fontWeight: FontWeight.w700,
                   color: colors.textPrimary,
                 ),
@@ -869,7 +869,7 @@ class _RestoreSheetState extends State<_RestoreSheet> {
                     children: [
                       Text(
                         info.shopName.isEmpty
-                            ? tr('Smart POS shop')
+                            ? tr('Trezora shop')
                             : info.shopName,
                         style: TextStyle(
                             fontSize: 16,

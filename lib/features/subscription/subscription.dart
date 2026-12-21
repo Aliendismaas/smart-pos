@@ -123,7 +123,7 @@ class Subscription {
     final contact = json['contact'] is Map ? json['contact'] as Map : const {};
     return Subscription(
       shopCode: json['shop_code'] as String,
-      plan: '${json['plan'] ?? 'Smart POS'}',
+      plan: '${json['plan'] ?? 'Trezora'}',
       onTrial: json['on_trial'] != false,
       trialEndsAt: _date(json['trial_ends_at']),
       paidUntil: _date(json['paid_until']),

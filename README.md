@@ -1,4 +1,4 @@
-# 🛒 Mobile POS & Billing App 
+# 🛒 Trezora: Mobile POS & Billing App
 
 A feature-rich, high-performance offline-first billing and Point of Sale (POS) application built with Flutter. Designed for seamless retail checkout operations featuring barcode scanning, thermal Bluetooth printing, and robust local data persistence.
 
@@ -99,3 +99,7 @@ As a senior-focused project, please adhere to:
 1. **Clean Architecture Rules**: Maintain strict boundaries between `domain`, `data`, and `presentation` layers.
 2. **Immutable States**: Emit only immutable states from BLoCs utilizing `equatable`.
 3. **No Direct Exceptions in Domain**: Utilize `fpdart`'s `Either<Failure, Type>` pattern to handle control flow for exceptions.
+
+If you lose your phone
+- Choose Lost your phone? when signing in and use a recovery code. Each one works once.
+- If you lose those too, run php artisan admin:two-factor-off your@email in the smart-pos-api folder.

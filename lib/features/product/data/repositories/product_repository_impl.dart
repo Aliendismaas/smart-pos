@@ -45,6 +45,7 @@ class ProductRepositoryImpl implements ProductRepository {
     try {
       final box = HiveDatabase.productBox;
       product = await PhotoSync.named(product);
+      product = product.copyWith(addedAt: product.addedAt ?? DateTime.now());
       final model = ProductModel.fromEntity(product);
       await box.put(model.id, model);
 

@@ -17,17 +17,21 @@ class AccountPhoto extends StatelessWidget {
   /// False shows the letter even when there is a photo.
   final bool usePhoto;
 
+  /// Shown without a photo, instead of the letter.
+  final Widget? placeholder;
+
   const AccountPhoto({
     super.key,
     required this.name,
     this.size = 44,
     this.circle = false,
     this.usePhoto = true,
+    this.placeholder,
   });
 
   @override
   Widget build(BuildContext context) {
-    final letter = LetterAvatar(text: name, size: size);
+    final letter = placeholder ?? LetterAvatar(text: name, size: size);
     if (!usePhoto || !Hive.isBoxOpen(HiveDatabase.settingsBoxName)) {
       return letter;
     }

@@ -43,7 +43,7 @@ Future<void> turnOnReminders(BuildContext context) async {
     final open = await showConfirmSheet(
       context: context,
       title: tr('Notifications are blocked'),
-      message: tr('Allow notifications for Smart POS in the phone\'s '
+      message: tr('Allow notifications for Trezora in the phone\'s '
           'settings, then turn reminders on again.'),
       actionLabel: tr('Open settings'),
       keepLabel: tr('Not now'),
@@ -404,8 +404,8 @@ class _ReminderSettingsPageState extends State<ReminderSettingsPage> {
                     padding: const EdgeInsets.fromLTRB(6, 16, 6, 0),
                     child: Text(
                       tr('Some phones stop apps to save battery. If no '
-                          'reminder comes, turn off battery saving for Smart '
-                          'POS in the phone\'s settings.'),
+                          'reminder comes, turn off battery saving for '
+                          'Trezora in the phone\'s settings.'),
                       style: hint,
                     ),
                   ),

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../inventory/domain/expiry.dart';
 import '../../../inventory/presentation/inventory_cubit.dart';
 import '../../../inventory/presentation/widgets/expiry_widgets.dart';
 import '../../../staff/staff.dart';
@@ -19,6 +20,7 @@ import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 import '../photo_tools.dart';
 import '../product_catalog.dart';
+import '../widgets/delete_product.dart';
 import '../widgets/product_thumb.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
@@ -49,6 +51,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   final _cost = TextEditingController();
   final _barcode = TextEditingController();
   final _stock = TextEditingController();
+  final _alert = TextEditingController();
   final _wholesale = TextEditingController();
   final _mrp = TextEditingController();
   final _packSize = TextEditingController();
@@ -62,7 +65,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String _packName = 'Box';
 
   List<TextEditingController> get _controllers => [
-        _name, _price, _cost, _barcode, _stock, _wholesale, _mrp,
+        _name, _price, _cost, _barcode, _stock, _alert, _wholesale, _mrp,
         _packSize, _packPrice, _shelf, _description,
       ];
 
@@ -96,6 +99,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       _cost.text = p.costPrice > 0 ? _plain.format(p.costPrice) : '';
       _barcode.text = p.barcode;
       _stock.text = p.trackStock ? plainQty(p.stock) : '';
+      _alert.text = p.reorderLevel == null ? '' : plainQty(p.reorderLevel!);
       _wholesale.text = p.wholesalePrice > 0 ? _plain.format(p.wholesalePrice) : '';
       _mrp.text = p.mrp > 0 ? _plain.format(p.mrp) : '';
       _hasPack = p.hasPack;
@@ -172,7 +176,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
           ),
           child: Text(label,
               style:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
         );
     Widget label(IconData icon, String text, Color color) => Row(
           mainAxisSize: MainAxisSize.min,
@@ -182,7 +186,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
             Flexible(
               child: Text(text,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, color: color)),
+                  style: TextStyle(fontSize: 14, color: color)),
             ),
           ],
         );
@@ -196,37 +200,37 @@ class _ProductFormPageState extends State<ProductFormPage> {
         ),
         const SizedBox(width: 8),
         Text(tr('Removing background…'),
-            style: TextStyle(fontSize: 15, color: colors.textSecondary)),
+            style: TextStyle(fontSize: 14, color: colors.textSecondary)),
       ];
     } else if (_cutoutPhoto != null && _imagePath == _cutoutPhoto) {
       parts = [
-        label(Icons.auto_awesome_rounded, tr('Background removed'),
+        label(AppIcons.sparkles, tr('Background removed'),
             colors.success),
         link(tr('Use original'), () => _useOriginal(true)),
       ];
     } else if (_cutoutPhoto != null) {
       parts = [
-        label(Icons.image_outlined, tr('Original photo'), colors.textSecondary),
+        label(AppIcons.photo, tr('Original photo'), colors.textSecondary),
         link(tr('Remove background'), () => _useOriginal(false)),
       ];
     } else {
       final original = _originalPhoto!;
       parts = switch (_cutoutProblem) {
         CutoutProblem.noProduct => [
-            label(Icons.info_outline_rounded,
+            label(AppIcons.info,
                 tr('No product found to cut out. Keeping the photo as it is.'),
                 colors.textSecondary),
           ],
         CutoutProblem.notReady => [
             label(
-                Icons.cloud_download_outlined,
+                AppIcons.importFile,
                 tr('Background removal is still downloading. Connect to the '
                     'internet once, then'),
                 colors.textSecondary),
             link(tr('Try again'), () => _removeBackground(original)),
           ],
         CutoutProblem.failed => [
-            label(Icons.error_outline_rounded,
+            label(AppIcons.problem,
                 tr("Couldn't remove the background."), colors.textSecondary),
             link(tr('Try again'), () => _removeBackground(original)),
           ],
@@ -266,18 +270,18 @@ class _ProductFormPageState extends State<ProductFormPage> {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: MenuGroup(children: [
           MenuTile(
-            icon: Icons.photo_camera_outlined,
+            icon: AppIcons.camera,
             title: tr('Take photo'),
             onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
           ),
           MenuTile(
-            icon: Icons.photo_library_outlined,
+            icon: AppIcons.photos,
             title: tr('Choose from library'),
             onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
           ),
           if (_imagePath != null)
             MenuTile(
-              icon: Icons.delete_outline_rounded,
+              icon: AppIcons.delete,
               title: tr('Remove photo'),
               iconColor: PosColors.of(sheetContext).danger,
               iconBackground: PosColors.of(sheetContext).dangerSoft,
@@ -321,9 +325,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
       selected: _category,
       searchHint: tr('Search categories'),
       options: [
-        PickerOption('', tr('No category'), icon: Icons.block_rounded),
+        PickerOption('', tr('No category'), icon: AppIcons.none),
         for (final c in ProductCatalogPrefs.categories(_products))
-          PickerOption(c, c, icon: Icons.grid_view_rounded),
+          PickerOption(c, c, icon: AppIcons.manage),
       ],
       actionLabel: tr('New category'),
       onAction: () => wantsNew = true,
@@ -397,7 +401,16 @@ class _ProductFormPageState extends State<ProductFormPage> {
   /// Validates and builds the product, or returns null (after telling the
   /// cashier what's wrong).
   Product? _buildProduct() {
-    if (!_formKey.currentState!.validate()) return null;
+    final wrong = _formKey.currentState!.validateGranularly();
+    if (wrong.isNotEmpty) {
+      // Show the field that needs fixing.
+      Scrollable.ensureVisible(
+        wrong.first.context,
+        alignment: 0.3,
+        duration: Motion.of(context, Motion.medium),
+      );
+      return null;
+    }
     final products = _products;
     final selfId = widget.product?.id;
 
@@ -425,7 +438,10 @@ class _ProductFormPageState extends State<ProductFormPage> {
       costPrice: _parseMoney(_cost.text) ?? 0,
       category: _category,
       imagePath: _imagePath,
-      reorderLevel: widget.product?.reorderLevel,
+      // Left empty, the usual level is used.
+      reorderLevel: _trackStock
+          ? parseQty(_alert.text)
+          : widget.product?.reorderLevel,
       wholesalePrice: _parseMoney(_wholesale.text) ?? 0,
       mrp: _parseMoney(_mrp.text) ?? 0,
       packName: hasPack ? _packName : '',
@@ -433,6 +449,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
       packPrice: hasPack ? _parseMoney(_packPrice.text) ?? 0 : 0,
       shelf: _shelf.text.trim(),
       description: _description.text.trim(),
+      addedAt: widget.product?.addedAt,
+      foodLabel: widget.product?.foodLabel,
     );
   }
 
@@ -501,40 +519,29 @@ class _ProductFormPageState extends State<ProductFormPage> {
     });
   }
 
-  Future<void> _delete() async {
-    final product = widget.product!;
-    final ok = await showAppSheet<bool>(
-      context: context,
-      title: tr('Delete product?'),
-      subtitle: tr('"{name}" goes to the recycle bin for 30 days. Past '
-          'receipts keep their records.', {'name': product.name}),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: AppButton(
-                label: tr('Keep'),
-                style: AppButtonStyle.secondary,
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppButton(
-                label: tr('Delete'),
-                icon: Icons.delete_outline_rounded,
-                style: AppButtonStyle.danger,
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-              ),
-            ),
-          ],
-        ),
-      ),
+  /// Expiry date of the opening stock.
+  Widget _expiryRow() {
+    final e = _expiry;
+    final past = e != null && daysLeft(e, DateTime.now()) < 0;
+    return _DetailRow(
+      key: const ValueKey('opening-expiry'),
+      icon: AppIcons.expiry,
+      title: tr('Expiry date'),
+      value: e == null
+          ? null
+          : [
+              tr('Exp. {date}', {'date': expiryDate(e)}),
+              if (_batchNo.isNotEmpty) _batchNo,
+            ].join(' · '),
+      danger: past,
+      trailing: e == null ? AppIcons.add : AppIcons.edit,
+      onTap: _editExpiry,
     );
-    if (ok != true || !mounted) return;
-    context.read<ProductBloc>().add(DeleteProduct(product.id));
-    context.pop();
+  }
+
+  Future<void> _delete() async {
+    final deleted = await deleteProduct(context, widget.product!);
+    if (deleted && mounted) context.pop();
   }
 
   // ── UI ───────────────────────────────────────────────────────────────────
@@ -562,8 +569,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   IconButton(
                     tooltip: tr('Back'),
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 22, color: colors.textPrimary),
+                    icon: Icon(AppIcons.back,
+                        size: 26, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(
@@ -571,9 +578,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
+                        fontSize: AppSize.pageTitle,
+                        fontWeight: FontWeight.w700,
                         color: colors.textPrimary,
                       ),
                     ),
@@ -585,11 +591,15 @@ class _ProductFormPageState extends State<ProductFormPage> {
           Expanded(
             child: Form(
               key: _formKey,
-              child: ListView(
+              // Not a lazy list: a field scrolled out of sight must still be
+              // there to be checked when saving.
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                children: [
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                   _IdentityCard(
                     name: _name,
                     nameFocus: _nameFocus,
@@ -602,13 +612,13 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     onCategory: _pickCategory,
                     onUnit: _pickUnit,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _PriceCard(
                     price: _price,
                     cost: _cost,
                     unit: unitText,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _BarcodeCard(
                     controller: _barcode,
                     isEdit: _isEdit,
@@ -622,40 +632,31 @@ class _ProductFormPageState extends State<ProductFormPage> {
                             extra: [widget.product!.id])
                         : null,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _StockCard(
                     track: _trackStock,
                     controller: _stock,
+                    alert: _alert,
+                    shelf: _shelf,
                     unit: unitText,
                     decimal: unitAllowsDecimals(_unit),
                     onTrackChanged: (v) => setState(() => _trackStock = v),
                     expiry: context.read<InventoryCubit?>() == null
                         ? null
                         : !_isEdit
-                            ? ExpiryButton(
-                                key: const ValueKey('opening-expiry'),
-                                expiry: _expiry,
-                                batchNo: _batchNo,
-                                onTap: _editExpiry,
-                              )
+                            ? _expiryRow()
                             : StaffSession.instance.can(Permission.manageStock)
-                                ? TextButton.icon(
-                                    onPressed: () =>
+                                ? _DetailRow(
+                                    icon: AppIcons.expiry,
+                                    title: tr('Expiry dates'),
+                                    trailing: AppIcons.forward,
+                                    onTap: () =>
                                         context.push('/inventory/expiry'),
-                                    icon: const Icon(Icons.event_note_outlined,
-                                        size: 20),
-                                    label: Text(tr('Expiry dates')),
                                   )
                                 : null,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _MoreDetailsCard(
-                    initiallyOpen: _isEdit &&
-                        (_wholesale.text.isNotEmpty ||
-                            _mrp.text.isNotEmpty ||
-                            _hasPack ||
-                            _shelf.text.isNotEmpty ||
-                            _description.text.isNotEmpty),
                     unit: _unit,
                     price: _price,
                     wholesale: _wholesale,
@@ -664,7 +665,6 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     packName: _packName,
                     packSize: _packSize,
                     packPrice: _packPrice,
-                    shelf: _shelf,
                     description: _description,
                     onHasPack: (v) => setState(() {
                       _hasPack = v;
@@ -678,15 +678,15 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     }),
                   ),
                   if (_isEdit) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     AppButton(
                       label: tr('Delete product'),
-                      icon: Icons.delete_outline_rounded,
+                      icon: AppIcons.delete,
                       style: AppButtonStyle.dangerTonal,
                       onPressed: _delete,
                     ),
                   ],
-                ],
+                ]),
               ),
             ),
           ),
@@ -698,65 +698,158 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
 // ── Shared field look ──────────────────────────────────────────────────────
 
-InputDecoration _boxDecoration(
-  PosColors colors, {
-  required String label,
-  String? hint,
-  String? prefix,
-  String? suffix,
-  Widget? suffixIcon,
-}) {
-  OutlineInputBorder border(Color color, [double width = 1.5]) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.field + 2),
-        borderSide: BorderSide(color: color, width: width),
-      );
-  return InputDecoration(
-    labelText: label,
-    floatingLabelBehavior: FloatingLabelBehavior.always,
-    labelStyle: TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w500,
-      color: colors.textSecondary,
-    ),
-    hintText: hint,
-    hintStyle: TextStyle(color: colors.textMuted),
-    prefixText: prefix,
-    prefixStyle: TextStyle(
-      fontSize: 16,
+/// Value typed in a boxed field.
+TextStyle _valueStyle(PosColors colors, [double size = 18]) => TextStyle(
+      fontSize: size,
       fontWeight: FontWeight.w600,
-      color: colors.textSecondary,
-    ),
-    suffixText: suffix,
-    suffixIcon: suffixIcon,
-    filled: true,
-    fillColor: colors.card,
-    contentPadding: const EdgeInsets.fromLTRB(18, 22, 14, 16),
-    border: border(colors.border),
-    enabledBorder: border(colors.border),
-    focusedBorder: border(colors.accent),
-    errorBorder: border(colors.danger),
-    focusedErrorBorder: border(colors.danger),
-  );
-}
+      color: colors.textPrimary,
+    );
 
 class _CardTitle extends StatelessWidget {
   final String text;
 
   const _CardTitle(this.text);
 
+  static TextStyle style(PosColors colors) => TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        color: colors.textPrimary,
+      );
+
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: PosColors.of(context).textPrimary,
-        ),
+      child: Text(text, style: style(PosColors.of(context))),
+    );
+  }
+}
+
+/// A boxed row for something optional: tap it to fill it in. [child] shows
+/// inside the same box once it is open.
+class _DetailRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+
+  /// What is set now, under the title.
+  final String? value;
+  final bool danger;
+  final IconData trailing;
+  final String? tooltip;
+  final VoidCallback onTap;
+  final Widget? child;
+
+  const _DetailRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.value,
+    this.danger = false,
+    this.trailing = AppIcons.add,
+    this.tooltip,
+    this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    Widget mark = Icon(trailing, size: 20, color: colors.accent);
+    if (tooltip != null) mark = Tooltip(message: tooltip!, child: mark);
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.field),
+        side: BorderSide(color: colors.border, width: 1.2),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 11, 13, 11),
+              child: Row(
+                children: [
+                  IconChip(icon: icon, size: 32, iconSize: 17),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (value != null)
+                          Text(
+                            value!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: danger
+                                  ? colors.danger
+                                  : colors.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  mark,
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: Motion.of(context, Motion.medium),
+            curve: Motion.standard,
+            alignment: Alignment.topCenter,
+            child: child == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(11, 2, 11, 12),
+                    child: child,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Two boxed fields side by side, or one under the other when the text is
+/// large.
+class _FieldPair extends StatelessWidget {
+  final Widget first;
+  final Widget second;
+
+  const _FieldPair({required this.first, required this.second});
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (media.size.width < 340 || media.textScaler.scale(1) > 1.25) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [first, const SizedBox(height: 10), second],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: first),
+        const SizedBox(width: 10),
+        Expanded(child: second),
+      ],
     );
   }
 }
@@ -795,15 +888,15 @@ class _IdentityCard extends StatelessWidget {
             .where((u) => u.name == unit)
             .map((u) => u.icon)
             .firstOrNull ??
-        Icons.label_outline_rounded;
+        AppIcons.price;
 
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(child: _PhotoTile(imagePath: imagePath, onTap: onPhoto)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           TextFormField(
             controller: name,
             focusNode: nameFocus,
@@ -812,7 +905,7 @@ class _IdentityCard extends StatelessWidget {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 22,
               fontWeight: FontWeight.w700,
               color: colors.textPrimary,
             ),
@@ -820,7 +913,7 @@ class _IdentityCard extends StatelessWidget {
               hintText: tr('Product name'),
               hintStyle: TextStyle(
                 color: colors.textMuted,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
@@ -838,7 +931,7 @@ class _IdentityCard extends StatelessWidget {
             duration: Motion.of(context, Motion.fast),
             child: photoNote ?? const SizedBox(width: double.infinity),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -846,11 +939,11 @@ class _IdentityCard extends StatelessWidget {
                 child: _PickerPill(
                   label: tr('Category'),
                   value: category.isEmpty ? tr('None') : category,
-                  icon: Icons.grid_view_rounded,
+                  icon: AppIcons.manage,
                   onTap: onCategory,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: _PickerPill(
                   label: tr('Sold by'),
@@ -881,8 +974,8 @@ class _PhotoTile extends StatelessWidget {
     return Tooltip(
       message: hasPhoto ? tr('Change photo') : tr('Add photo'),
       child: Material(
-        color: colors.accentSoft,
-        borderRadius: BorderRadius.circular(28),
+        color: colors.stepperBg,
+        borderRadius: BorderRadius.circular(size * 0.3),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -911,8 +1004,8 @@ class _PhotoTile extends StatelessWidget {
                             color: colors.card,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(Icons.edit_rounded,
-                              size: 16, color: colors.accent),
+                          child: Icon(AppIcons.edit,
+                              size: 15, color: colors.accent),
                         ),
                       ),
                     ],
@@ -920,9 +1013,8 @@ class _PhotoTile extends StatelessWidget {
                 : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add_photo_alternate_outlined,
-                          size: 34, color: colors.accent),
-                      const SizedBox(height: 4),
+                      Icon(AppIcons.addPhoto, size: 28, color: colors.textMuted),
+                      const SizedBox(height: 6),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
@@ -967,7 +1059,10 @@ class _PickerPill extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14, color: colors.textSecondary),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: colors.textSecondary),
           ),
         ),
         Semantics(
@@ -983,12 +1078,12 @@ class _PickerPill extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 46),
+                constraints: const BoxConstraints(minHeight: 42),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 7, 10, 7),
                   child: Row(
                     children: [
-                      Icon(icon, size: 19, color: colors.accent),
+                      Icon(icon, size: 17, color: colors.accent),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -1002,8 +1097,8 @@ class _PickerPill extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Icon(Icons.keyboard_arrow_down_rounded,
-                          size: 20, color: colors.accent),
+                      Icon(AppIcons.down,
+                          size: 17, color: colors.accent),
                     ],
                   ),
                 ),
@@ -1035,7 +1130,7 @@ class _PriceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1045,16 +1140,14 @@ class _PriceCard extends StatelessWidget {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: _moneyInput,
             textInputAction: TextInputAction.next,
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-            ),
-            decoration: _boxDecoration(
+            style: _valueStyle(colors, 28).copyWith(
+                fontWeight: FontWeight.w700),
+            decoration: boxFieldDecoration(
               colors,
               label: tr('Selling price / {unit}', {'unit': unit}),
               hint: '0',
               prefix: 'TZS  ',
+              prefixSize: 20,
             ),
             validator: (v) {
               final value = _parseMoney(v ?? '');
@@ -1063,7 +1156,7 @@ class _PriceCard extends StatelessWidget {
               return null;
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1073,15 +1166,13 @@ class _PriceCard extends StatelessWidget {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: _moneyInput,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                  decoration: _boxDecoration(
+                  style: _valueStyle(colors),
+                  decoration: boxFieldDecoration(
                     colors,
                     label: tr('Cost price'),
                     hint: '0',
+                    prefix: 'TZS  ',
+                    prefixSize: 14,
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return null;
@@ -1090,7 +1181,7 @@ class _PriceCard extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: ListenableBuilder(
                   listenable: Listenable.merge([price, cost]),
@@ -1126,23 +1217,25 @@ class _ProfitBox extends StatelessWidget {
         !known ? colors.textMuted : (loss ? colors.danger : colors.success);
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 68),
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      constraints: const BoxConstraints(minHeight: 62),
+      padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
       decoration: BoxDecoration(
         color: !known
             ? colors.card
             : (loss ? colors.dangerSoft : colors.successSoft),
-        borderRadius: BorderRadius.circular(AppRadius.field + 2),
+        borderRadius: BorderRadius.circular(AppRadius.field),
         border: Border.all(
-            color: known ? Colors.transparent : colors.border, width: 1.5),
+            color: known ? Colors.transparent : colors.border, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             loss ? tr('Loss') : tr('Profit'),
-            style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
+            style: TextStyle(
+                fontSize: 12.75,
+                fontWeight: FontWeight.w500,
+                color: colors.textSecondary),
           ),
           const SizedBox(height: 2),
           FittedBox(
@@ -1152,7 +1245,7 @@ class _ProfitBox extends StatelessWidget {
               known ? formatTzs(profit) : '—',
               style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: color,
               ),
             ),
@@ -1192,8 +1285,9 @@ class _BarcodeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
+    final small = TextStyle(fontSize: 13, color: colors.textSecondary);
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
         builder: (context, value, _) {
@@ -1204,32 +1298,27 @@ class _BarcodeCard extends StatelessWidget {
             children: [
               _CardTitle(tr('Barcode')),
               TextFormField(
+                key: const ValueKey('barcode-field'),
                 controller: controller,
                 keyboardType: TextInputType.number,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                  color: colors.textPrimary,
-                ),
-                decoration: _boxDecoration(
+                style: _valueStyle(colors, 17),
+                decoration: boxFieldDecoration(
                   colors,
-                  label: tr('Barcode number'),
-                  hint: tr('Scan or type'),
+                  hint: tr('Scan or type a code'),
                   suffixIcon: Padding(
                     padding: const EdgeInsets.all(6),
                     child: Tooltip(
                       message: tr('Scan barcode with camera'),
                       child: Material(
-                        color: AppTheme.primaryColor,
+                        color: colors.accent,
                         borderRadius: BorderRadius.circular(AppRadius.chip),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(AppRadius.chip),
                           onTap: onScan,
                           child: const SizedBox.square(
-                            dimension: 44,
-                            child: Icon(Icons.qr_code_scanner_rounded,
-                                color: Colors.white, size: 22),
+                            dimension: 38,
+                            child: Icon(AppIcons.scan,
+                                color: Colors.white, size: 20),
                           ),
                         ),
                       ),
@@ -1237,59 +1326,62 @@ class _BarcodeCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (code.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 10, 0, 0),
-                  child: Text(
-                    tr('No barcode? Leave it empty and an in-store code is '
-                    'created when you save.'),
-                    style: TextStyle(fontSize: 13, color: colors.textSecondary),
-                  ),
-                ),
               if (inStore) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Container(
-                  color: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   // White so the preview stays scannable in dark mode.
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadius.chip),
+                  ),
                   child: BarcodeWidget(
                     barcode: Barcode.ean13(),
                     data: code,
-                    height: 70,
+                    height: 64,
                     style: const TextStyle(color: Colors.black, fontSize: 12),
                   ),
                 ),
+              ] else ...[
+                const SizedBox(height: 10),
+                AppButton(
+                  label: code.isEmpty
+                      ? tr('Generate a code')
+                      : tr('Replace with in-store code'),
+                  icon: AppIcons.sparkles,
+                  style: AppButtonStyle.tonal,
+                  height: 46,
+                  onPressed: onGenerate,
+                ),
               ],
-              if (!isEdit && (code.isEmpty || inStore))
-                SwitchListTile.adaptive(
-                  value: printLabel,
-                  onChanged: onPrintLabelChanged,
-                  contentPadding: const EdgeInsets.only(left: 6),
-                  title: Text(
-                    tr('Print label after saving'),
-                    style: TextStyle(fontSize: 15, color: colors.textPrimary),
+              if (code.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                  child: Text(
+                    tr('No barcode? Leave it empty and an in-store code is '
+                    'created when you save.'),
+                    style: small,
                   ),
                 ),
-              Wrap(
-                spacing: 4,
-                children: [
-                  if (code.isNotEmpty || !isEdit)
-                    TextButton.icon(
-                      onPressed: onGenerate,
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: Text(code.isEmpty
-                          ? tr('Generate one now')
-                          : tr('Replace with in-store code')),
-                    ),
-                  if (onPrintNow != null)
-                    TextButton.icon(
-                      onPressed: onPrintNow,
-                      icon: const Icon(Icons.print_outlined, size: 18),
-                      label: Text(tr('Print label')),
-                    ),
-                ],
-              ),
+              if (!isEdit && (code.isEmpty || inStore)) ...[
+                const SizedBox(height: 4),
+                _SwitchRow(
+                  title: tr('Print label after saving'),
+                  value: printLabel,
+                  onChanged: onPrintLabelChanged,
+                ),
+              ],
+              if (onPrintNow != null) ...[
+                const SizedBox(height: 10),
+                AppButton(
+                  label: tr('Print label'),
+                  icon: AppIcons.printer,
+                  style: AppButtonStyle.secondary,
+                  height: 46,
+                  onPressed: onPrintNow,
+                ),
+              ],
             ],
           );
         },
@@ -1298,19 +1390,72 @@ class _BarcodeCard extends StatelessWidget {
   }
 }
 
+/// A title with a switch; the whole row can be tapped.
+class _SwitchRow extends StatelessWidget {
+  final String title;
+  final TextStyle? style;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SwitchRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    return MergeSemantics(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        onTap: () => onChanged(!value),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: style ??
+                    TextStyle(fontSize: 15, color: colors.textPrimary),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Transform.scale(
+              scale: 0.85,
+              alignment: Alignment.centerRight,
+              child: Switch(
+                value: value,
+                activeTrackColor: colors.accent,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: onChanged,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StockCard extends StatelessWidget {
   final bool track;
   final TextEditingController controller;
+  final TextEditingController alert;
+  final TextEditingController shelf;
   final String unit;
   final bool decimal;
   final ValueChanged<bool> onTrackChanged;
 
-  /// Shown under the stock field.
+  /// Shown under the stock fields.
   final Widget? expiry;
 
   const _StockCard({
     required this.track,
     required this.controller,
+    required this.alert,
+    required this.shelf,
     required this.unit,
     required this.onTrackChanged,
     this.decimal = false,
@@ -1320,75 +1465,99 @@ class _StockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
+    final keyboard = decimal
+        ? const TextInputType.numberWithOptions(decimal: true)
+        : TextInputType.number;
+    final input = [
+      decimal
+          ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+          : FilteringTextInputFormatter.digitsOnly,
+    ];
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile.adaptive(
+          _SwitchRow(
+            key: const ValueKey('track-stock'),
+            title: tr('Stock'),
+            style: _CardTitle.style(colors),
             value: track,
             onChanged: onTrackChanged,
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              tr('Track stock'),
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: colors.textPrimary,
+          ),
+          if (!track)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(
+                tr('Not counted: can always be sold (services, loose goods).'),
+                style: TextStyle(fontSize: 13, color: colors.textSecondary),
               ),
             ),
-            subtitle: Text(
-              track
-                  ? tr('Goes down with every sale; you are warned when it runs low.')
-                  : tr('Not counted: can always be sold (services, loose goods).'),
-              style: TextStyle(fontSize: 13, color: colors.textSecondary),
+          AnimatedSize(
+            duration: Motion.of(context, Motion.medium),
+            curve: Motion.standard,
+            alignment: Alignment.topCenter,
+            child: !track
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _FieldPair(
+                      first: TextFormField(
+                        key: const ValueKey('stock-field'),
+                        controller: controller,
+                        keyboardType: keyboard,
+                        inputFormatters: input,
+                        textInputAction: TextInputAction.next,
+                        style: _valueStyle(colors),
+                        decoration: boxFieldDecoration(
+                          colors,
+                          label: tr('In stock ({unit})', {'unit': unit}),
+                          hint: decimal ? 'e.g. 12.5' : 'e.g. 24',
+                        ),
+                        validator: (v) => parseQty(v ?? '') == null
+                            ? tr('Enter how many you have')
+                            : null,
+                      ),
+                      second: TextFormField(
+                        key: const ValueKey('alert-field'),
+                        controller: alert,
+                        keyboardType: keyboard,
+                        inputFormatters: input,
+                        style: _valueStyle(colors),
+                        decoration: boxFieldDecoration(
+                          colors,
+                          label: tr('Alert me below'),
+                          hint: 'e.g. ${Product.lowStockThreshold}',
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: const ValueKey('shelf-field'),
+            controller: shelf,
+            textCapitalization: TextCapitalization.characters,
+            style: _valueStyle(colors, 17),
+            decoration: boxFieldDecoration(
+              colors,
+              label: tr('Shelf or location'),
+              hint: tr('e.g. Shelf B2'),
             ),
           ),
-          if (track)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 6, 8, 12),
-              child: TextFormField(
-                key: const ValueKey('stock-field'),
-                controller: controller,
-                keyboardType: decimal
-                    ? const TextInputType.numberWithOptions(decimal: true)
-                    : TextInputType.number,
-                inputFormatters: [
-                  decimal
-                      ? FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
-                      : FilteringTextInputFormatter.digitsOnly,
-                ],
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
-                ),
-                decoration: _boxDecoration(
-                  colors,
-                  label: tr('In stock now'),
-                  hint: decimal ? 'e.g. 12.5' : 'e.g. 24',
-                  suffix: unit,
-                ),
-                validator: (v) => parseQty(v ?? '') == null
-                    ? tr('Enter how many you have')
-                    : null,
-              ),
-            ),
-          if (track && expiry != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10, right: 8),
-              child: Align(alignment: Alignment.centerLeft, child: expiry),
-            ),
+          if (track && expiry != null) ...[
+            const SizedBox(height: 10),
+            expiry!,
+          ],
         ],
       ),
     );
   }
 }
 
-/// Wholesale price, MRP, selling by the pack, shelf and description. Closed
-/// until opened, since most products don't need them.
-class _MoreDetailsCard extends StatelessWidget {
-  final bool initiallyOpen;
+/// Wholesale price, MRP, selling by the pack and a description. Each is a
+/// closed row until needed, since most products don't use them.
+class _MoreDetailsCard extends StatefulWidget {
   final String unit;
   final TextEditingController price;
   final TextEditingController wholesale;
@@ -1397,13 +1566,11 @@ class _MoreDetailsCard extends StatelessWidget {
   final String packName;
   final TextEditingController packSize;
   final TextEditingController packPrice;
-  final TextEditingController shelf;
   final TextEditingController description;
   final ValueChanged<bool> onHasPack;
   final ValueChanged<String> onPackName;
 
   const _MoreDetailsCard({
-    required this.initiallyOpen,
     required this.unit,
     required this.price,
     required this.wholesale,
@@ -1412,7 +1579,6 @@ class _MoreDetailsCard extends StatelessWidget {
     required this.packName,
     required this.packSize,
     required this.packPrice,
-    required this.shelf,
     required this.description,
     required this.onHasPack,
     required this.onPackName,
@@ -1422,9 +1588,27 @@ class _MoreDetailsCard extends StatelessWidget {
     'Box', 'Carton', 'Dozen', 'Pack', 'Packet', 'Tray', 'Bundle', 'Sack',
   ];
 
+  @override
+  State<_MoreDetailsCard> createState() => _MoreDetailsCardState();
+}
+
+class _MoreDetailsCardState extends State<_MoreDetailsCard> {
+  // Open from the start when there is something in them.
+  late bool _prices =
+      widget.wholesale.text.isNotEmpty || widget.mrp.text.isNotEmpty;
+  late bool _about = widget.description.text.isNotEmpty;
+
   static final _moneyInput = [
     FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
   ];
+
+  /// What a closed row holds, so it isn't forgotten.
+  String? _note(bool open, List<TextEditingController> fields) {
+    if (open) return null;
+    final text =
+        fields.map((c) => c.text.trim()).where((t) => t.isNotEmpty).join(' · ');
+    return text.isEmpty ? null : text;
+  }
 
   Widget _money(PosColors colors, TextEditingController c, String label,
           {String? hint, Key? key}) =>
@@ -1433,13 +1617,9 @@ class _MoreDetailsCard extends StatelessWidget {
         controller: c,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: _moneyInput,
-        style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          color: colors.textPrimary,
-        ),
-        decoration: _boxDecoration(colors,
-            label: label, hint: hint ?? '0', prefix: 'TZS  '),
+        style: _valueStyle(colors),
+        decoration: boxFieldDecoration(colors,
+            label: label, hint: hint ?? '0', prefix: 'TZS  ', prefixSize: 14),
         validator: (v) {
           if (v == null || v.trim().isEmpty) return null;
           final value = _parseMoney(v);
@@ -1450,172 +1630,192 @@ class _MoreDetailsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final unitText = unitLabel(unit);
+    final unitText = unitLabel(widget.unit);
+    final pack = unitLabel(widget.packName);
     final small = TextStyle(fontSize: 13, color: colors.textSecondary);
-    final heading = TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w700,
-      color: colors.textPrimary,
-    );
+    Widget hint(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 5, 4, 0),
+          child: Text(text, style: small),
+        );
+
     return SectionCard(
-      padding: const EdgeInsets.fromLTRB(18, 4, 10, 4),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          key: const ValueKey('more-details'),
-          initiallyExpanded: initiallyOpen,
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.fromLTRB(0, 0, 8, 16),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          title: Text(
-            tr('More details'),
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: colors.textPrimary,
-            ),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      child: Column(
+        key: const ValueKey('more-details'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardTitle(tr('More details')),
+          _DetailRow(
+            key: const ValueKey('more-prices'),
+            icon: AppIcons.price,
+            title: tr('MRP & wholesale price'),
+            value: _note(_prices, [widget.wholesale, widget.mrp]),
+            trailing: _prices ? AppIcons.up : AppIcons.add,
+            onTap: () => setState(() => _prices = !_prices),
+            child: !_prices
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _money(colors, widget.wholesale,
+                          tr('Wholesale price / {unit}', {'unit': unitText}),
+                          key: const ValueKey('wholesale-field')),
+                      hint(tr('Used when the cart is switched to Wholesale.')),
+                      const SizedBox(height: 10),
+                      _money(colors, widget.mrp,
+                          tr('MRP / {unit}', {'unit': unitText}),
+                          key: const ValueKey('mrp-field')),
+                      hint(tr(
+                          'The price printed on the item, for your reference.')),
+                    ],
+                  ),
           ),
-          subtitle: Text(
-            tr('Wholesale price, selling by the box, shelf, description'),
-            style: small,
-          ),
-          children: [
-            Text(tr('Other prices'), style: heading),
-            const SizedBox(height: 10),
-            _money(colors, wholesale,
-                tr('Wholesale price / {unit}', {'unit': unitText}),
-                key: const ValueKey('wholesale-field')),
-            const SizedBox(height: 4),
-            Text(
-              tr('Used when the cart is switched to Wholesale.'),
-              style: small,
-            ),
-            const SizedBox(height: 12),
-            _money(colors, mrp, tr('MRP / {unit}', {'unit': unitText}),
-                key: const ValueKey('mrp-field')),
-            const SizedBox(height: 4),
-            Text(tr('The price printed on the item, for your reference.'),
-                style: small),
-            const SizedBox(height: 18),
-            SwitchListTile.adaptive(
-              key: const ValueKey('pack-switch'),
-              value: hasPack,
-              onChanged: onHasPack,
-              contentPadding: EdgeInsets.zero,
-              title: Text(tr('Also sold by the box or pack'), style: heading),
-              subtitle: Text(
-                tr('Sell one {unit} or a whole pack. Stock is counted in {unit}.',
-                    {'unit': unitText}),
-                style: small,
-              ),
-            ),
-            if (hasPack) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final name in packNames)
-                    ChoiceChip(
-                      key: ValueKey('pack-name-$name'),
-                      label: Text(unitLabel(name)),
-                      selected: packName == name,
-                      showCheckmark: false,
-                      selectedColor: AppTheme.primaryColor,
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: packName == name
-                            ? Colors.white
-                            : colors.textPrimary,
+          const SizedBox(height: 10),
+          _DetailRow(
+            key: const ValueKey('pack-switch'),
+            icon: AppIcons.products,
+            title: tr('Sell by box or pack'),
+            trailing: widget.hasPack ? AppIcons.close : AppIcons.add,
+            tooltip: widget.hasPack ? tr('Stop selling by the pack') : null,
+            onTap: () => widget.onHasPack(!widget.hasPack),
+            child: !widget.hasPack
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        tr('Sell one {unit} or a whole pack. Stock is counted in {unit}.',
+                            {'unit': unitText}),
+                        style: small,
                       ),
-                      onSelected: (_) => onPackName(name),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final name in _MoreDetailsCard.packNames)
+                            _PackChip(
+                              key: ValueKey('pack-name-$name'),
+                              label: unitLabel(name),
+                              selected: widget.packName == name,
+                              onTap: () => widget.onPackName(name),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const ValueKey('pack-size-field'),
+                        controller: widget.packSize,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: _moneyInput,
+                        style: _valueStyle(colors),
+                        decoration: boxFieldDecoration(
+                          colors,
+                          label: tr('{unit} in one {pack}',
+                              {'unit': unitText, 'pack': pack}),
+                          hint: 'e.g. 24',
+                        ),
+                        validator: (v) {
+                          final n = parseQty(v ?? '');
+                          return n == null || n <= 1
+                              ? tr('Enter how many are in one {pack}',
+                                  {'pack': pack})
+                              : null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      ListenableBuilder(
+                        listenable:
+                            Listenable.merge([widget.price, widget.packSize]),
+                        builder: (context, _) {
+                          final p = _parseMoney(widget.price.text) ?? 0;
+                          final n = parseQty(widget.packSize.text) ?? 0;
+                          final full = p > 0 && n > 1 ? p * n : 0.0;
+                          return _money(
+                            colors,
+                            widget.packPrice,
+                            tr('Price of one {pack}', {'pack': pack}),
+                            hint: full > 0 ? _plain.format(full) : '0',
+                            key: const ValueKey('pack-price-field'),
+                          );
+                        },
+                      ),
+                      hint(tr(
+                          'Leave empty to charge the full price of every {unit}.',
+                          {'unit': unitText})),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 10),
+          _DetailRow(
+            key: const ValueKey('more-description'),
+            icon: AppIcons.note,
+            title: tr('Description'),
+            value: _note(_about, [widget.description]),
+            trailing: _about ? AppIcons.up : AppIcons.add,
+            onTap: () => setState(() => _about = !_about),
+            child: !_about
+                ? null
+                : TextFormField(
+                    key: const ValueKey('description-field'),
+                    controller: widget.description,
+                    minLines: 2,
+                    maxLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: TextStyle(fontSize: 15.5, color: colors.textPrimary),
+                    decoration: boxFieldDecoration(
+                      colors,
+                      hint: tr('Size, colour, how to use…'),
                     ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const ValueKey('pack-size-field'),
-                controller: packSize,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
-                ),
-                decoration: _boxDecoration(
-                  colors,
-                  label: tr('{unit} in one {pack}',
-                      {'unit': unitText, 'pack': unitLabel(packName)}),
-                  hint: 'e.g. 24',
-                ),
-                validator: (v) {
-                  final n = parseQty(v ?? '');
-                  return n == null || n <= 1
-                      ? tr('Enter how many are in one {pack}',
-                          {'pack': unitLabel(packName)})
-                      : null;
-                },
-              ),
-              const SizedBox(height: 12),
-              ListenableBuilder(
-                listenable: Listenable.merge([price, packSize]),
-                builder: (context, _) {
-                  final p = _parseMoney(price.text) ?? 0;
-                  final n = parseQty(packSize.text) ?? 0;
-                  final full = p > 0 && n > 1 ? p * n : 0.0;
-                  return _money(
-                    colors,
-                    packPrice,
-                    tr('Price of one {pack}', {'pack': unitLabel(packName)}),
-                    hint: full > 0 ? _plain.format(full) : '0',
-                    key: const ValueKey('pack-price-field'),
-                  );
-                },
-              ),
-              const SizedBox(height: 4),
-              Text(
-                tr('Leave empty to charge the full price of every {unit}.',
-                    {'unit': unitText}),
-                style: small,
-              ),
-            ],
-            const SizedBox(height: 18),
-            TextFormField(
-              key: const ValueKey('shelf-field'),
-              controller: shelf,
-              textCapitalization: TextCapitalization.characters,
-              style: TextStyle(fontSize: 16, color: colors.textPrimary),
-              decoration: _boxDecoration(
-                colors,
-                label: tr('Shelf or location'),
-                hint: tr('e.g. Shelf B2'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('description-field'),
-              controller: description,
-              minLines: 2,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              style: TextStyle(fontSize: 16, color: colors.textPrimary),
-              decoration: _boxDecoration(
-                colors,
-                label: tr('Description'),
-                hint: tr('Size, colour, how to use…'),
-              ),
-            ),
-          ],
-        ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 }
 
+class _PackChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PackChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.accent : colors.accentSoft,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: selected ? Colors.white : colors.accent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _SaveBar extends StatelessWidget {
   final bool isEdit;
@@ -1643,23 +1843,18 @@ class _SaveBar extends StatelessWidget {
           child: Row(
             children: [
               if (!isEdit) ...[
-                // "Save & new" is the longer label; give it more room.
                 Expanded(
-                  flex: 6,
                   child: AppButton(
                     label: tr('Save & new'),
                     style: AppButtonStyle.secondary,
-                    height: 56,
                     onPressed: onSaveAndNew,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
               ],
               Expanded(
-                flex: isEdit ? 1 : 5,
                 child: AppButton(
                   label: isEdit ? tr('Save changes') : tr('Save'),
-                  height: 56,
                   onPressed: onSave,
                 ),
               ),

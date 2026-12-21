@@ -230,7 +230,7 @@ abstract final class DriveBackup {
     if (files is! List) return const [];
     return [
       for (final f in files.whereType<Map>())
-        if ('${f['name']}'.endsWith('.${BackupService.extension}'))
+        if (BackupService.isBackupName('${f['name']}'))
           DriveFile(
             id: '${f['id']}',
             name: '${f['name']}',
@@ -273,9 +273,8 @@ abstract final class DriveBackup {
   static bool _isOurs(DriveFile f) {
     if (f.shopId != null) return f.shopId == SyncService.shopId;
     if (Businesses.others.isEmpty) return true;
-    final stamp = RegExp(r'\d{4}-\d{2}-\d{2}-\d{4}\..*$');
-    return f.name.replaceFirst(stamp, '') ==
-        BackupService.fileName().replaceFirst(stamp, '');
+    return BackupService.shopInName(f.name) ==
+        BackupService.shopInName(BackupService.fileName());
   }
 
   static Future<void> _rememberEmail(String token) async {

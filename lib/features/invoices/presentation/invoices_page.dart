@@ -107,8 +107,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
                   IconButton(
                     tooltip: tr('Back'),
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 22, color: colors.textPrimary),
+                    icon: Icon(AppIcons.back,
+                        size: 26, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(
@@ -116,7 +116,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: AppSize.pageTitle,
                         fontWeight: FontWeight.w700,
                         color: colors.textPrimary,
                       ),

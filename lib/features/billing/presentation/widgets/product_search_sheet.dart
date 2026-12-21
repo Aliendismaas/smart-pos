@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/ui/motion.dart';
+import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../product/presentation/widgets/product_thumb.dart';
 import '../bloc/billing_bloc.dart';
-import 'quantity_stepper.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
-
-final NumberFormat _money = NumberFormat('#,##0.##');
 
 /// What the cashier chose when the sheet closed.
 enum ProductSearchResult { done, addNewProduct }
@@ -91,11 +89,6 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
     }
   }
 
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() => _query = '');
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
@@ -168,7 +161,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
 
   Widget _buildHeader(PosColors colors) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 8, 8),
+      padding: const EdgeInsets.fromLTRB(20, 6, 16, 8),
       child: Row(
         children: [
           Expanded(
@@ -180,7 +173,6 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
                     color: colors.textPrimary,
                   ),
                 ),
@@ -194,11 +186,11 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
               ],
             ),
           ),
-          IconButton(
-            onPressed: () => Navigator.pop(context, ProductSearchResult.done),
-            icon: const Icon(Icons.close_rounded),
-            color: colors.textSecondary,
+          const SizedBox(width: 8),
+          HeaderAction(
+            icon: AppIcons.close,
             tooltip: tr('Close'),
+            onPressed: () => Navigator.pop(context, ProductSearchResult.done),
           ),
         ],
       ),
@@ -206,41 +198,13 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
   }
 
   Widget _buildSearchField(PosColors colors) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: colors.border),
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: TextField(
+      child: AppSearchField(
         controller: _searchController,
+        hint: tr('Search name or barcode'),
         autofocus: true,
-        textInputAction: TextInputAction.search,
         onChanged: (v) => setState(() => _query = v),
-        style: TextStyle(color: colors.textPrimary, fontSize: 15),
-        decoration: InputDecoration(
-          hintText: tr('Search name or barcode'),
-          hintStyle: TextStyle(color: colors.textSecondary),
-          prefixIcon: Icon(Icons.search_rounded, color: colors.textSecondary),
-          suffixIcon: _query.isEmpty
-              ? null
-              : IconButton(
-                  onPressed: _clearSearch,
-                  icon: const Icon(Icons.cancel_rounded, size: 20),
-                  color: colors.textSecondary,
-                  tooltip: tr('Clear search'),
-                ),
-          filled: true,
-          fillColor: colors.card,
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          border: border,
-          enabledBorder: border,
-          focusedBorder: border.copyWith(
-            borderSide: BorderSide(color: colors.accent, width: 1.5),
-          ),
-        ),
       ),
     );
   }
@@ -260,7 +224,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                 color: colors.accent.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.search_off_rounded,
+              child: Icon(AppIcons.notFound,
                   size: 30, color: colors.accent),
             ),
             const SizedBox(height: 14),
@@ -280,19 +244,14 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
               style: TextStyle(fontSize: 13, color: colors.textSecondary),
             ),
             const SizedBox(height: 16),
-            OutlinedButton.icon(
+            AppButton(
+              label: tr('Add new product'),
+              icon: AppIcons.add,
+              style: AppButtonStyle.tonal,
+              expand: false,
+              height: 46,
               onPressed: () =>
                   Navigator.pop(context, ProductSearchResult.addNewProduct),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: colors.accent,
-                side: BorderSide(color: colors.accent.withValues(alpha: 0.4)),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(tr('Add new product')),
             ),
           ],
         ),
@@ -301,90 +260,158 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
   }
 
   Widget _buildFooter(PosColors colors) {
+    void close() => Navigator.pop(context, ProductSearchResult.done);
     return BlocBuilder<BillingBloc, BillingState>(
       buildWhen: (p, c) => p.cartItems != c.cartItems,
       builder: (context, state) {
         // 1.5 kg of sugar is one item; 3 sodas are three.
         final count = state.cartItems.fold<int>(
             0, (sum, i) => sum + (i.allowsDecimals ? 1 : i.quantity.round()));
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.panel,
-            border: Border(top: BorderSide(color: colors.border)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          count == 0
-                              ? tr('CART IS EMPTY')
-                              : trn(count, 'IN CART · {n} ITEM', 'IN CART · {n} ITEMS'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'TZS ${_money.format(state.totalAmount)}',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: count == 0
+                ? AppButton(
+                    label: tr('Close'),
+                    style: AppButtonStyle.secondary,
+                    onPressed: close,
+                  )
+                : _DoneBar(
+                    // The last ones added, newest in front.
+                    latest: [
+                      for (final i in state.cartItems.reversed.take(3))
+                        i.product,
+                    ],
+                    count: count,
+                    total: state.totalAmount,
+                    onTap: close,
                   ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: () =>
-                          Navigator.pop(context, ProductSearchResult.done),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryColor,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 26),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(count == 0 ? tr('Close') : tr('Done'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700, fontSize: 15)),
-                          if (count > 0) ...[
-                            const SizedBox(width: 8),
-                            const Icon(Icons.check_rounded, size: 20),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Wide button with what is in the cart: pictures, count and total.
+class _DoneBar extends StatelessWidget {
+  final List<Product> latest;
+  final int count;
+  final double total;
+  final VoidCallback onTap;
+
+  const _DoneBar({
+    required this.latest,
+    required this.count,
+    required this.total,
+    required this.onTap,
+  });
+
+  static const double _face = 30;
+  static const double _step = 19;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.primaryColor,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            children: [
+              const SizedBox(width: 6),
+              ExcludeSemantics(
+                child: SizedBox(
+                  width: _face + _step * (latest.length - 1),
+                  height: _face,
+                  child: Stack(
+                    children: [
+                      for (var i = latest.length - 1; i >= 0; i--)
+                        Positioned(
+                          left: i * _step,
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(
+                                color: Colors.white, shape: BoxShape.circle),
+                            child: ClipOval(
+                              child: ProductThumb(
+                                  product: latest[i], size: _face - 4),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('Done'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      trn(count, '{n} item', '{n} items'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.2,
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                constraints: BoxConstraints(
+                    minHeight: 40,
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.46),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatTzs(total),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(AppIcons.check,
+                        size: 18, color: AppTheme.primaryColor),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -408,94 +435,65 @@ class _ProductRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inCart = quantity > 0;
-    final name = product.name.trim();
-    final initial = name.isEmpty ? '?' : name[0].toUpperCase();
+    final price = formatTzs(product.price);
 
     return Material(
-      color: inCart ? colors.accent.withValues(alpha: 0.08) : colors.card,
+      color: colors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: inCart ? colors.accent.withValues(alpha: 0.45) : colors.border,
-        ),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: colors.isDark ? BorderSide(color: colors.border) : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onAdd,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: inCart
-                      ? colors.accent
-                      : colors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: inCart
-                    ? const Icon(Icons.check_rounded,
-                        color: Colors.white, size: 22)
-                    : Text(
-                        initial,
-                        style: TextStyle(
-                          color: colors.accent,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 12),
+              ProductThumb(product: product, size: 46),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       product.name,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        fontSize: 15,
+                        fontSize: 15.5,
+                        height: 1.25,
                         color: colors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          product.unit == Product.defaultUnit
-                              ? 'TZS ${_money.format(product.price)}'
-                              : 'TZS ${_money.format(product.price)} / ${unitLabel(product.unit)}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                        if (product.trackStock) _buildStockChip(),
-                      ],
+                    const SizedBox(height: 3),
+                    Text(
+                      product.unit == Product.defaultUnit
+                          ? price
+                          : '$price / ${unitLabel(product.unit)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
                     ),
+                    if (product.trackStock) _stock(),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 150),
+                duration: Motion.of(context, Motion.fast),
                 child: inCart
-                    ? QuantityStepper(
+                    ? _PillStepper(
                         key: const ValueKey('stepper'),
                         quantity: quantity,
                         colors: colors,
-                        onIncrement: () =>
-                            onQuantityChanged(roundQty(quantity + 1)),
-                        onDecrement: () => onQuantityChanged(
+                        onPlus: () => onQuantityChanged(roundQty(quantity + 1)),
+                        onMinus: () => onQuantityChanged(
                             quantity > 1 ? roundQty(quantity - 1) : 0),
                       )
                     : _AddButton(
@@ -512,32 +510,76 @@ class _ProductRow extends StatelessWidget {
     );
   }
 
-  Widget _buildStockChip() {
-    final Color color;
-    final String text;
-    if (product.isOutOfStock) {
-      color = AppTheme.errorColor;
-      text = tr('Out of stock');
-    } else if (product.isLowStock) {
-      color = const Color(0xFFD97706);
-      text = tr('Low · {stock} left', {'stock': qtyWithUnit(product.stock, product.unit)});
-    } else {
-      color = AppTheme.successColor;
-      text = tr('{stock} in stock', {'stock': qtyWithUnit(product.stock, product.unit)});
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
+  Widget _stock() {
+    final stock = qtyWithUnit(product.stock, product.unit);
+    final (String text, Color color) = product.isOutOfStock
+        ? (tr('Out of stock'), colors.danger)
+        : product.isLowStock
+            ? (tr('Low · {stock} left', {'stock': stock}), colors.warning)
+            : (tr('{stock} in stock', {'stock': stock}), colors.textSecondary);
+    return Padding(
+      padding: const EdgeInsets.only(top: 1),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, color: color),
+      ),
+    );
+  }
+}
+
+/// Quantity in the cart, in a soft coral pill so added rows stand out.
+class _PillStepper extends StatelessWidget {
+  final double quantity;
+  final PosColors colors;
+  final VoidCallback onPlus;
+  final VoidCallback onMinus;
+
+  const _PillStepper({
+    super.key,
+    required this.quantity,
+    required this.colors,
+    required this.onPlus,
+    required this.onMinus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(IconData icon, String tooltip, VoidCallback onTap) => Tooltip(
+          message: tooltip,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: 34,
+              height: 36,
+              child: Icon(icon, size: 17, color: colors.coral),
+            ),
+          ),
+        );
+    return Material(
+      color: colors.coralSoft,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // At 1 the minus takes the product out of the cart.
+          step(AppIcons.minus,
+              quantity > 1 ? tr('One less') : tr('Remove item'), onMinus),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 18),
+            child: RollingCount(
+              value: quantity,
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: colors.coral,
+              ),
+            ),
+          ),
+          step(AppIcons.add, tr('One more'), onPlus),
+        ],
       ),
     );
   }
@@ -560,15 +602,14 @@ class _AddButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: colors.accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: colors.accentSoft,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(Icons.add_rounded, color: colors.accent, size: 22),
+          child: SizedBox.square(
+            dimension: 36,
+            child: Icon(AppIcons.add, color: colors.accent, size: 19),
           ),
         ),
       ),

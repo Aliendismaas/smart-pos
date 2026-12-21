@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/pos_colors.dart';
+import 'app_icons.dart';
 import 'motion.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -20,6 +21,9 @@ enum AppButtonStyle {
 
   /// Red tint with red text, e.g. "Delete account".
   dangerTonal,
+
+  /// Filled coral, for putting something in the cart.
+  coral,
 }
 
 /// Rounded full-width button used across the app.
@@ -72,6 +76,11 @@ class AppButton extends StatelessWidget {
           colors.danger,
           BorderSide.none
         ),
+      AppButtonStyle.coral => (
+          AppTheme.coralColor,
+          Colors.white,
+          BorderSide.none
+        ),
     };
     final disabled = onPressed == null;
 
@@ -103,6 +112,7 @@ class AppButton extends StatelessWidget {
     );
 
     final strong = style == AppButtonStyle.primary ||
+        style == AppButtonStyle.coral ||
         style == AppButtonStyle.danger;
     final button = PressScale(
       enabled: !disabled,
@@ -335,23 +345,31 @@ class _AppSearchFieldState extends State<AppSearchField> {
       autofocus: widget.autofocus,
       onChanged: widget.onChanged,
       textInputAction: TextInputAction.search,
-      style: TextStyle(fontSize: 16, color: colors.textPrimary),
+      style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          letterSpacing: 0,
+          color: colors.textPrimary),
       decoration: InputDecoration(
         hintText: widget.hint,
-        hintStyle: TextStyle(fontSize: 16, color: colors.textMuted),
+        hintStyle: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+            letterSpacing: 0,
+            color: colors.textMuted),
         filled: true,
         fillColor: fill,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(vertical: 15),
         prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 14, right: 8),
-          child: Icon(Icons.search_rounded, color: colors.textMuted, size: 24),
+          padding: const EdgeInsets.only(left: 15, right: 9),
+          child: Icon(AppIcons.search, color: colors.textMuted, size: 21),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 46),
+        prefixIconConstraints: const BoxConstraints(minWidth: 45),
         suffixIcon: _controller.text.isNotEmpty
             ? IconButton(
                 tooltip: tr('Clear search'),
-                icon: Icon(Icons.close_rounded,
+                icon: Icon(AppIcons.close,
                     color: colors.textSecondary, size: 20),
                 onPressed: () {
                   _controller.clear();
@@ -362,7 +380,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
                 ? null
                 : IconButton(
                     tooltip: tr('Scan barcode'),
-                    icon: Icon(Icons.qr_code_scanner_rounded,
+                    icon: Icon(AppIcons.scan,
                         color: colors.accent, size: 22),
                     onPressed: widget.onScan,
                   ),
@@ -397,7 +415,7 @@ class TabHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.page, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.page, 6, 16, 10),
       child: Row(
         children: [
           Expanded(
@@ -407,7 +425,7 @@ class TabHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 26,
+                    fontSize: AppSize.pageTitle,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.4,
                     color: colors.textPrimary,
@@ -415,7 +433,7 @@ class TabHeader extends StatelessWidget {
                 ),
           ),
           for (final action in actions) ...[
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             action,
           ],
         ],
@@ -424,16 +442,20 @@ class TabHeader extends StatelessWidget {
   }
 }
 
-/// Round icon button for [TabHeader]: white, or filled indigo for the main
-/// action ("Add").
+/// Round icon button for [TabHeader]: white, [tonal] (soft indigo), or
+/// filled indigo for the main action ("Add").
 class HeaderAction extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool filled;
+  final bool tonal;
 
   /// Small count shown on the top-right (e.g. alerts).
   final int badge;
+
+  /// Icon colour, when it isn't the usual one (e.g. red to delete).
+  final Color? color;
 
   const HeaderAction({
     super.key,
@@ -441,7 +463,9 @@ class HeaderAction extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.filled = false,
+    this.tonal = false,
     this.badge = 0,
+    this.color,
   });
 
   @override
@@ -453,9 +477,13 @@ class HeaderAction extends StatelessWidget {
         enabled: onPressed != null,
         scale: 0.9,
         builder: (context, onHighlight) => Material(
-          color: filled ? AppTheme.primaryColor : colors.card,
+          color: filled
+              ? AppTheme.primaryColor
+              : tonal
+                  ? colors.accentSoft
+                  : colors.card,
           shape: CircleBorder(
-            side: !filled && colors.isDark
+            side: !filled && !tonal && colors.isDark
                 ? BorderSide(color: colors.border)
                 : BorderSide.none,
           ),
@@ -468,7 +496,12 @@ class HeaderAction extends StatelessWidget {
               height: AppSize.headerAction,
               child: Icon(icon,
                   size: 22,
-                  color: filled ? Colors.white : colors.textPrimary),
+                  color: color ??
+                      (filled
+                          ? Colors.white
+                          : tonal
+                              ? colors.accent
+                              : colors.textPrimary)),
             ),
           ),
         ),

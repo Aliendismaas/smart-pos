@@ -18,7 +18,7 @@
     <!-- Cleartext (http://) is allowed so the app can reach a local test
          server. Turn it off once the API is served over https. -->
     <application
-        android:label="Smart POS"
+        android:label="Trezora"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:usesCleartextTraffic="true">

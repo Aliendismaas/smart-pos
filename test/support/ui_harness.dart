@@ -40,6 +40,8 @@ Future<void> loadAppFonts() async {
     inter.addFont(read('assets/fonts/Inter-$weight.ttf'));
   }
   await inter.load();
+  await (FontLoader('Lucide')..addFont(read('assets/fonts/Lucide.ttf')))
+      .load();
 
   final root = Platform.environment['FLUTTER_ROOT'];
   if (root == null) return;

@@ -168,7 +168,7 @@ class _ShopBadge extends StatelessWidget {
                 ),
               ),
               Text(
-                'Smart POS',
+                'Trezora',
                 maxLines: 1,
                 style: TextStyle(fontSize: 13, color: colors.textSecondary),
               ),
@@ -428,36 +428,11 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = PosColors.of(context);
     final actions = [
-      (
-        Icons.qr_code_scanner_rounded,
-        tr('New sale'),
-        '/scan',
-        colors.accent,
-        colors.accentSoft
-      ),
-      (
-        Icons.add_box_outlined,
-        tr('Add product'),
-        '/products/add',
-        colors.success,
-        colors.successSoft
-      ),
-      (
-        Icons.account_balance_wallet_outlined,
-        tr('Expense'),
-        '/expenses/add',
-        colors.coral,
-        colors.coralSoft
-      ),
-      (
-        Icons.point_of_sale_rounded,
-        tr('End of day'),
-        '/end-of-day',
-        colors.warning,
-        colors.warningSoft
-      ),
+      (AppIcons.barcode, tr('New sale'), '/scan'),
+      (AppIcons.addProduct, tr('Add product'), '/products/add'),
+      (AppIcons.wallet, tr('Expense'), '/expenses/add'),
+      (AppIcons.dayDone, tr('End of day'), '/end-of-day'),
     ];
     // People who can't open a screen get other shortcuts instead.
     final staff = StaffSession.instance;
@@ -466,73 +441,27 @@ class _QuickActions extends StatelessWidget {
       return need != null && !staff.can(need);
     });
     for (final extra in [
-      (
-        Icons.people_alt_outlined,
-        tr('Customers'),
-        '/customers',
-        colors.warning,
-        colors.warningSoft
-      ),
-      (
-        Icons.inventory_2_outlined,
-        tr('Products'),
-        '/products',
-        colors.success,
-        colors.successSoft
-      ),
-      (
-        Icons.receipt_long_rounded,
-        tr('Sales'),
-        '/sales',
-        colors.coral,
-        colors.coralSoft
-      ),
+      (AppIcons.customers, tr('Customers'), '/customers'),
+      (AppIcons.products, tr('Products'), '/products'),
+      (AppIcons.sales, tr('Sales'), '/sales'),
     ]) {
       if (actions.length >= 4) break;
       actions.add(extra);
     }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child: SectionCard(
-                radius: AppRadius.field + 2,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
-                onTap: () => const {'/products', '/sales'}
-                        .contains(actions[i].$3)
-                    ? context.go(actions[i].$3)
-                    : context.push(actions[i].$3),
-                child: Column(
-                  children: [
-                    IconChip(
-                      icon: actions[i].$1,
-                      color: actions[i].$4,
-                      background: actions[i].$5,
-                      size: 44,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      actions[i].$2,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (icon, label, route) in actions)
+          Expanded(
+            child: QuickAction(
+              icon: icon,
+              label: label,
+              onTap: () => const {'/products', '/sales'}.contains(route)
+                  ? context.go(route)
+                  : context.push(route),
             ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

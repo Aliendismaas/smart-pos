@@ -76,8 +76,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                   IconButton(
                     tooltip: tr('Back'),
                     onPressed: _back,
-                    icon: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 22, color: colors.textPrimary),
+                    icon: Icon(AppIcons.back,
+                        size: 26, color: colors.textPrimary),
                   ),
                   Expanded(
                     child: Text(
@@ -85,7 +85,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 26,
+                        fontSize: AppSize.pageTitle,
                         fontWeight: FontWeight.w700,
                         color: colors.textPrimary,
                       ),
@@ -241,7 +241,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   Future<void> _whatsapp(Subscription sub) async {
     final text = tr(
-        'Hello, I have paid for Smart POS. Shop: {shop} ({code}). '
+        'Hello, I have paid for Trezora. Shop: {shop} ({code}). '
         'Payment reference: ',
         {'shop': SyncService.businessName, 'code': sub.shopCode});
     await _open(

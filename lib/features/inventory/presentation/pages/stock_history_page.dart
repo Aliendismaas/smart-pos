@@ -19,7 +19,10 @@ class StockHistoryPage extends StatefulWidget {
   /// Fixed clock for tests.
   final DateTime? now;
 
-  const StockHistoryPage({super.key, this.now});
+  /// Starts with this in the search box.
+  final String search;
+
+  const StockHistoryPage({super.key, this.now, this.search = ''});
 
   @override
   State<StockHistoryPage> createState() => _StockHistoryPageState();
@@ -27,8 +30,15 @@ class StockHistoryPage extends StatefulWidget {
 
 class _StockHistoryPageState extends State<StockHistoryPage> {
   static const _limit = 300;
-  String _query = '';
+  late String _query = widget.search;
+  late final _search = TextEditingController(text: widget.search);
   _Filter _filter = _Filter.all;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   bool _matches(StockEvent e) {
     final ok = switch (_filter) {
@@ -81,6 +91,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                     AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
                 children: [
                   AppSearchField(
+                    controller: _search,
                     hint: tr('Search product'),
                     onChanged: (v) => setState(() => _query = v),
                   ),

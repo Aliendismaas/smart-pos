@@ -220,7 +220,7 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
             ),
           ),
           const SizedBox(height: 12),
-          _DashedCard(
+          DashedCard(
             onTap: () =>
                 Navigator.of(context).pop(const QuickAddResult.moreDetails()),
             child: Row(
@@ -263,71 +263,4 @@ class _QuickAddBodyState extends State<_QuickAddBody> {
       ),
     );
   }
-}
-
-/// Card with a dashed indigo outline, for optional extras.
-class _DashedCard extends StatelessWidget {
-  final Widget child;
-  final VoidCallback onTap;
-
-  const _DashedCard({required this.child, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = PosColors.of(context);
-    return CustomPaint(
-      foregroundPainter: _DashedBorderPainter(
-        color: colors.accent.withValues(alpha: 0.45),
-        radius: AppRadius.field,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.field),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  _DashedBorderPainter({required this.color, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3;
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        (Offset.zero & size).deflate(0.65),
-        Radius.circular(radius),
-      ));
-    const dash = 6.0;
-    const gap = 4.0;
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        canvas.drawPath(
-          metric.extractPath(distance, distance + dash),
-          paint,
-        );
-        distance += dash + gap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter old) =>
-      old.color != color || old.radius != radius;
 }

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/ui/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/ui/motion.dart';
 import '../../../../core/theme/pos_colors.dart';
@@ -97,7 +98,8 @@ class _DashboardPageState extends State<DashboardPage> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+          icon: Icon(AppIcons.back,
+              size: 26, color: colors.textPrimary),
           tooltip: tr('Back'),
           onPressed: () => context.pop(),
         ),

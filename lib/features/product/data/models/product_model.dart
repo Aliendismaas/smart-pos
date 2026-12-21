@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import '../../domain/entities/food_label.dart';
 import '../../domain/entities/product.dart';
 
 part 'product_model.g.dart'; // Hive adapter, kept by hand (see the .g file)
@@ -62,6 +63,14 @@ class ProductModel extends Product {
   @override
   @HiveField(18)
   final String? photoId;
+  @override
+  @HiveField(19)
+  final DateTime? addedAt;
+
+  /// Stored as a map.
+  @override
+  @HiveField(20)
+  final FoodLabel? foodLabel;
 
   /// Fields added later are null for records saved by older versions:
   /// [trackStock] then keeps the old rule (tracked when stock > 0) and the
@@ -86,6 +95,8 @@ class ProductModel extends Product {
     String? shelf,
     String? description,
     this.photoId,
+    this.addedAt,
+    this.foodLabel,
   })  : trackStock = trackStock ?? stock > 0,
         unit = (unit == null || unit.isEmpty) ? Product.defaultUnit : unit,
         costPrice = costPrice ?? 0,
@@ -117,6 +128,8 @@ class ProductModel extends Product {
           shelf: shelf ?? '',
           description: description ?? '',
           photoId: photoId,
+          addedAt: addedAt,
+          foodLabel: foodLabel,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -140,6 +153,8 @@ class ProductModel extends Product {
       shelf: product.shelf,
       description: product.description,
       photoId: product.photoId,
+      addedAt: product.addedAt,
+      foodLabel: product.foodLabel,
     );
   }
 
@@ -164,6 +179,8 @@ class ProductModel extends Product {
       shelf: shelf,
       description: description,
       photoId: photoId,
+      addedAt: addedAt,
+      foodLabel: foodLabel,
     );
   }
 }

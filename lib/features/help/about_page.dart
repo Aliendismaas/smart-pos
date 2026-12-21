@@ -32,15 +32,18 @@ class _AboutPageState extends State<AboutPage> {
     });
   }
 
-  void _licences() => showLicensePage(
-        context: context,
-        applicationName: AppInfo.name,
-        applicationVersion: _version,
-        applicationIcon: Padding(
-          padding: const EdgeInsets.all(12),
-          child: _logo(56),
-        ),
-      );
+  void _licences() {
+    AppIcons.listLicence();
+    showLicensePage(
+      context: context,
+      applicationName: AppInfo.name,
+      applicationVersion: _version,
+      applicationIcon: Padding(
+        padding: const EdgeInsets.all(12),
+        child: _logo(56),
+      ),
+    );
+  }
 
   Widget _logo(double size) => ClipRRect(
         borderRadius: BorderRadius.circular(size * 0.24),
@@ -147,7 +150,7 @@ class _AboutPageState extends State<AboutPage> {
                     child: Text(
                       tr('Your sales, products and customers are kept on this '
                           'phone. With an online account they are also kept '
-                          'on the Smart POS server, so your other phones can '
+                          'on the Trezora server, so your other phones can '
                           'show them and nothing is lost with this one.'),
                       style: TextStyle(
                           fontSize: 14.5,

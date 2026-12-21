@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/billing/presentation/pages/scan_page.dart';
 import '../../features/product/presentation/pages/product_list_page.dart';
+import '../../features/product/presentation/pages/food_label_page.dart';
 import '../../features/product/presentation/pages/product_form_page.dart';
+import '../../features/product/presentation/pages/product_page.dart';
 import '../../features/product/presentation/pages/print_labels_page.dart';
 import '../../features/shop/presentation/pages/receipt_look_page.dart';
 import '../../features/shop/presentation/pages/shop_details_page.dart';
@@ -393,6 +395,27 @@ GoRouter buildAppRouter({
         ),
       ),
       GoRoute(
+        path: '/products/view/:id',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: ProductPage(
+            id: state.pathParameters['id']!,
+            product: state.extra as Product?,
+          ),
+        ),
+        routes: [
+          GoRoute(
+            path: 'food',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: FoodLabelPage(id: state.pathParameters['id']!),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
         path: '/products/edit/:id',
         pageBuilder: (context, state) {
           // Opened from a list the product comes along; otherwise (e.g.
@@ -673,7 +696,8 @@ GoRouter buildAppRouter({
             pageBuilder: (context, state) => _slideFade(
               context: context,
               state: state,
-              child: const StockHistoryPage(),
+              child: StockHistoryPage(
+                  search: state.uri.queryParameters['q'] ?? ''),
             ),
           ),
           GoRoute(

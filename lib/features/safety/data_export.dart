@@ -63,7 +63,7 @@ abstract final class DataExport {
       ExportPeriod.thisYear => '${today.year}',
       ExportPeriod.all => DateFormat('yyyy-MM-dd').format(today),
     };
-    return 'smart-pos-$tag.xlsx';
+    return 'trezora-$tag.xlsx';
   }
 
   /// Products, customers and suppliers are always complete; the rest is

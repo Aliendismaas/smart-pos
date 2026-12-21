@@ -62,7 +62,7 @@ class _SplashPageState extends State<SplashPage>
             image: SplashPage.image,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            semanticLabel: 'Smart POS',
+            semanticLabel: 'Trezora',
           ),
           Positioned(
             left: 0,

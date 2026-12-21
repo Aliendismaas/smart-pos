@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../features/expenses/data/models/expense_model.dart';
 import '../../features/expenses/domain/entities/expense.dart';
 import '../../features/product/data/models/product_model.dart';
+import '../../features/product/domain/entities/food_label.dart';
 import '../../features/product/domain/entities/product.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_transaction_model.dart';
@@ -124,6 +125,8 @@ Map<String, dynamic> productToSync(Product p, {double? stockDelta}) => {
       'shelf': p.shelf,
       'description': p.description,
       'photo': p.photoId,
+      'added_at': p.addedAt?.toIso8601String(),
+      'food_label': p.foodLabel?.toMap(),
       if (stockDelta != null) 'stock_delta': stockDelta,
     };
 
@@ -184,6 +187,11 @@ class _ProductsSync extends SyncCollection {
         packPrice: _num(data['pack_price']),
         shelf: _str(data['shelf']),
         description: _str(data['description']),
+        // Older servers don't send these.
+        addedAt: DateTime.tryParse(_str(data['added_at'])) ?? local?.addedAt,
+        foodLabel: data.containsKey('food_label')
+            ? FoodLabel.fromMap(data['food_label'])
+            : local?.foodLabel,
       ),
     );
   }

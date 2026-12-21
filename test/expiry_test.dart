@@ -559,7 +559,7 @@ void main() {
 
         // The hub counts the batch inside the 30 days.
         await see(tester, find.byKey(const ValueKey('expiry-dates')));
-        expect(find.text('0 expired · 1 expiring soon'), findsOneWidget);
+        expect(find.text('1 soon'), findsOneWidget);
         expectNoOverflow(tester, 'hub');
       });
 
@@ -684,7 +684,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), 'Yoghurt');
       await tester.enterText(find.byType(TextFormField).at(1), '1500');
-      await tap(tester, find.text('Track stock'));
+      await tap(tester, find.byKey(const ValueKey('track-stock')));
       await see(tester, find.byKey(const ValueKey('stock-field')));
       await tester.enterText(find.byKey(const ValueKey('stock-field')), '30');
       await tester.pumpAndSettle();

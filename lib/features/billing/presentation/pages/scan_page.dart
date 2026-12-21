@@ -286,8 +286,8 @@ class _ScanPageState extends State<ScanPage> {
               children: [
                 IconButton(
                   tooltip: tr('Back'),
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      color: Colors.white, size: 22),
+                  icon: const Icon(AppIcons.back,
+                      color: Colors.white, size: 26),
                   onPressed: () =>
                       context.canPop() ? context.pop() : context.go('/home'),
                 ),
@@ -297,7 +297,7 @@ class _ScanPageState extends State<ScanPage> {
                     maxLines: 1,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 24,
+                      fontSize: AppSize.pageTitle,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                     ),

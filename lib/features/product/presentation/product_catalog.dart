@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/sync/sync_collections.dart';
+import '../../../core/widgets/ui/app_icons.dart';
 import '../domain/entities/product.dart';
 import 'photo_tools.dart';
 import '../../../core/l10n/l10n.dart';
@@ -21,13 +22,13 @@ class ProductUnit {
   final String? tag;
   final IconData icon;
 
-  const ProductUnit(this.name, {this.tag, this.icon = Icons.tag_rounded});
+  const ProductUnit(this.name, {this.tag, this.icon = AppIcons.number});
 }
 
-const _weight = Icons.scale_outlined;
-const _liquid = Icons.water_drop_outlined;
-const _pack = Icons.inventory_2_outlined;
-const _length = Icons.straighten_rounded;
+const _weight = AppIcons.weight;
+const _liquid = AppIcons.liquid;
+const _pack = AppIcons.products;
+const _length = AppIcons.length;
 
 /// Units offered in the "Sold by" picker, most common first.
 const builtInUnits = [
@@ -44,13 +45,13 @@ const builtInUnits = [
   ProductUnit('Bottle', icon: _liquid),
   ProductUnit('Can', icon: _pack),
   ProductUnit('Tin', icon: _pack),
-  ProductUnit('Bag', icon: Icons.shopping_bag_outlined),
-  ProductUnit('Sack', tag: 'gunia', icon: Icons.shopping_bag_outlined),
+  ProductUnit('Bag', icon: AppIcons.bag),
+  ProductUnit('Sack', tag: 'gunia', icon: AppIcons.bag),
   ProductUnit('Bundle', icon: _pack),
   ProductUnit('Tray', icon: _pack),
   ProductUnit('Roll', icon: _pack),
   ProductUnit('Metre', tag: 'm', icon: _length),
-  ProductUnit('Hour', tag: 'hr', icon: Icons.schedule_rounded),
+  ProductUnit('Hour', tag: 'hr', icon: AppIcons.clock),
   ProductUnit('Service', icon: Icons.handyman_outlined),
 ];
 
@@ -85,7 +86,7 @@ class ProductCatalogPrefs {
     final extra = <ProductUnit>[];
     for (final name in [..._list(_unitsKey), ...products.map((p) => p.unit)]) {
       if (name.trim().isEmpty || !names.add(name.toLowerCase())) continue;
-      extra.add(ProductUnit(name, icon: Icons.label_outline_rounded));
+      extra.add(ProductUnit(name, icon: AppIcons.price));
     }
     return [...builtInUnits, ...extra];
   }

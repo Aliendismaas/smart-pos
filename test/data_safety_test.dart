@@ -387,7 +387,7 @@ void main() {
       expect(sold(ExportPeriod.thisYear), 2);
       expect(sold(ExportPeriod.all), 3);
       expect(DataExport.fileName(ExportPeriod.lastMonth, now: now),
-          'smart-pos-2026-11.xlsx');
+          'trezora-2026-11.xlsx');
       for (final s in DataExport.sheets(ExportPeriod.all, now: now)) {
         for (final r in s.rows) {
           expect(r.length, s.header.length, reason: s.name);
@@ -453,7 +453,7 @@ void main() {
     });
 
     tearDown(() async {
-      SyncService.deviceName = 'Smart POS phone';
+      SyncService.deviceName = 'Trezora phone';
       await a.destroy();
       await b.destroy();
     });
@@ -791,7 +791,7 @@ void main() {
             scrollable: find.byType(Scrollable).first);
         expectNoOverflow(tester, 'export end');
         await tap(tester, find.widgetWithText(AppButton, 'Share or send'));
-        expect(sent, ['smart-pos-${DateTime.now().year}.xlsx']);
+        expect(sent, ['trezora-${DateTime.now().year}.xlsx']);
         expect(logged(ActivityKind.dataExported).subject, 'This year');
         await finish(tester);
       });

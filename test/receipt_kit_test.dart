@@ -7,6 +7,7 @@ import 'package:billing_app/core/services/receipt_doc.dart';
 import 'package:billing_app/core/services/receipt_pdf_service.dart';
 import 'package:billing_app/core/sync/sync_collections.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/core/utils/printer_helper.dart';
 import 'package:billing_app/core/utils/whatsapp.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
@@ -563,7 +564,7 @@ void main() {
             find.byKey(const ValueKey('charge-amount')), '2,000');
         await tester.pumpAndSettle();
         await screenshot(tester, shot, 'charge_sheet_${c.name}');
-        await tap(tester, find.text('Add charge'));
+        await tap(tester, find.widgetWithText(AppButton, 'Add charge'));
         expect(billing.state.charges, const [SaleCharge('Delivery', 2000)]);
 
         // A charge in the cashier's own words.
@@ -576,7 +577,7 @@ void main() {
             find.byKey(const ValueKey('charge-amount')), '500');
         await tester.pumpAndSettle();
         expectNoOverflow(tester, 'own charge');
-        await tap(tester, find.text('Add charge'));
+        await tap(tester, find.widgetWithText(AppButton, 'Add charge'));
         expect(billing.state.totalAmount, 12500);
         expectNoOverflow(tester, 'cart with charges');
         await scrollTo(tester, find.byKey(const ValueKey('charge-row-1')));

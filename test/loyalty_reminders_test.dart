@@ -1032,7 +1032,7 @@ void main() {
         await see(tester, find.text('Points used (30)'));
         expectNoOverflow(tester, 'checkout');
         await screenshot(tester, shot, 'points_checkout_${c.name}');
-        await tester.tap(find.textContaining('Collect').last);
+        await tester.tap(find.textContaining('· Save').last);
         await tester.pump();
         await tester.pump(const Duration(seconds: 4));
         await tester.pumpAndSettle();
