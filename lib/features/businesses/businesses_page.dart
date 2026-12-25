@@ -12,10 +12,14 @@ import '../inventory/presentation/widgets/inventory_widgets.dart';
 import '../subscription/subscription.dart';
 import '../subscription/subscription_banner.dart';
 import 'business_choice.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+
+part 'businesses_desktop.dart';
 
 /// The owner's businesses: switch between them or add one.
 /// Route: /businesses.
-class BusinessesPage extends StatefulWidget {
+class BusinessesPage extends StatefulWidget implements DesktopLayout {
   const BusinessesPage({super.key});
 
   @override
@@ -112,6 +116,7 @@ class _BusinessesPageState extends State<BusinessesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopBusinesses(this);
     final colors = PosColors.of(context);
     final rows = _rows;
     return Scaffold(
@@ -212,59 +217,9 @@ class _BusinessCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final online = row.online;
-    final waiting = row.phone?.waiting ?? 0;
-    // The open one knows its own subscription, also offline.
-    final status = row.open
-        ? subscriptionSummary(SubscriptionStore.current.value)
-        : online == null || online.deleteAfter != null
-            ? ''
-            : businessStatus(online);
-    final details = [
-      if (row.code case final String code when code.isNotEmpty) code,
-      if (status.isNotEmpty) status,
-    ].join('\n');
-    final stopped = online != null &&
-        const {'grace', 'expired', 'suspended'}.contains(online.status);
-
-    final tags = [
-      if (row.open)
-        StatusTag(
-          label: tr('Open now'),
-          icon: Icons.check_circle_rounded,
-          color: colors.success,
-          background: colors.successSoft,
-        ),
-      if (online?.deleteAfter case final DateTime date)
-        StatusTag(
-          label: tr(
-              'Deletion: {date}', {'date': DateFormat('d MMM').format(date)}),
-          icon: Icons.delete_outline_rounded,
-          color: colors.danger,
-          background: colors.dangerSoft,
-        ),
-      if (row.phone == null)
-        StatusTag(
-          label: tr('Not on this phone'),
-          icon: Icons.cloud_download_outlined,
-          color: colors.accent,
-          background: colors.accentSoft,
-        )
-      else if (!row.phone!.signedIn)
-        StatusTag(
-          label: tr('Signed out'),
-          icon: Icons.logout_rounded,
-          color: colors.warning,
-          background: colors.warningSoft,
-        ),
-      if (!row.open && waiting > 0)
-        StatusTag(
-          label: trn(waiting, '{n} change not sent', '{n} changes not sent'),
-          icon: Icons.outbox_outlined,
-          color: colors.warning,
-          background: colors.warningSoft,
-        ),
-    ];
+    final details = _details(row);
+    final stopped = _stopped(row);
+    final tags = _tags(colors, row);
 
     return Semantics(
       selected: row.open,
@@ -337,4 +292,70 @@ class _BusinessCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The business's code and subscription, one per line.
+String _details(_Row row) {
+  final online = row.online;
+  // The open one knows its own subscription, also offline.
+  final status = row.open
+      ? subscriptionSummary(SubscriptionStore.current.value)
+      : online == null || online.deleteAfter != null
+          ? ''
+          : businessStatus(online);
+  return [
+    if (row.code case final String code when code.isNotEmpty) code,
+    if (status.isNotEmpty) status,
+  ].join('\n');
+}
+
+/// Its subscription has run out: shown in red.
+bool _stopped(_Row row) {
+  final online = row.online;
+  return online != null &&
+      const {'grace', 'expired', 'suspended'}.contains(online.status);
+}
+
+/// Open now, signed out, being deleted, changes not sent.
+List<Widget> _tags(PosColors colors, _Row row) {
+  final online = row.online;
+  final waiting = row.phone?.waiting ?? 0;
+    return [
+      if (row.open)
+        StatusTag(
+          label: tr('Open now'),
+          icon: Icons.check_circle_rounded,
+          color: colors.success,
+          background: colors.successSoft,
+        ),
+      if (online?.deleteAfter case final DateTime date)
+        StatusTag(
+          label: tr(
+              'Deletion: {date}', {'date': DateFormat('d MMM').format(date)}),
+          icon: Icons.delete_outline_rounded,
+          color: colors.danger,
+          background: colors.dangerSoft,
+        ),
+      if (row.phone == null)
+        StatusTag(
+          label: tr('Not on this phone'),
+          icon: Icons.cloud_download_outlined,
+          color: colors.accent,
+          background: colors.accentSoft,
+        )
+      else if (!row.phone!.signedIn)
+        StatusTag(
+          label: tr('Signed out'),
+          icon: Icons.logout_rounded,
+          color: colors.warning,
+          background: colors.warningSoft,
+        ),
+      if (!row.open && waiting > 0)
+        StatusTag(
+          label: trn(waiting, '{n} change not sent', '{n} changes not sent'),
+          icon: Icons.outbox_outlined,
+          color: colors.warning,
+          background: colors.warningSoft,
+        ),
+    ];
 }

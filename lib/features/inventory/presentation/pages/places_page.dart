@@ -8,6 +8,11 @@ import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../domain/stock_places.dart';
@@ -15,6 +20,8 @@ import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
 import 'move_stock_page.dart';
+
+part 'places_desktop.dart';
 
 /// Asks for a place's name until it is one no other place has.
 Future<String?> _askName(BuildContext context, {StockPlace? place}) async {
@@ -46,7 +53,7 @@ Future<String?> _askName(BuildContext context, {StockPlace? place}) async {
 
 /// The shop and every other place stock is kept, with what is in each.
 /// Route: /inventory/places.
-class PlacesPage extends StatelessWidget {
+class PlacesPage extends StatelessWidget implements DesktopLayout {
   const PlacesPage({super.key});
 
   Future<void> _add(BuildContext context) async {
@@ -60,6 +67,9 @@ class PlacesPage extends StatelessWidget {
     final colors = PosColors.of(context);
     final products = context.select((ProductBloc b) => b.state.products);
     final book = context.watch<InventoryCubit>().state.book;
+    if (DesktopScope.of(context)) {
+      return _DesktopPlaces(page: this, book: book, products: products);
+    }
 
     Widget tile(StockPlace? place) {
       final stock = book.stockIn(place?.id, products);
@@ -154,7 +164,7 @@ class PlacesPage extends StatelessWidget {
 
 /// What is in one place. Route: /inventory/places/:id ('shop' for the
 /// shop).
-class PlacePage extends StatefulWidget {
+class PlacePage extends StatefulWidget implements DesktopLayout {
   final String placeId;
 
   const PlacePage({super.key, required this.placeId});
@@ -165,6 +175,15 @@ class PlacePage extends StatefulWidget {
 
 class _PlacePageState extends State<PlacePage> {
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _searchChanged() => setState(() => _query = _search.text);
 
   Future<void> _more(StockPlace place, bool empty) async {
     final action = await showAppSheet<String>(
@@ -194,22 +213,31 @@ class _PlacePageState extends State<PlacePage> {
       },
     );
     if (!mounted) return;
-    final cubit = context.read<InventoryCubit>();
     if (action == 'rename') {
-      final name = await _askName(context, place: place);
-      if (name != null) await cubit.renamePlace(place, name);
+      await _rename(place);
     } else if (action == 'remove') {
-      final yes = await showConfirmSheet(
-        context: context,
-        title: tr('Remove {name}?', {'name': place.name}),
-        message: tr('Its past stock changes stay in the history.'),
-        keepLabel: tr('Keep it'),
-        actionLabel: tr('Remove'),
-      );
-      if (!yes || !mounted) return;
-      context.canPop() ? context.pop() : context.go('/inventory/places');
-      await cubit.deletePlace(place);
+      await _remove(place);
     }
+  }
+
+  Future<void> _rename(StockPlace place) async {
+    final cubit = context.read<InventoryCubit>();
+    final name = await _askName(context, place: place);
+    if (name != null) await cubit.renamePlace(place, name);
+  }
+
+  Future<void> _remove(StockPlace place) async {
+    final cubit = context.read<InventoryCubit>();
+    final yes = await showConfirmSheet(
+      context: context,
+      title: tr('Remove {name}?', {'name': place.name}),
+      message: tr('Its past stock changes stay in the history.'),
+      keepLabel: tr('Keep it'),
+      actionLabel: tr('Remove'),
+    );
+    if (!yes || !mounted) return;
+    context.canPop() ? context.pop() : context.go('/inventory/places');
+    await cubit.deletePlace(place);
   }
 
   @override
@@ -249,6 +277,15 @@ class _PlacePageState extends State<PlacePage> {
         .toList();
     final value =
         stock.fold(0.0, (sum, s) => sum + s.quantity * s.product.costPrice);
+    if (DesktopScope.of(context)) {
+      return _DesktopPlace(
+          state: this,
+          place: place,
+          book: book,
+          stock: stock,
+          shown: shown,
+          value: value);
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

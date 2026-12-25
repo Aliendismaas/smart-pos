@@ -170,7 +170,7 @@ class Onboarding {
   static const doneKey = 'onboarding_done';
   static const checklistHiddenKey = 'setup_checklist_hidden';
 
-  static Box? get _settings => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _settings => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 
@@ -179,11 +179,11 @@ class Onboarding {
   static bool get needed {
     final settings = _settings;
     if (settings == null || settings.get(doneKey) == true) return false;
-    final hasShop = Hive.isBoxOpen(HiveDatabase.shopBoxName) &&
+    final hasShop = HiveDatabase.isOpen(HiveDatabase.shopBoxName) &&
         HiveDatabase.shopBox.isNotEmpty;
-    final hasProducts = Hive.isBoxOpen(HiveDatabase.productBoxName) &&
+    final hasProducts = HiveDatabase.isOpen(HiveDatabase.productBoxName) &&
         HiveDatabase.productBox.isNotEmpty;
-    final hasSales = Hive.isBoxOpen(HiveDatabase.salesBoxName) &&
+    final hasSales = HiveDatabase.isOpen(HiveDatabase.salesBoxName) &&
         HiveDatabase.salesBox.isNotEmpty;
     return !hasShop && !hasProducts && !hasSales;
   }

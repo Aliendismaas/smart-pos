@@ -1,7 +1,9 @@
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
@@ -12,10 +14,16 @@ import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../bloc/printer_bloc.dart';
 import '../bloc/printer_event.dart';
 import '../bloc/printer_state.dart';
+import '../../../../core/data/hive_database.dart';
+import '../../../../core/services/receipt_doc.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+
+part 'printer_desktop.dart';
 
 /// Choose, test and forget the Bluetooth receipt printer.
 /// Route: /settings.
-class PrinterPage extends StatefulWidget {
+class PrinterPage extends StatefulWidget implements DesktopLayout {
   const PrinterPage({super.key});
 
   @override
@@ -26,7 +34,8 @@ class _PrinterPageState extends State<PrinterPage> {
   @override
   void initState() {
     super.initState();
-    context.read<PrinterBloc>().add(InitPrinterEvent());
+    // Computers print through the system print window: no Bluetooth.
+    if (!onComputer) context.read<PrinterBloc>().add(InitPrinterEvent());
   }
 
   void _add(PrinterEvent event) => context.read<PrinterBloc>().add(event);
@@ -62,6 +71,7 @@ class _PrinterPageState extends State<PrinterPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return const _DesktopPrinter();
     final colors = PosColors.of(context);
     context.watch<ShopBloc>();
     return Scaffold(
@@ -72,7 +82,21 @@ class _PrinterPageState extends State<PrinterPage> {
           children: [
             InventoryHeader(title: tr('Receipt printer')),
             Expanded(
-              child: BlocConsumer<PrinterBloc, PrinterState>(
+              child: onComputer
+                  ? Center(
+                      child: EmptyState(
+                        icon: Icons.print_outlined,
+                        title: onWindows
+                            ? tr('Printing from this computer')
+                            : tr('Printing from a browser'),
+                        message: onWindows
+                            ? tr('Receipts open in the Windows print window. '
+                                'Choose any printer this computer has.')
+                            : tr('Receipts open in the browser\'s print '
+                                'window. Choose any printer this computer has.'),
+                      ),
+                    )
+                  : BlocConsumer<PrinterBloc, PrinterState>(
                 listenWhen: (p, c) => p.status != c.status,
                 listener: _said,
                 builder: (context, state) => _body(colors, state),

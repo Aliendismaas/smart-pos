@@ -6,6 +6,7 @@ import 'package:billing_app/core/l10n/l10n.dart';
 import 'package:billing_app/core/services/google_auth.dart';
 import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/utils/on_web.dart';
 import 'package:billing_app/features/expenses/data/models/expense_model.dart';
 import 'package:billing_app/features/onboarding/onboarding.dart';
 import 'package:billing_app/features/product/data/models/product_model.dart';
@@ -210,6 +211,28 @@ void main() {
       // A brand-new install does set-up first.
       await HiveDatabase.settingsBox.delete(Onboarding.doneKey);
       expect(AccessGate.redirect(Uri.parse('/home')), isNull);
+    });
+
+    test('in a browser any page may be opened first', () async {
+      onWeb = true;
+      addTearDown(() => onWeb = false);
+      await HiveDatabase.settingsBox.delete(Onboarding.doneKey);
+      expect(AccessGate.redirect(Uri.parse('/products')), '/welcome');
+      expect(AccessGate.redirect(Uri.parse('/account')), isNull);
+
+      // Signed in, with no products yet: no more welcome page.
+      server.accounts['asha@example.com'] = {
+        'tenant': 't1',
+        'name': 'Asha',
+        'business': 'Duka la Asha',
+        'password': 'secret12',
+      };
+      await SyncService.connect(
+          serverUrl: 'http://pos.test',
+          email: 'asha@example.com',
+          password: 'secret12');
+      await HiveDatabase.settingsBox.delete(Onboarding.doneKey);
+      expect(AccessGate.redirect(Uri.parse('/products')), isNull);
     });
 
     test('signed in: selling stops only after the grace days', () async {

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../loyalty/loyalty.dart';
@@ -19,9 +21,16 @@ import '../widgets/customer_sheets.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../help/tips.dart';
 import '../../../inventory/presentation/widgets/stock_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'customers_desktop.dart';
 
 /// Everyone the shop sells to, and how much is owed in total.
-class CustomersPage extends StatefulWidget {
+class CustomersPage extends StatefulWidget implements DesktopLayout {
   const CustomersPage({super.key});
 
   @override
@@ -31,6 +40,17 @@ class CustomersPage extends StatefulWidget {
 class _CustomersPageState extends State<CustomersPage> {
   String _query = '';
   bool _owingOnly = false;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _set(VoidCallback change) => setState(change);
 
   Future<void> _add() async {
     final created = await showCustomerForm(
@@ -48,6 +68,7 @@ class _CustomersPageState extends State<CustomersPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopCustomers(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,
@@ -218,7 +239,7 @@ class _CustomersPageState extends State<CustomersPage> {
 }
 
 /// Opens with [customerId]; shows a message when it no longer exists.
-class CustomerPage extends StatelessWidget {
+class CustomerPage extends StatelessWidget implements DesktopLayout {
   final String customerId;
 
   /// Fixed clock for tests.
@@ -271,7 +292,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('Back'),
-            onPressed: () => context.pop(),
+            onPressed: () => context.goBack('/manage'),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),
@@ -478,6 +499,16 @@ class _CustomerView extends StatelessWidget {
             ),
           ),
     ]..sort((a, b) => b.time.compareTo(a.time));
+    if (DesktopScope.of(context)) {
+      return _DesktopCustomer(
+        view: this,
+        rules: rules,
+        points: points,
+        history: [for (final h in history) h.row],
+        late: late,
+        canGive: canGive,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

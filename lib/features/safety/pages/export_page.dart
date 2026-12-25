@@ -2,9 +2,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/data/app_files.dart';
+import '../../../core/utils/on_web.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/services/xlsx.dart';
 import '../../../core/theme/app_theme.dart';
@@ -13,6 +16,10 @@ import '../../../core/widgets/ui/app_ui.dart';
 import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../activity_log.dart';
 import '../data_export.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+
+part 'export_desktop.dart';
 
 /// Where an exported file goes (replaced in tests).
 abstract final class ExportFiles {
@@ -33,16 +40,23 @@ abstract final class ExportFiles {
     return result.status != ShareResultStatus.dismissed;
   }
 
-  static Future<bool> _save(Uint8List bytes, String name) async =>
-      await FilePicker.saveFile(
-          dialogTitle: tr('Save to this phone'),
-          fileName: name,
-          bytes: bytes) !=
-      null;
+  static Future<bool> _save(Uint8List bytes, String name) async {
+    if (onWeb) {
+      await AppFiles.download(bytes, name, Xlsx.mimeType);
+      return true;
+    }
+    return await FilePicker.saveFile(
+            dialogTitle: onWindows
+                ? tr('Save to this computer')
+                : tr('Save to this phone'),
+            fileName: name,
+            bytes: bytes) !=
+        null;
+  }
 }
 
 /// The shop's records as an Excel file. Route: /export.
-class ExportPage extends StatefulWidget {
+class ExportPage extends StatefulWidget implements DesktopLayout {
   const ExportPage({super.key});
 
   @override
@@ -52,6 +66,15 @@ class ExportPage extends StatefulWidget {
 class _ExportPageState extends State<ExportPage> {
   ExportPeriod _period = ExportPeriod.thisMonth;
   bool _busy = false;
+
+  void _set(VoidCallback change) => setState(change);
+
+  /// The button that saves the file here.
+  String get _saveLabel => onWeb
+      ? (_busy ? tr('Please wait…') : tr('Download'))
+      : onWindows
+          ? tr('Save to this computer')
+          : tr('Save to this phone');
 
   void _snack(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
@@ -84,6 +107,7 @@ class _ExportPageState extends State<ExportPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopExport(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,
@@ -128,38 +152,7 @@ class _ExportPageState extends State<ExportPage> {
                   ),
                   SectionTitle(tr('What is in the file')),
                   MenuGroup(children: [
-                    for (final (icon, title, text) in [
-                      (
-                        Icons.receipt_long_outlined,
-                        tr('Sales'),
-                        tr('Every sale and refund, and each item sold')
-                      ),
-                      (
-                        Icons.inventory_2_outlined,
-                        tr('Products'),
-                        tr('All products with prices, stock and its value')
-                      ),
-                      (
-                        Icons.warehouse_outlined,
-                        tr('Stock changes'),
-                        tr('Deliveries, counts and write-offs')
-                      ),
-                      (
-                        Icons.account_balance_wallet_outlined,
-                        tr('Expenses'),
-                        tr('What was spent and how it was paid')
-                      ),
-                      (
-                        Icons.people_alt_outlined,
-                        tr('Customers'),
-                        tr('What each one owes, and their payments')
-                      ),
-                      (
-                        Icons.description_outlined,
-                        tr('Invoices'),
-                        tr('Invoices and estimates with what is left to pay')
-                      ),
-                    ])
+                    for (final (icon, title, text) in _exportContents())
                       MenuTile(
                           icon: icon,
                           title: title,
@@ -167,16 +160,21 @@ class _ExportPageState extends State<ExportPage> {
                           showChevron: false),
                   ]),
                   const SizedBox(height: AppSpacing.lg),
+                  if (!onComputer) ...[
+                    AppButton(
+                      label: _busy ? tr('Please wait…') : tr('Share or send'),
+                      icon: Icons.share_outlined,
+                      onPressed:
+                          _busy ? null : () => _export(ExportFiles.share),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   AppButton(
-                    label: _busy ? tr('Please wait…') : tr('Share or send'),
-                    icon: Icons.share_outlined,
-                    onPressed: _busy ? null : () => _export(ExportFiles.share),
-                  ),
-                  const SizedBox(height: 10),
-                  AppButton(
-                    label: tr('Save to this phone'),
+                    label: _saveLabel,
                     icon: Icons.download_rounded,
-                    style: AppButtonStyle.secondary,
+                    style: onComputer
+                        ? AppButtonStyle.primary
+                        : AppButtonStyle.secondary,
                     onPressed: _busy ? null : () => _export(ExportFiles.save),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -196,3 +194,37 @@ class _ExportPageState extends State<ExportPage> {
     );
   }
 }
+
+/// What the file holds, a page each: icon, title, what is on it.
+List<(IconData, String, String)> _exportContents() => [
+      (
+        Icons.receipt_long_outlined,
+        tr('Sales'),
+        tr('Every sale and refund, and each item sold')
+      ),
+      (
+        Icons.inventory_2_outlined,
+        tr('Products'),
+        tr('All products with prices, stock and its value')
+      ),
+      (
+        Icons.warehouse_outlined,
+        tr('Stock changes'),
+        tr('Deliveries, counts and write-offs')
+      ),
+      (
+        Icons.account_balance_wallet_outlined,
+        tr('Expenses'),
+        tr('What was spent and how it was paid')
+      ),
+      (
+        Icons.people_alt_outlined,
+        tr('Customers'),
+        tr('What each one owes, and their payments')
+      ),
+      (
+        Icons.description_outlined,
+        tr('Invoices'),
+        tr('Invoices and estimates with what is left to pay')
+      ),
+    ];

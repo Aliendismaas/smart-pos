@@ -24,7 +24,7 @@ abstract final class ExpiryWarning {
   static const choices = [7, 14, 30, 60, 90];
   static const _default = 30;
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 

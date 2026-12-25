@@ -14,6 +14,11 @@ import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../safety/pages/export_page.dart';
@@ -21,6 +26,8 @@ import '../../domain/product_import.dart';
 import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
+
+part 'import_products_desktop.dart';
 
 /// Where the file comes from and how it is read (replaced in tests).
 abstract final class ImportFiles {
@@ -45,7 +52,7 @@ abstract final class ImportFiles {
 
 /// Adds and updates products from an Excel or CSV file: choose the file,
 /// check what will happen, then save. Route: /inventory/import.
-class ImportProductsPage extends StatefulWidget {
+class ImportProductsPage extends StatefulWidget implements DesktopLayout {
   const ImportProductsPage({super.key});
 
   @override
@@ -64,6 +71,8 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
   /// How many are saved, while saving.
   int? _done;
   ImportResult? _result;
+
+  void _set(VoidCallback change) => setState(change);
 
   int _count(ImportAction a) => _rows.where((r) => r.action == a).length;
 
@@ -250,6 +259,12 @@ class _ImportProductsPageState extends State<ImportProductsPage> {
     final colors = PosColors.of(context);
     final saving = _done != null;
     final working = saving || _busy;
+    if (DesktopScope.of(context)) {
+      return PopScope(
+        canPop: !saving,
+        child: _DesktopImport(page: this, saving: saving, working: working),
+      );
+    }
     return PopScope(
       canPop: !saving,
       child: Scaffold(
@@ -602,7 +617,10 @@ class _ColumnChip extends StatelessWidget {
 class _RowCard extends StatelessWidget {
   final ImportRow row;
 
-  const _RowCard(this.row);
+  /// Without its own card (a row in a list on a computer).
+  final bool plain;
+
+  const _RowCard(this.row, {this.plain = false});
 
   static List<String> _changes(Product a, Product b) => [
         if (a.name != b.name) '${a.name} → ${b.name}',
@@ -647,9 +665,7 @@ class _RowCard extends StatelessWidget {
       ImportAction.update => _changes(row.before!, p!).join(' · '),
       _ => '',
     };
-    return SectionCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(
+    final content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -693,7 +709,10 @@ class _RowCard extends StatelessWidget {
           const SizedBox(width: 8),
           StatusTag(label: label, color: color, background: background),
         ],
-      ),
-    );
+      );
+    const padding = EdgeInsets.fromLTRB(16, 12, 12, 12);
+    return plain
+        ? Padding(padding: padding, child: content)
+        : SectionCard(padding: padding, child: content);
   }
 }

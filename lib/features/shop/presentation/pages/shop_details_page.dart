@@ -12,10 +12,14 @@ import '../../domain/entities/shop.dart';
 import '../bloc/shop_bloc.dart';
 import '../widgets/shop_fields.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+
+part 'shop_details_desktop.dart';
 
 /// Shop name and contacts, what it sells, ways to pay, VAT and the receipt
 /// footer. Route: /shop.
-class ShopDetailsPage extends StatefulWidget {
+class ShopDetailsPage extends StatefulWidget implements DesktopLayout {
   const ShopDetailsPage({super.key});
 
   @override
@@ -137,11 +141,105 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
         backgroundColor: AppTheme.successColor,
         behavior: SnackBarBehavior.floating,
       ));
-    context.canPop() ? context.pop() : context.go('/manage');
+    if (context.canPop()) {
+      context.pop();
+    } else if (!DesktopScope.of(context)) {
+      context.go('/manage');
+    }
   }
+
+  /// Name, phone, address and what the shop sells.
+  List<Widget> _mainFields(PosColors colors, BusinessType? type) => [
+                    TextField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: shopField(
+                              context, tr('Shop name'), tr('e.g. Mama Neema Shop'),
+                              icon: Icons.storefront_outlined)
+                          .copyWith(
+                        errorText: _name.text.trim().isEmpty
+                            ? tr('Your shop needs a name')
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: shopField(
+                          context, tr('Phone'), 'e.g. 0712 345 678',
+                          icon: Icons.call_outlined),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _address1,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: shopField(
+                          context, tr('Area'), tr('e.g. Kariakoo, Dar es Salaam'),
+                          icon: Icons.place_outlined),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _address2,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: shopField(context, tr('Street or landmark'),
+                          tr('Optional, e.g. Opposite the market'),
+                          icon: Icons.signpost_outlined),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    MenuGroup(children: [
+                      MenuTile(
+                        icon: type?.icon ?? Icons.category_outlined,
+                        title: tr('What you sell'),
+                        value: _business.isEmpty ? tr('Choose') : _business,
+                        onTap: _pickBusiness,
+                      ),
+                    ]),
+      ];
+
+  /// Which ways to pay checkout offers.
+  List<Widget> _paymentPart(PosColors colors) => [
+                    if (_shop?.paymentMethods == null && !_paymentsTouched)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                        child: Text(
+                          tr('Checkout shows every way to pay. Turn on your '
+                          'mobile money networks to add Lipa numbers to '
+                          'receipts.'),
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.35,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    PaymentOptions(
+                      choices: _payments,
+                      onChanged: () => setState(() => _paymentsTouched = true),
+                    ),
+      ];
+
+  Widget _vatPart() => VatOptions(
+                      registered: _vat,
+                      tin: _tin,
+                      vrn: _vrn,
+                      onChanged: (v) => setState(() => _vat = v),
+                    );
+
+  Widget _footerField() => TextField(
+                      controller: _footer,
+                      maxLines: 2,
+                      inputFormatters: [LengthLimitingTextInputFormatter(150)],
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: shopField(context, tr('Bottom of the receipt'),
+                          tr('e.g. Asante, karibu tena!')),
+                    );
+
+  void _set(VoidCallback change) => setState(change);
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopShopDetails(this);
     final colors = PosColors.of(context);
     final type = BusinessTypes.byName(_business);
     return BlocListener<ShopBloc, ShopState>(
@@ -204,86 +302,13 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                   padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg, 8, AppSpacing.lg, AppSpacing.xl),
                   children: [
-                    TextField(
-                      controller: _name,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: shopField(
-                              context, tr('Shop name'), tr('e.g. Mama Neema Shop'),
-                              icon: Icons.storefront_outlined)
-                          .copyWith(
-                        errorText: _name.text.trim().isEmpty
-                            ? tr('Your shop needs a name')
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: shopField(
-                          context, tr('Phone'), 'e.g. 0712 345 678',
-                          icon: Icons.call_outlined),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _address1,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: shopField(
-                          context, tr('Area'), tr('e.g. Kariakoo, Dar es Salaam'),
-                          icon: Icons.place_outlined),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _address2,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: shopField(context, tr('Street or landmark'),
-                          tr('Optional, e.g. Opposite the market'),
-                          icon: Icons.signpost_outlined),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    MenuGroup(children: [
-                      MenuTile(
-                        icon: type?.icon ?? Icons.category_outlined,
-                        title: tr('What you sell'),
-                        value: _business.isEmpty ? tr('Choose') : _business,
-                        onTap: _pickBusiness,
-                      ),
-                    ]),
+                    ..._mainFields(colors, type),
                     SectionTitle(tr('Ways to pay')),
-                    if (_shop?.paymentMethods == null && !_paymentsTouched)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                        child: Text(
-                          tr('Checkout shows every way to pay. Turn on your '
-                          'mobile money networks to add Lipa numbers to '
-                          'receipts.'),
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.35,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    PaymentOptions(
-                      choices: _payments,
-                      onChanged: () => setState(() => _paymentsTouched = true),
-                    ),
+                    ..._paymentPart(colors),
                     SectionTitle(tr('VAT')),
-                    VatOptions(
-                      registered: _vat,
-                      tin: _tin,
-                      vrn: _vrn,
-                      onChanged: (v) => setState(() => _vat = v),
-                    ),
+                    _vatPart(),
                     SectionTitle(tr('Receipt message')),
-                    TextField(
-                      controller: _footer,
-                      maxLines: 2,
-                      inputFormatters: [LengthLimitingTextInputFormatter(150)],
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: shopField(context, tr('Bottom of the receipt'),
-                          tr('e.g. Asante, karibu tena!')),
-                    ),
+                    _footerField(),
                   ],
                 ),
               ),

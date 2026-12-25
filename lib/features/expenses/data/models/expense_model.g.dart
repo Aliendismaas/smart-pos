@@ -20,7 +20,7 @@ class ExpenseModelAdapter extends TypeAdapter<ExpenseModel> {
       id: fields[0] as String,
       title: fields[1] as String,
       description: fields[2] as String,
-      amount: fields[3] as double,
+      amount: (fields[3] as num).toDouble(),
       dateTime: fields[4] as DateTime,
       category: fields[5] as String,
       type: fields[6] as String,

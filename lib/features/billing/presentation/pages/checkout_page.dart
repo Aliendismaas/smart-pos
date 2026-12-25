@@ -30,43 +30,46 @@ import '../widgets/cart_sheets.dart';
 import '../widgets/product_search_sheet.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../help/tips.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/sell/desktop_sell_page.dart';
 
 /// A way to pay. [value] is what gets stored on the sale, so existing
 /// reports keep grouping it the same way.
-class _PayMethod {
+class PayMethod {
   final String value;
   final String _label;
   final IconData icon;
 
-  const _PayMethod(this.value, this._label, this.icon);
+  const PayMethod(this.value, this._label, this.icon);
 
   String get label => tr(_label);
 }
 
 const _payMethods = [
-  _PayMethod('Cash', 'Cash', AppIcons.cash),
-  _PayMethod('Mobile Money', 'Mobile money', AppIcons.phone),
-  _PayMethod('Card', 'Card', AppIcons.card),
-  _PayMethod('Bank transfer', 'Bank', AppIcons.bank),
-  _PayMethod(SaleTransaction.payLater, 'Pay later', AppIcons.clock),
+  PayMethod('Cash', 'Cash', AppIcons.cash),
+  PayMethod('Mobile Money', 'Mobile money', AppIcons.phone),
+  PayMethod('Card', 'Card', AppIcons.card),
+  PayMethod('Bank transfer', 'Bank', AppIcons.bank),
+  PayMethod(SaleTransaction.payLater, 'Pay later', AppIcons.clock),
 ];
 
 /// The ways to pay [shop] takes. With a single mobile money network the
 /// tile is named after it (the sale still records 'Mobile Money').
-List<_PayMethod> _methodsFor(Shop? shop) {
+List<PayMethod> payMethodsFor(Shop? shop) {
   final networks = shop?.lipaNumbers.keys.toList() ?? const <String>[];
   return [
     for (final m in _payMethods)
       if (shop == null || shop.accepts(m.value))
         m.value == 'Mobile Money' && networks.length == 1
-            ? _PayMethod(m.value, networks.single, m.icon)
+            ? PayMethod(m.value, networks.single, m.icon)
             : m,
   ];
 }
 
 /// The cart: change quantities, add a discount, pick how the customer pays,
 /// then collect. Route: /checkout.
-class CheckoutPage extends StatefulWidget {
+class CheckoutPage extends StatefulWidget
+    implements DesktopLayout {
   const CheckoutPage({super.key});
 
   @override
@@ -280,6 +283,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   @override
   Widget build(BuildContext context) {
+    // On a computer the bill is part of the selling screen.
+    if (DesktopScope.of(context)) return const DesktopSellPage();
     final colors = PosColors.of(context);
 
     return BlocConsumer<BillingBloc, BillingState>(
@@ -297,7 +302,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             final shop = shopState is ShopLoaded ? shopState.shop : null;
             final items = billing.cartItems;
             final isCash = _paymentMethod == 'Cash';
-            final methods = _methodsFor(shop);
+            final methods = payMethodsFor(shop);
             final invoices = context.read<InvoicesCubit?>() != null;
             final busy = billing.isSaving;
 
@@ -395,7 +400,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     .add(const SetCustomerEvent(null)),
                               ),
                               if (billing.customer != null)
-                                _PointsTile(
+                                PointsTile(
                                   billing: billing,
                                   method: _paymentMethod,
                                   onUse: (rules, balance) =>
@@ -430,7 +435,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               if (_paymentMethod ==
                                   SaleTransaction.payLater) ...[
                                 const SizedBox(height: 12),
-                                _CreditNote(
+                                CreditNote(
                                   customer: billing.customer,
                                   total: billing.totalAmount,
                                 ),
@@ -1771,12 +1776,13 @@ class _CustomerTile extends StatelessWidget {
 
 /// The customer's points: how many they have, what this sale adds, and a
 /// button to pay with them. Nothing while the shop gives no points.
-class _PointsTile extends StatelessWidget {
+class PointsTile extends StatelessWidget {
   final BillingState billing;
   final String method;
   final void Function(LoyaltyRules rules, int balance) onUse;
 
-  const _PointsTile({
+  const PointsTile({
+    super.key,
     required this.billing,
     required this.method,
     required this.onUse,
@@ -1854,11 +1860,12 @@ class _PointsTile extends StatelessWidget {
 }
 
 /// Explains what Pay later will do to the customer's balance.
-class _CreditNote extends StatelessWidget {
+class CreditNote extends StatelessWidget {
   final Customer? customer;
   final double total;
 
-  const _CreditNote({required this.customer, required this.total});
+  const CreditNote(
+      {super.key, required this.customer, required this.total});
 
   @override
   Widget build(BuildContext context) {

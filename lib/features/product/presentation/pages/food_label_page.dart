@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/window_parts.dart';
 import '../../domain/entities/food_label.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 
+part 'food_label_desktop.dart';
+
 /// What to print on the label of a packed food. Everything is optional.
 /// Route: /products/view/:id/food.
-class FoodLabelPage extends StatefulWidget {
+class FoodLabelPage extends StatefulWidget implements DesktopLayout {
   final String id;
 
   const FoodLabelPage({super.key, required this.id});
@@ -75,7 +79,7 @@ class _FoodLabelPageState extends State<FoodLabelPage> {
   void _save() {
     final product = _product;
     if (product == null) {
-      context.pop();
+      context.goBack('/products');
       return;
     }
     final wrong = _formKey.currentState!.validateGranularly();
@@ -105,7 +109,7 @@ class _FoodLabelPageState extends State<FoodLabelPage> {
           .read<ProductBloc>()
           .add(UpdateProduct(product.copyWith(foodLabel: label)));
     }
-    context.pop();
+    context.goBack('/products');
   }
 
   Widget _field(
@@ -137,6 +141,8 @@ class _FoodLabelPageState extends State<FoodLabelPage> {
         fontWeight: FontWeight.w600,
         color: colors.textPrimary,
       );
+
+  void _set(VoidCallback change) => setState(change);
 
   Widget _nutrient(String key, String name) {
     final colors = PosColors.of(context);
@@ -179,6 +185,7 @@ class _FoodLabelPageState extends State<FoodLabelPage> {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
+    if (DesktopScope.of(context)) return _DesktopFoodLabel(page: this);
     return Scaffold(
       backgroundColor: colors.panel,
       bottomNavigationBar: DecoratedBox(
@@ -204,7 +211,7 @@ class _FoodLabelPageState extends State<FoodLabelPage> {
                 children: [
                   IconButton(
                     tooltip: tr('Back'),
-                    onPressed: () => context.pop(),
+                    onPressed: () => context.goBack('/products'),
                     icon: Icon(AppIcons.back,
                         size: 26, color: colors.textPrimary),
                   ),

@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../../core/data/app_files.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/services/sync_service.dart';
@@ -123,8 +122,8 @@ abstract final class RecycleBin {
   /// Clock (replaced in tests).
   static DateTime Function() now = DateTime.now;
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.safetyBoxName)
-      ? Hive.box(HiveDatabase.safetyBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.safetyBoxName)
+      ? HiveDatabase.box(HiveDatabase.safetyBoxName)
       : null;
 
   static Listenable? get changes => _box?.listenable();
@@ -217,7 +216,7 @@ abstract final class RecycleBin {
     }
     String? notice;
     if (item.collection == 'debt_payments') {
-      final customers = Hive.box(HiveDatabase.customersBoxName);
+      final customers = HiveDatabase.box(HiveDatabase.customersBoxName);
       if (!customers.containsKey('c:${item.data['customerId']}')) {
         throw RestoreException(
             tr('Restore the customer first, then this payment.'));
@@ -255,7 +254,7 @@ abstract final class RecycleBin {
 
   /// The photo on the restored item again, when this phone still has it.
   static Future<void> _attachFile(TrashItem item, String? path) async {
-    if (path == null || !File(path).existsSync()) return;
+    if (path == null || !AppFiles.exists(path)) return;
     if (item.collection == 'products') {
       final p = HiveDatabase.productBox.get(item.itemId);
       if (p == null || p.imagePath != null) return;
@@ -302,10 +301,7 @@ abstract final class RecycleBin {
         HiveDatabase.productBox.values.any((p) => p.imagePath == path) ||
             HiveDatabase.expensesBox.values.any((e) => e.photoPath == path);
     if (used) return;
-    try {
-      final file = File(path);
-      if (file.existsSync()) file.deleteSync();
-    } catch (_) {}
+    await AppFiles.delete(path);
   }
 
   /// Drops items older than [keepDays], and photos of items another phone

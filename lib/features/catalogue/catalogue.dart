@@ -1,11 +1,12 @@
-import 'dart:io';
-
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/data/app_files.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/utils/money.dart';
@@ -35,7 +36,7 @@ class CatalogueOptions extends Equatable {
     this.note = '',
   });
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 
@@ -192,16 +193,31 @@ abstract final class CatalogueShare {
   @visibleForTesting
   static Future<void> Function(Uint8List bytes, String name) pdf = _pdf;
 
+  /// Puts the price list on the clipboard (computer).
+  @visibleForTesting
+  static Future<void> Function(String text) copy = _copy;
+
   @visibleForTesting
   static void reset() {
     message = _message;
     pdf = _pdf;
+    copy = _copy;
   }
+
+  static Future<void> _copy(String text) =>
+      Clipboard.setData(ClipboardData(text: text));
 
   static Future<void> _message(String text, String? photo) async {
     photo == null
         ? await Share.share(text)
-        : await Share.shareXFiles([XFile(photo)], text: text);
+        : await Share.shareXFiles([
+            onWeb
+                ? XFile.fromData(await AppFiles.read(photo),
+                    name: photo.split('/').last,
+                    mimeType:
+                        photo.endsWith('.png') ? 'image/png' : 'image/jpeg')
+                : XFile(photo),
+          ], text: text);
   }
 
   static Future<void> _pdf(Uint8List bytes, String name) =>
@@ -210,6 +226,10 @@ abstract final class CatalogueShare {
   static Future<void> text(
           List<Product> products, Shop shop, CatalogueOptions options) =>
       message(Catalogue.message(products, shop, options), null);
+
+  static Future<void> copyText(
+          List<Product> products, Shop shop, CatalogueOptions options) =>
+      copy(Catalogue.message(products, shop, options));
 
   static Future<void> file(Uint8List bytes, Shop shop) {
     final name = shop.name
@@ -221,7 +241,7 @@ abstract final class CatalogueShare {
 
   static Future<void> product(Product p, Shop shop) async {
     final path = p.imagePath;
-    final photo = path != null && path.isNotEmpty && await File(path).exists()
+    final photo = path != null && path.isNotEmpty && AppFiles.exists(path)
         ? path
         : null;
     await message(Catalogue.productMessage(p, shop), photo);

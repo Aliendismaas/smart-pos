@@ -11,9 +11,14 @@ import '../../inventory/domain/stock_move.dart';
 import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../activity_log.dart';
 import '../recycle_bin.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/table_parts.dart';
+
+part 'activity_desktop.dart';
 
 /// Who did what, newest first. Route: /activity.
-class ActivityPage extends StatefulWidget {
+class ActivityPage extends StatefulWidget implements DesktopLayout {
   const ActivityPage({super.key});
 
   @override
@@ -34,8 +39,11 @@ class _ActivityPageState extends State<ActivityPage> {
             .contains(q);
   }
 
+  void _set(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopActivity(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,

@@ -103,6 +103,24 @@ abstract final class AppIcons {
   static const veg = IconData(0xe2de, fontFamily: _font);
   static const meat = IconData(0xe25b, fontFamily: _font);
 
+  // The computer's menu and top bar.
+  static const dashboard = IconData(0xe1c1, fontFamily: _font);
+  static const settings = IconData(0xe154, fontFamily: _font);
+  static const monitor = IconData(0xe11d, fontFamily: _font);
+  static const switchBusiness = IconData(0xe211, fontFamily: _font);
+  static const purchases = IconData(0xe194, fontFamily: _font);
+  static const crown = IconData(0xe1d6, fontFamily: _font);
+  static const calculator = IconData(0xe1bc, fontFamily: _font);
+  static const receipt = IconData(0xe3d3, fontFamily: _font);
+  static const team = IconData(0xe1a4, fontFamily: _font);
+  static const grid = IconData(0xe0ff, fontFamily: _font);
+  static const keyboard = IconData(0xe284, fontFamily: _font);
+  static const person = IconData(0xe19f, fontFamily: _font);
+  static const scanCode = IconData(0xe535, fontFamily: _font);
+  static const adjust = IconData(0xe29a, fontFamily: _font);
+  static const template = IconData(0xe207, fontFamily: _font);
+  static const building = IconData(0xe290, fontFamily: _font);
+
   static bool _listed = false;
 
   /// Puts Lucide on the app's licences page.

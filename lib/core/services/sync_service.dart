@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:uuid/uuid.dart';
 
+import '../utils/on_web.dart';
 import '../data/businesses.dart';
 import '../data/hive_database.dart';
 import '../sync/photo_sync.dart';
@@ -148,11 +149,27 @@ class SyncService {
   /// account".
   static const _kClosingOn = 'sync_closing_on';
 
+  /// Where live updates come from (sent with every pull); null when the
+  /// server has none.
+  static const liveKey = 'sync_live';
+
   /// The Google profile photo of the account, kept on the phone so it also
   /// shows offline (lock screen).
   static const photoKey = 'sync_user_photo';
 
-  static const defaultServerUrl = 'http://10.0.2.2:8000';
+  /// Set when building for shops (--dart-define=TREZORA_SERVER=https://…),
+  /// so they connect to the online server without typing its address.
+  static const _builtInServer = String.fromEnvironment('TREZORA_SERVER');
+
+  /// The built-in server; else in a browser, the computer the page came
+  /// from; on Windows, this one.
+  static final String defaultServerUrl = _builtInServer.isNotEmpty
+      ? _builtInServer
+      : onWeb && Uri.base.host.isNotEmpty
+          ? 'http://${Uri.base.host}:8000'
+          : onWindows
+              ? 'http://127.0.0.1:8000'
+              : 'http://10.0.2.2:8000';
 
   /// Without timeouts a dead network leaves the request (and the "Syncing…"
   /// spinner) hanging forever.
@@ -183,11 +200,11 @@ class SyncService {
   static Future<SyncResult>? _running;
   static int _seq = 0;
 
-  static Box? get _settings => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _settings => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 
-  static Box? get _queue => Hive.isBoxOpen(HiveDatabase.syncQueueBoxName)
+  static Box? get _queue => HiveDatabase.isOpen(HiveDatabase.syncQueueBoxName)
       ? HiveDatabase.syncQueueBox
       : null;
 
@@ -287,6 +304,36 @@ class SyncService {
   /// Deletes an item on the server.
   static Future<void> remove(String collection, String id) =>
       queueOperation(table: collection, action: 'delete', data: {'id': id});
+
+  /// The live-updates details from the last pull, if the server has them.
+  static Map<String, dynamic>? get liveInfo {
+    final v = _settings?.get(liveKey);
+    return v is Map ? Map<String, dynamic>.from(v) : null;
+  }
+
+  /// The server's id of this device's sign-in ("12|secret" → 12), so its
+  /// own changes can be told apart from other devices'.
+  static int? get tokenId => int.tryParse((token ?? '').split('|').first);
+
+  /// Syncs run by themselves (off in tests that sync by hand).
+  static bool get runsByItself => autoSync;
+
+  /// Posts JSON to the server as the signed-in account.
+  static Future<http.Response> postSignedIn(String path, Object body) =>
+      client
+          .post(Uri.parse('$serverUrl$path'),
+              headers: _headers(token), body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+
+  /// Another device changed something: fetch it now, not in a few seconds.
+  static void syncNow() {
+    if (!autoSync || !isConnected) return;
+    _autoTimer?.cancel();
+    _autoTimer = Timer(const Duration(milliseconds: 300), () {
+      _autoTimer = null;
+      performSync();
+    });
+  }
 
   /// Starts a sync a few seconds from now (batching quick changes), when
   /// signed in.
@@ -1143,6 +1190,12 @@ class SyncService {
       // The subscription rides along with every pull.
       if (body['subscription'] != null) {
         await SubscriptionStore.save(body['subscription']);
+      }
+      // So does where live updates come from (null: the server has none).
+      if (body.containsKey('live')) {
+        final live = body['live'];
+        await settings.put(
+            liveKey, live is Map ? Map<String, dynamic>.from(live) : null);
       }
       for (final change in (body['changes'] as List? ?? const [])) {
         if (change is! Map) continue;

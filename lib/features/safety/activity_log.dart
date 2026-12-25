@@ -169,8 +169,8 @@ abstract final class ActivityLog {
   /// Clock (replaced in tests).
   static DateTime Function() now = DateTime.now;
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.safetyBoxName)
-      ? Hive.box(HiveDatabase.safetyBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.safetyBoxName)
+      ? HiveDatabase.box(HiveDatabase.safetyBoxName)
       : null;
 
   static Listenable? get changes => _box?.listenable();

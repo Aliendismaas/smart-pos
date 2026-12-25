@@ -9,9 +9,11 @@ import '../../features/product/presentation/bloc/product_bloc.dart';
 import '../../features/sales/presentation/bloc/sales_bloc.dart';
 import '../../features/shop/presentation/bloc/shop_bloc.dart';
 import '../services/sync_service.dart';
+import 'live_sync.dart';
 
-/// Syncs when the app starts or comes back to the front, and reloads every
-/// screen's data after changes arrive from the server.
+/// Syncs when the app starts or comes back to the front, keeps live updates
+/// running while it is open, and reloads every screen's data after changes
+/// arrive from the server.
 class SyncRefresher extends StatefulWidget {
   final Widget child;
 
@@ -28,14 +30,29 @@ class _SyncRefresherState extends State<SyncRefresher> {
   void initState() {
     super.initState();
     SyncService.dataVersion.addListener(_reload);
-    _lifecycle = AppLifecycleListener(onResume: SyncService.syncSoon);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        SyncService.syncSoon();
+        _live();
+      },
+      // A phone in the background stops listening; a computer's window
+      // that is only hidden or minimised keeps listening.
+      onPause: LiveSync.stop,
+      onDetach: LiveSync.stop,
+    );
     SyncService.syncSoon();
+    _live();
+  }
+
+  void _live() {
+    if (SyncService.runsByItself) LiveSync.start();
   }
 
   @override
   void dispose() {
     SyncService.dataVersion.removeListener(_reload);
     _lifecycle.dispose();
+    LiveSync.stop();
     super.dispose();
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -6,11 +7,16 @@ import 'package:intl/intl.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/product_search_box.dart';
+import '../../../desktop/widgets/window_parts.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../product/presentation/widgets/product_thumb.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../shop/presentation/widgets/shop_fields.dart';
 import '../../../staff/staff.dart';
@@ -21,10 +27,12 @@ import '../stock_summary.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
 
+part 'order_editor_desktop.dart';
+
 /// Writes or changes an order to a supplier.
 /// Routes: /inventory/orders/new (extra: products to start with) and
 /// /inventory/orders/:id/edit.
-class OrderEditorPage extends StatefulWidget {
+class OrderEditorPage extends StatefulWidget implements DesktopLayout {
   /// The order to change; null for a new one.
   final String? orderId;
   final List<Product> initial;
@@ -140,6 +148,27 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     return [...s.out, ...s.low].where((p) => !known.contains(p.id)).toList();
   }
 
+  void _set(VoidCallback change) => setState(change);
+
+  /// From the computer's search box: a product already on the order
+  /// gets one more.
+  void _add(Product p) {
+    final same = _lines.where((l) => l.productId == p.id).lastOrNull;
+    setState(() {
+      if (same != null) {
+        same.qty.text = plainQty(roundQty(same.quantity + 1));
+      } else {
+        _lines.add(_Line.product(p, _suggested(p)));
+      }
+    });
+  }
+
+  void _addLow(List<Product> low) => setState(() {
+        for (final p in low) {
+          _lines.add(_Line.product(p, _suggested(p)));
+        }
+      });
+
   Future<void> _addItem() async {
     final p = await pickProduct(context,
         title: tr('Add to order'),
@@ -212,6 +241,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopOrderEditor(this);
     final colors = PosColors.of(context);
     final products = context.select((ProductBloc b) => b.state.products);
     final state = context.watch<InventoryCubit>().state;
@@ -262,11 +292,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
                           'Add {n} running low'),
                       icon: Icons.trending_down_rounded,
                       style: AppButtonStyle.secondary,
-                      onPressed: () => setState(() {
-                        for (final p in low) {
-                          _lines.add(_Line.product(p, _suggested(p)));
-                        }
-                      }),
+                      onPressed: () => _addLow(low),
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],

@@ -13,10 +13,15 @@ import '../../inventory/presentation/inventory_cubit.dart';
 import '../../sales/presentation/bloc/sales_bloc.dart';
 import '../profit_loss.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/total_card.dart';
+
+part 'profit_loss_desktop.dart';
 
 /// Sales, cost of items, expenses and what's left for one month.
 /// Route: /profit-loss (optionally ?month=yyyy-MM).
-class ProfitLossPage extends StatefulWidget {
+class ProfitLossPage extends StatefulWidget implements DesktopLayout {
   final DateTime? month;
 
   /// Fixed clock for tests.
@@ -41,8 +46,104 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
     if (picked != null && mounted) setState(() => _month = picked);
   }
 
+  void _set(VoidCallback change) => setState(change);
+
+
+  /// The statement: sales down to what is left.
+  List<Widget> _lines(BuildContext context, PosColors colors, ProfitLoss pl,
+      String monthKey) {
+    final loss = pl.netProfit < -0.5;
+    return [
+                        _Line(
+                          icon: Icons.shopping_bag_outlined,
+                          label: tr('Sales'),
+                          // Before returns, which get their own line.
+                          value: formatTzs(pl.sales + pl.returns),
+                        ),
+                        if (pl.returns > 0)
+                          _Line(
+                            icon: Icons.assignment_return_outlined,
+                            iconColor: colors.danger,
+                            iconBackground: colors.dangerSoft,
+                            label: tr('Returns'),
+                            value: '−${formatTzs(pl.returns)}',
+                          ),
+                        _Line(
+                          icon: Icons.inventory_2_outlined,
+                          iconColor: colors.warning,
+                          iconBackground: colors.warningSoft,
+                          label: tr('Cost of items sold'),
+                          value: '−${formatTzs(pl.costOfItems)}',
+                        ),
+                        _Total(
+                          label: tr('Gross profit'),
+                          value: signedTzs(pl.grossProfit),
+                          color: colors.textPrimary,
+                          background: colors.stepperBg,
+                        ),
+                        _Line(
+                          icon: Icons.account_balance_wallet_outlined,
+                          iconColor: colors.coral,
+                          iconBackground: colors.coralSoft,
+                          label: tr('Expenses'),
+                          value: '−${formatTzs(pl.expenses)}',
+                          tooltip: tr('See expenses'),
+                          onTap: () =>
+                              context.push('/expenses?month=$monthKey'),
+                        ),
+                        if (pl.writeOffs > 0)
+                          _Line(
+                            icon: Icons.report_gmailerrorred_rounded,
+                            iconColor: colors.danger,
+                            iconBackground: colors.dangerSoft,
+                            label: tr('Stock written off'),
+                            value: '−${formatTzs(pl.writeOffs)}',
+                            tooltip: tr('See stock history'),
+                            onTap: () => context.push('/inventory/history'),
+                          ),
+                        _Total(
+                          label: loss ? tr('Net loss') : tr('Net profit'),
+                          value: signedTzs(pl.netProfit),
+                          color: loss ? colors.danger : colors.success,
+                          background:
+                              loss ? colors.dangerSoft : colors.successSoft,
+                          large: true,
+                        ),
+    ];
+  }
+
+  /// Why the numbers may not be the whole story.
+  List<Widget> _notes(PosColors colors, ProfitLoss pl) => [
+      if (pl.unitsWithoutCost > 0) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    _Note(
+                      icon: Icons.warning_amber_rounded,
+                      color: colors.warning,
+                      background: colors.warningSoft,
+                      title: tr('Sold items without a cost price: '
+                          '{unitsWithoutCost}', {'unitsWithoutCost': pl.unitsWithoutCost}),
+                      message:
+                          tr('They sold for {amount}, '
+                          "but their cost isn't counted, so profit looks "
+                          'higher than it is. Add cost prices in Products.', {'amount': formatTzs(pl.salesWithoutCost)}),
+                    ),
+                  ],
+      if (pl.onCredit > 0.5) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    _Note(
+                      icon: Icons.schedule_rounded,
+                      color: colors.accent,
+                      background: colors.accentSoft,
+                      title: tr('{amount} sold on credit', {'amount': formatTzs(pl.onCredit)}),
+                      message: tr('Pay later sales are counted when made, even '
+                          'if the customer has not paid yet.'),
+                    ),
+                  ],
+      ];
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopProfitLoss(this);
     final colors = PosColors.of(context);
     final sales = context.select((SalesBloc b) => b.state.allSales);
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
@@ -184,89 +285,11 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
                     padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                     child: Column(
                       children: [
-                        _Line(
-                          icon: Icons.shopping_bag_outlined,
-                          label: tr('Sales'),
-                          // Before returns, which get their own line.
-                          value: formatTzs(pl.sales + pl.returns),
-                        ),
-                        if (pl.returns > 0)
-                          _Line(
-                            icon: Icons.assignment_return_outlined,
-                            iconColor: colors.danger,
-                            iconBackground: colors.dangerSoft,
-                            label: tr('Returns'),
-                            value: '−${formatTzs(pl.returns)}',
-                          ),
-                        _Line(
-                          icon: Icons.inventory_2_outlined,
-                          iconColor: colors.warning,
-                          iconBackground: colors.warningSoft,
-                          label: tr('Cost of items sold'),
-                          value: '−${formatTzs(pl.costOfItems)}',
-                        ),
-                        _Total(
-                          label: tr('Gross profit'),
-                          value: signedTzs(pl.grossProfit),
-                          color: colors.textPrimary,
-                          background: colors.stepperBg,
-                        ),
-                        _Line(
-                          icon: Icons.account_balance_wallet_outlined,
-                          iconColor: colors.coral,
-                          iconBackground: colors.coralSoft,
-                          label: tr('Expenses'),
-                          value: '−${formatTzs(pl.expenses)}',
-                          tooltip: tr('See expenses'),
-                          onTap: () =>
-                              context.push('/expenses?month=$monthKey'),
-                        ),
-                        if (pl.writeOffs > 0)
-                          _Line(
-                            icon: Icons.report_gmailerrorred_rounded,
-                            iconColor: colors.danger,
-                            iconBackground: colors.dangerSoft,
-                            label: tr('Stock written off'),
-                            value: '−${formatTzs(pl.writeOffs)}',
-                            tooltip: tr('See stock history'),
-                            onTap: () => context.push('/inventory/history'),
-                          ),
-                        _Total(
-                          label: loss ? tr('Net loss') : tr('Net profit'),
-                          value: signedTzs(pl.netProfit),
-                          color: loss ? colors.danger : colors.success,
-                          background:
-                              loss ? colors.dangerSoft : colors.successSoft,
-                          large: true,
-                        ),
+                        ..._lines(context, colors, pl, monthKey),
                       ],
                     ),
                   ),
-                  if (pl.unitsWithoutCost > 0) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _Note(
-                      icon: Icons.warning_amber_rounded,
-                      color: colors.warning,
-                      background: colors.warningSoft,
-                      title: tr('Sold items without a cost price: '
-                          '{unitsWithoutCost}', {'unitsWithoutCost': pl.unitsWithoutCost}),
-                      message:
-                          tr('They sold for {amount}, '
-                          "but their cost isn't counted, so profit looks "
-                          'higher than it is. Add cost prices in Products.', {'amount': formatTzs(pl.salesWithoutCost)}),
-                    ),
-                  ],
-                  if (pl.onCredit > 0.5) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _Note(
-                      icon: Icons.schedule_rounded,
-                      color: colors.accent,
-                      background: colors.accentSoft,
-                      title: tr('{amount} sold on credit', {'amount': formatTzs(pl.onCredit)}),
-                      message: tr('Pay later sales are counted when made, even '
-                          'if the customer has not paid yet.'),
-                    ),
-                  ],
+                  ..._notes(colors, pl),
                   if (pl.byType.isNotEmpty) ...[
                     SectionTitle(tr('Where the money went')),
                     MenuGroup(children: [
@@ -409,6 +432,7 @@ class _Total extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.tile),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(
             child: Text(
@@ -424,7 +448,9 @@ class _Total extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: FittedBox(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Text(
@@ -436,6 +462,7 @@ class _Total extends StatelessWidget {
                   color: color,
                 ),
               ),
+            ),
             ),
           ),
         ],

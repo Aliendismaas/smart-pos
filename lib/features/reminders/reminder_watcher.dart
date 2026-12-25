@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/on_web.dart';
 import '../../core/l10n/l10n.dart';
 import '../customers/presentation/customers_cubit.dart';
 import '../expenses/presentation/bloc/expense_bloc.dart';
@@ -50,7 +51,7 @@ class _ReminderWatcherState extends State<ReminderWatcher> {
     L10n.language.addListener(_soon);
     _lifecycle = AppLifecycleListener(onResume: _soon, onPause: _now);
     _soon();
-    _listenForTaps();
+    if (!onComputer) _listenForTaps();
   }
 
   @override

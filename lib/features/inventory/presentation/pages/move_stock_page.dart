@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,14 +7,21 @@ import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/qty.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/product_search_box.dart';
+import '../../../desktop/widgets/window_parts.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../product/presentation/widgets/product_thumb.dart';
 import '../../../shop/presentation/widgets/shop_fields.dart';
 import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
+
+part 'move_stock_desktop.dart';
 
 /// What the move page opens with. A null place is the shop.
 class MoveStart {
@@ -28,7 +36,7 @@ class MoveStart {
 
 /// Moves stock from one place to another. Route: /inventory/move (extra:
 /// [MoveStart]).
-class MoveStockPage extends StatefulWidget {
+class MoveStockPage extends StatefulWidget implements DesktopLayout {
   final MoveStart start;
 
   /// Fixed clock for tests.
@@ -110,6 +118,23 @@ class _MoveStockPageState extends State<MoveStockPage> {
     }
   }
 
+  /// A product picked on a computer (search box or scanner).
+  void _addProduct(Product p, PlacesBook book) {
+    if (_lines.any((l) => l.product.id == p.id)) return;
+    final there = book.quantity(p, _from?.id);
+    if (!p.trackStock || there <= 0) {
+      showStockMessage(
+          context,
+          tr('No {name} in {place}',
+              {'name': p.name, 'place': StockPlace.label(_from?.name)}),
+          error: true);
+      return;
+    }
+    setState(() => _lines.add(_Line(p, there < 1 ? there : 1)));
+  }
+
+  void _set(VoidCallback change) => setState(change);
+
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -148,6 +173,15 @@ class _MoveStockPageState extends State<MoveStockPage> {
             .stockIn(_from!.id, products)
             .where((s) => !known.contains(s.product.id))
             .toList();
+    if (DesktopScope.of(context)) {
+      return _DesktopMove(
+          page: this,
+          book: book,
+          there: there,
+          units: units,
+          ready: ready,
+          rest: rest);
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

@@ -14,10 +14,16 @@ import '../../domain/stock_move.dart';
 import '../inventory_cubit.dart';
 import '../widgets/expiry_widgets.dart';
 import '../widgets/inventory_widgets.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'expiry_desktop.dart';
 
 /// Stock that has expired or soon will, with ways to write it off or
 /// correct a date. Route: /inventory/expiry.
-class ExpiryPage extends StatefulWidget {
+class ExpiryPage extends StatefulWidget implements DesktopLayout {
   /// Fixed clock for tests.
   final DateTime? now;
 
@@ -29,6 +35,12 @@ class ExpiryPage extends StatefulWidget {
 
 class _ExpiryPageState extends State<ExpiryPage> {
   int _days = ExpiryWarning.days;
+
+  /// Computer only: the chip shown (expired, next days, later) and search.
+  int? _tab;
+  String _query = '';
+
+  void _set(VoidCallback change) => setState(change);
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -124,7 +136,10 @@ class _ExpiryPageState extends State<ExpiryPage> {
     );
     if (!mounted) return;
     if (action == 'date') return _changeDate(line);
-    if (action != 'writeOff') return;
+    if (action == 'writeOff') return _writeOffLine(line);
+  }
+
+  Future<void> _writeOffLine(BatchLine line) async {
     final move = await startWriteOff(context,
         product: line.product, batch: line.batch, now: widget.now);
     if (move != null && mounted) {
@@ -180,6 +195,7 @@ class _ExpiryPageState extends State<ExpiryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopExpiry(this);
     final colors = PosColors.of(context);
     final book = expiryBook(context);
     final expired = book.expired(_now);

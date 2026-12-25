@@ -6,9 +6,11 @@ import 'package:intl/intl.dart';
 import '../../core/data/businesses.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/services/sync_service.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/widgets/ui/app_ui.dart';
+import '../../core/services/google_auth.dart';
 import '../account/google_button.dart';
 import '../account/google_flow.dart';
 import '../businesses/business_choice.dart';
@@ -109,7 +111,9 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      tr('Connect your Google account'),
+                      onWindows
+                          ? tr('Connect your account')
+                          : tr('Connect your Google account'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 24,
@@ -120,9 +124,15 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      tr('Trezora now keeps every shop in an online account. '
-                          'Sign in to keep selling. Everything on this phone '
-                          'stays and is backed up to the account.'),
+                      onComputer
+                          ? tr('Trezora now keeps every shop in an online '
+                              'account. Sign in to keep selling. Everything '
+                              'on this computer stays and is backed up to '
+                              'the account.')
+                          : tr('Trezora now keeps every shop in an online '
+                              'account. Sign in to keep selling. Everything '
+                              'on this phone stays and is backed up to the '
+                              'account.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
@@ -162,14 +172,18 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    GoogleButton(onPressed: _google, busy: _working),
-                    const SizedBox(height: 8),
+                    if (GoogleAuth.available) ...[
+                      GoogleButton(onPressed: _google, busy: _working),
+                      const SizedBox(height: 8),
+                    ],
                     TextButton(
                       onPressed: _working
                           ? null
                           : () => context.push('/account?mode=signin'),
                       child: Text(
-                        tr('Sign in with email instead'),
+                        GoogleAuth.available
+                            ? tr('Sign in with email instead')
+                            : tr('Sign in with email'),
                         style: const TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w600),
                       ),

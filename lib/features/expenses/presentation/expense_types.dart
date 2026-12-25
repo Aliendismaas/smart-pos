@@ -45,8 +45,8 @@ class ExpenseTypes {
   static const _key = 'expense_types';
   static final List<String> _memory = [];
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
-      ? Hive.box(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
+      ? HiveDatabase.box(HiveDatabase.settingsBoxName)
       : null;
 
   static IconData iconFor(String name) {

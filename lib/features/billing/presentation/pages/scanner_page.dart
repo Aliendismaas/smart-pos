@@ -2,10 +2,11 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_vibrate/flutter_vibrate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../core/utils/go_back.dart';
+import '../../../../core/utils/scan_feedback.dart';
 import '../../../../core/utils/beep_helper.dart';
 import '../../../../core/l10n/l10n.dart';
 
@@ -47,16 +48,12 @@ class _ScannerPageState extends State<ScannerPage> {
       if (barcode.rawValue != null) {
         _isScanned = true;
 
-        // Beep + vibrate in parallel — audio focus is not requested so camera stays alive
-        await Future.wait([
-          _beepPlayer.play(BytesSource(_beepWav)),
-          Vibrate.canVibrate.then((can) {
-            if (can) Vibrate.feedback(FeedbackType.success);
-          }),
-        ]);
+        await scanFeedback(_beepPlayer, _beepWav);
 
         if (mounted) {
-          context.pop(barcode.rawValue);
+          context.canPop()
+              ? context.pop(barcode.rawValue)
+              : context.go('/scan');
         }
         break;
       }
@@ -70,7 +67,7 @@ class _ScannerPageState extends State<ScannerPage> {
         leading: IconButton(
           icon: Icon(Icons.chevron_left,
               size: 28, color: Theme.of(context).primaryColor),
-          onPressed: () => context.pop(),
+          onPressed: () => context.goBack('/scan'),
         ),
         title: Text(tr('Scan Barcode'),
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),

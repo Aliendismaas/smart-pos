@@ -1,11 +1,9 @@
-import 'dart:io';
-
-import 'package:hive_flutter/hive_flutter.dart';
-
+import '../../core/data/app_files.dart';
 import '../../core/data/businesses.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/services/sync_service.dart';
+import '../../core/widgets/theme_reveal.dart';
 import '../backup/backup_service.dart';
 import '../staff/staff.dart';
 
@@ -15,19 +13,19 @@ import '../staff/staff.dart';
 /// businesses here, the phone's printer and server too).
 Future<void> wipePhone() async {
   final keep = Businesses.others.isEmpty
-      ? const {'dark_mode', L10n.settingsKey}
+      ? const {'dark_mode', themeSystemKey, L10n.settingsKey}
       : Businesses.phoneSettings.toSet();
   await SyncService.disconnect();
   final settings = HiveDatabase.settingsBox;
   await settings
       .deleteAll(settings.keys.where((k) => !keep.contains(k)).toList());
   await Future.wait([
-    if (Hive.isBoxOpen(HiveDatabase.productBoxName))
+    if (HiveDatabase.isOpen(HiveDatabase.productBoxName))
       HiveDatabase.productBox.clear(),
-    if (Hive.isBoxOpen(HiveDatabase.shopBoxName)) HiveDatabase.shopBox.clear(),
-    if (Hive.isBoxOpen(HiveDatabase.salesBoxName))
+    if (HiveDatabase.isOpen(HiveDatabase.shopBoxName)) HiveDatabase.shopBox.clear(),
+    if (HiveDatabase.isOpen(HiveDatabase.salesBoxName))
       HiveDatabase.salesBox.clear(),
-    if (Hive.isBoxOpen(HiveDatabase.expensesBoxName))
+    if (HiveDatabase.isOpen(HiveDatabase.expensesBoxName))
       HiveDatabase.expensesBox.clear(),
     for (final name in [
       HiveDatabase.syncQueueBoxName,
@@ -38,13 +36,12 @@ Future<void> wipePhone() async {
       HiveDatabase.invoicesBoxName,
       HiveDatabase.safetyBoxName,
     ])
-      if (Hive.isBoxOpen(name)) Hive.box(name).clear(),
+      if (HiveDatabase.isOpen(name)) HiveDatabase.box(name).clear(),
   ]);
   try {
     final docs = await BackupService.documents();
     for (final name in ['product_photos', 'restore_points']) {
-      final dir = Directory('${docs.path}/$name');
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      await AppFiles.deleteFolder('${docs.path}/$name');
     }
   } catch (_) {
     // Files still in use: the data itself is gone.

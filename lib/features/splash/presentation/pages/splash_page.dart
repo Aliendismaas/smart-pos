@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/on_web.dart';
 import '../../../onboarding/onboarding.dart';
 
 /// The splash image, full screen, for a moment after the launch screen.
@@ -39,7 +40,7 @@ class _SplashPageState extends State<SplashPage>
     try {
       await precacheImage(SplashPage.image, context);
     } catch (_) {}
-    FlutterNativeSplash.remove();
+    if (!onComputer) FlutterNativeSplash.remove();
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     context.go(Onboarding.needed ? '/welcome' : '/home');

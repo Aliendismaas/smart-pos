@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,6 +14,9 @@ import 'core/service_locator.dart' as di;
 import 'core/services/device_name.dart';
 import 'core/sync/sync_refresher.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/on_web.dart';
+import 'core/web/already_open_app.dart';
+import 'core/web/browser.dart';
 import 'features/backup/backup_service.dart';
 import 'features/backup/drive_backup.dart';
 import 'features/businesses/business_scope.dart';
@@ -32,10 +37,16 @@ import 'features/invoices/data/invoice_service.dart';
 import 'features/invoices/presentation/invoices_cubit.dart';
 import 'features/reminders/reminder_watcher.dart';
 import 'features/subscription/subscription.dart';
+import 'features/desktop/desktop_frame.dart';
 
 void main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
-  FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  if (onWeb) {
+    if (!await claimTab()) return runApp(const AlreadyOpenApp());
+    unawaited(keepStorage());
+  } else if (!onWindows) {
+    FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  }
   await HiveDatabase.init();
   await L10n.load();
   SubscriptionStore.load();
@@ -98,9 +109,12 @@ class MyApp extends StatelessWidget {
         child: StaffLockWatcher(
         child: ThemeReveal(
         child: ValueListenableBuilder(
-        valueListenable: Hive.box(HiveDatabase.settingsBoxName).listenable(keys: ['dark_mode']),
+        valueListenable: HiveDatabase.box(HiveDatabase.settingsBoxName).listenable(keys: ['dark_mode', themeSystemKey]),
         builder: (context, box, child) {
-          final isDarkMode = box.get('dark_mode', defaultValue: false) as bool;
+          final followSystem = box.get(themeSystemKey) == true;
+          final isDarkMode = followSystem
+              ? MediaQuery.platformBrightnessOf(context) == Brightness.dark
+              : box.get('dark_mode', defaultValue: false) as bool;
           return ValueListenableBuilder<AppLanguage>(
             valueListenable: L10n.language,
             builder: (context, language, _) => MaterialApp.router(
@@ -110,7 +124,9 @@ class MyApp extends StatelessWidget {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
-            themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
+            themeMode: followSystem
+                ? ThemeMode.system
+                : isDarkMode ? ThemeMode.dark : ThemeMode.light,
             themeAnimationDuration: const Duration(milliseconds: 380),
             themeAnimationCurve: Curves.easeInOutCubic,
             routerConfig: router,
@@ -118,7 +134,9 @@ class MyApp extends StatelessWidget {
             // Pages with their own look (Scan) set theirs over this.
             builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
               value: AppTheme.systemBars(dark: isDarkMode),
-              child: LanguageRebuilder(child: child ?? const SizedBox()),
+              child: LanguageRebuilder(
+                  child: DesktopFrame(
+                      router: router, child: child ?? const SizedBox())),
             ),
             ),
           );

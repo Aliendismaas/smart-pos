@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../core/utils/on_web.dart';
+import '../../../../core/services/receipt_pdf_service.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/held_cart.dart';
 import '../../../shop/domain/entities/shop.dart';
@@ -331,15 +333,38 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
   Future<void> _onPrintReceipt(
           PrintReceiptEvent event, Emitter<BillingState> emit) =>
       // No id, so no receipt number: the sale isn't recorded yet.
-      _printDoc(
+      _printSale(
           emit,
-          ReceiptDoc.of(
-              _cartAsSale(id: '', paymentMethod: event.paymentMethod),
-              event.shop));
+          _cartAsSale(id: '', paymentMethod: event.paymentMethod),
+          event.shop);
 
   Future<void> _onReprintReceipt(
           ReprintReceiptEvent event, Emitter<BillingState> emit) =>
-      _printDoc(emit, ReceiptDoc.of(event.sale, event.shop));
+      _printSale(emit, event.sale, event.shop);
+
+  Future<void> _printSale(
+          Emitter<BillingState> emit, SaleTransaction sale, Shop shop) =>
+      onComputer
+          ? _printInBrowser(emit, sale, shop)
+          : _printDoc(emit, ReceiptDoc.of(sale, shop));
+
+  /// The browser's print window. Whether it printed isn't known.
+  Future<void> _printInBrowser(
+      Emitter<BillingState> emit, SaleTransaction sale, Shop shop) async {
+    if (state.isPrinting) return;
+    emit(state.copyWith(
+        isPrinting: true, printSuccess: false, clearError: true));
+    try {
+      await browserPrint(sale, shop);
+      emit(state.copyWith(isPrinting: false));
+    } catch (e) {
+      _emitPrintError(emit, tr('Print failed: {e}', {'e': e}));
+    }
+  }
+
+  /// Replaced in tests.
+  static Future<bool> Function(SaleTransaction sale, Shop shop) browserPrint =
+      (sale, shop) => ReceiptPdfService().print(sale, shop);
 
   Future<void> _printDoc(Emitter<BillingState> emit, ReceiptDoc doc) => _print(
         emit,

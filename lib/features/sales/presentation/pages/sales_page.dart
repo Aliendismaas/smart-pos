@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -16,10 +17,17 @@ import '../sales_overview.dart';
 import '../widgets/payment_style.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../help/tips.dart';
+import '../../../../core/widgets/ui/app_icons.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'sales_desktop.dart';
 
 /// The Sales tab: what was collected in a period, by payment method, and
 /// every sale grouped by day.
-class SalesPage extends StatefulWidget {
+class SalesPage extends StatefulWidget implements DesktopLayout {
   /// Fixed clock for tests.
   final DateTime? now;
 
@@ -34,6 +42,7 @@ class _SalesPageState extends State<SalesPage> {
   String? _method;
   String _query = '';
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void initState() {
@@ -44,8 +53,11 @@ class _SalesPageState extends State<SalesPage> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
+
+  void _set(VoidCallback change) => setState(change);
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -93,6 +105,7 @@ class _SalesPageState extends State<SalesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopSales(this);
     final colors = PosColors.of(context);
     final canPop = Navigator.of(context).canPop();
 

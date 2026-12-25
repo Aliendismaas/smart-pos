@@ -46,7 +46,7 @@ abstract final class Tips {
   /// Goes up whenever a tip is closed or brought back.
   static final ValueNotifier<int> changes = ValueNotifier(0);
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 

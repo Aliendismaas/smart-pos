@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/data/businesses.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../../../core/l10n/l10n.dart';
@@ -158,6 +159,7 @@ class ManagePage extends StatelessWidget {
         if (can(Permission.manageShop))
           link('receipt-look', AppIcons.sales, tr('Receipt look'),
               '/shop/receipt'),
+        if (!onComputer)
         BlocBuilder<PrinterBloc, PrinterState>(
           builder: (context, state) {
             final name = state.connectedName;
@@ -183,7 +185,7 @@ class ManagePage extends StatelessWidget {
           _Settings(
             keys: const [BackupService.lastBackupKey],
             builder: (context) {
-              final never = !Hive.isBoxOpen(HiveDatabase.settingsBoxName) ||
+              final never = !HiveDatabase.isOpen(HiveDatabase.settingsBoxName) ||
                   BackupService.lastBackup == null;
               return MenuTile(
                 key: const ValueKey('manage-backup'),
@@ -227,7 +229,11 @@ class ManagePage extends StatelessWidget {
                 key: const ValueKey('manage-reminders'),
                 icon: AppIcons.bell,
                 title: tr('Reminders'),
-                value: s.on ? timeLabel(s.hour, s.minute) : tr('Off'),
+                value: onComputer
+                    ? null
+                    : s.on
+                        ? timeLabel(s.hour, s.minute)
+                        : tr('Off'),
                 onTap: () => context.push('/reminders/settings'),
               );
             },
@@ -260,7 +266,7 @@ class _Settings extends StatelessWidget {
     return AnimatedBuilder(
       animation: Listenable.merge([
         also,
-        if (Hive.isBoxOpen(HiveDatabase.settingsBoxName))
+        if (HiveDatabase.isOpen(HiveDatabase.settingsBoxName))
           HiveDatabase.settingsBox.listenable(keys: keys),
       ]),
       builder: (context, _) => builder(context),

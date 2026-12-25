@@ -6,7 +6,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../domain/stock_places.dart';
@@ -16,11 +22,13 @@ import '../widgets/stock_ui.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
 
+part 'stock_count_desktop.dart';
+
 enum _Show { all, notCounted, different }
 
 /// Count what's on the shelf; saving corrects the stock of every product
 /// that was counted. Route: /inventory/count.
-class StockCountPage extends StatefulWidget {
+class StockCountPage extends StatefulWidget implements DesktopLayout {
   /// Where to count; null is the shop.
   final StockPlace? place;
 
@@ -39,6 +47,9 @@ class _StockCountPageState extends State<StockCountPage> {
   _Show _show = _Show.all;
   bool _saving = false;
   late StockPlace? _place = widget.place;
+  final _search = TextEditingController();
+
+  void _set(VoidCallback change) => setState(change);
 
   PlacesBook get _book => context.read<InventoryCubit>().state.book;
 
@@ -80,6 +91,7 @@ class _StockCountPageState extends State<StockCountPage> {
     for (final c in _counts.values) {
       c.dispose();
     }
+    _search.dispose();
     super.dispose();
   }
 
@@ -179,6 +191,16 @@ class _StockCountPageState extends State<StockCountPage> {
         _Show.different => c != null && _change(p) != 0,
       };
     }).toList();
+    if (DesktopScope.of(context)) {
+      return _DesktopCount(
+        page: this,
+        products: products,
+        shown: shown,
+        counted: countedCount,
+        different: differCount,
+        hasPlaces: hasPlaces,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

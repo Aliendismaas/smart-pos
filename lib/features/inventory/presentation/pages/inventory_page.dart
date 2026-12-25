@@ -16,10 +16,13 @@ import '../widgets/inventory_widgets.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../help/tips.dart';
+import '../../../desktop/catalogue/desktop_inventory_page.dart';
+import '../../../desktop/desktop_frame.dart';
 
 /// Stock value, what needs restocking, and the stock tasks.
 /// Route: /inventory.
-class InventoryPage extends StatelessWidget {
+class InventoryPage extends StatelessWidget
+    implements DesktopLayout {
   const InventoryPage({super.key});
 
   Future<void> _writeOff(BuildContext context) async {
@@ -37,6 +40,7 @@ class InventoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return const DesktopInventoryPage();
     final colors = PosColors.of(context);
     final products = context.select((ProductBloc b) => b.state.products);
     final moves = context.select((InventoryCubit c) => c.state.moves);

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/error/failure.dart';
+import 'package:billing_app/core/utils/on_web.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
 import 'package:billing_app/features/product/data/models/product_model.dart';
 import 'package:billing_app/features/product/data/repositories/product_repository_impl.dart';
@@ -17,6 +18,7 @@ import 'package:billing_app/features/sales/domain/entities/sale_transaction.dart
 import 'package:billing_app/features/sales/domain/repositories/sales_repository.dart';
 import 'package:billing_app/features/sales/domain/usecases/sales_usecases.dart';
 import 'package:billing_app/features/sales/presentation/bloc/sales_bloc.dart';
+import 'package:billing_app/features/shop/domain/entities/shop.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hive/hive.dart';
@@ -220,6 +222,37 @@ void main() {
       expect(products.adjustments, {'sugar': -2});
       await bloc.close();
     });
+  });
+
+  test('a browser prints through its own print window', () async {
+    onWeb = true;
+    final real = BillingBloc.browserPrint;
+    addTearDown(() {
+      onWeb = false;
+      BillingBloc.browserPrint = real;
+    });
+    SaleTransaction? printed;
+    BillingBloc.browserPrint = (sale, shop) async {
+      printed = sale;
+      return true;
+    };
+    final bloc = buildBloc(FakeSalesRepository(), FakeProductRepository());
+    bloc
+      ..add(const AddProductToCartEvent(sugar))
+      ..add(const PrintReceiptEvent(
+          shop: Shop(name: 'Duka'), paymentMethod: 'Cash'));
+    await settle();
+    expect(printed!.totalAmount, 1000);
+    expect((bloc.state.isPrinting, bloc.state.error), (false, null));
+
+    // A blocked window is told, and the cart stays.
+    BillingBloc.browserPrint = (_, __) => throw StateError('blocked');
+    final told = bloc.stream.firstWhere((s) => s.error != null);
+    bloc.add(const PrintReceiptEvent(
+        shop: Shop(name: 'Duka'), paymentMethod: 'Cash'));
+    expect((await told).error, contains('blocked'));
+    expect(bloc.state.cartItems, hasLength(1));
+    await bloc.close();
   });
 
   group('BillingBloc: held sales', () {

@@ -5,9 +5,14 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
+import '../../../core/utils/go_back.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../../customers/domain/customer.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/detail_parts.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/total_card.dart';
 import '../../customers/presentation/customers_cubit.dart';
 import '../../product/presentation/bloc/product_bloc.dart';
 import '../../sales/presentation/bloc/sales_bloc.dart';
@@ -18,10 +23,13 @@ import '../data/invoice_service.dart';
 import '../domain/invoice.dart';
 import '../invoice_pdf.dart';
 import 'invoice_editor_page.dart';
+import 'invoice_paper.dart';
 import 'invoice_sheets.dart';
 import 'invoices_cubit.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/utils/qty.dart';
+
+part 'invoice_page_desktop.dart';
 
 /// Colours for a status, the same on every screen.
 (Color, Color) invoiceStatusColors(BuildContext context, InvoiceStatus s) {
@@ -43,7 +51,7 @@ import '../../../core/utils/qty.dart';
 
 /// One invoice or estimate: where it stands, its items and payments, and
 /// what can be done next.
-class InvoicePage extends StatelessWidget {
+class InvoicePage extends StatelessWidget implements DesktopLayout {
   final String invoiceId;
 
   /// Fixed clock for tests.
@@ -95,7 +103,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('Back'),
-            onPressed: () => context.pop(),
+            onPressed: () => context.goBack('/invoices'),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),
@@ -265,6 +273,19 @@ class _InvoiceViewState extends State<_InvoiceView> {
     final estimateOpen =
         invoice.isEstimate && !invoice.isConverted && !invoice.isDeclined;
     final canRefund = StaffSession.instance.can(Permission.giveRefunds);
+    if (DesktopScope.of(context)) {
+      return _DesktopInvoice(
+        view: this,
+        invoice: invoice,
+        status: status,
+        payments: linked,
+        paid: paid,
+        balance: balance,
+        from: from,
+        to: to,
+        canRefund: canRefund,
+      );
+    }
 
     Widget detail(String label, String value, {VoidCallback? onTap}) {
       final row = Padding(

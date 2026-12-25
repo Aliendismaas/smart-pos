@@ -11,6 +11,11 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/utils/whatsapp.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../shop/domain/entities/shop.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../domain/purchase_order.dart';
@@ -19,9 +24,11 @@ import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
 
+part 'order_page_desktop.dart';
+
 /// One order: send it, receive it, or finish it.
 /// Route: /inventory/orders/:id.
-class OrderPage extends StatelessWidget {
+class OrderPage extends StatelessWidget implements DesktopLayout {
   final String orderId;
 
   /// Fixed clock for tests.
@@ -93,6 +100,12 @@ class OrderPage extends StatelessWidget {
       },
     );
     if (action == null || !context.mounted) return;
+    await _do(context, order, progress, action);
+  }
+
+  /// Does what was picked in the More sheet (or a computer's button).
+  Future<void> _do(BuildContext context, PurchaseOrder order,
+      OrderProgress progress, String action) async {
     final cubit = context.read<InventoryCubit>();
     switch (action) {
       case 'share':
@@ -159,6 +172,14 @@ class OrderPage extends StatelessWidget {
     final status = progress.status(now: now);
     final supplier =
         state.suppliers.where((s) => s.id == order.supplierId).firstOrNull;
+    if (DesktopScope.of(context)) {
+      return _DesktopOrder(
+          page: this,
+          order: order,
+          progress: progress,
+          status: status,
+          supplier: supplier);
+    }
     final day = DateFormat('d MMM yyyy');
     return Scaffold(
       backgroundColor: colors.panel,
@@ -287,6 +308,7 @@ class _Fact extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Flexible(

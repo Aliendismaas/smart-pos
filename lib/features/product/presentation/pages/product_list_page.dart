@@ -6,8 +6,11 @@ import '../../../../core/services/csv_export_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../catalogue/catalogue.dart';
+import '../../../desktop/catalogue/desktop_products_page.dart';
+import '../../../desktop/desktop_frame.dart';
 import '../../../shell/presentation/app_shell.dart';
 import '../../../shop/domain/entities/shop.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
@@ -27,7 +30,8 @@ const _uncategorised = '\u0000none';
 /// The Products tab: search, filter by category or restock need, as a list
 /// or a grid. Tap a product to see all about it, hold it for more (edit,
 /// add to cart, print a label…).
-class ProductListPage extends StatefulWidget {
+class ProductListPage extends StatefulWidget
+    implements DesktopLayout {
   /// Opens with only the products that need restocking (from the Home
   /// stock alert).
   final bool restockOnly;
@@ -207,6 +211,10 @@ class _ProductListPageState extends State<ProductListPage> {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
+    // A computer gets a table with totals on top.
+    if (DesktopScope.of(context)) {
+      return DesktopProductsPage(restockOnly: widget.restockOnly);
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,
@@ -297,7 +305,7 @@ class _ProductListPageState extends State<ProductListPage> {
                     hint: tr('Search products or scan code'),
                     onChanged: (v) =>
                         setState(() => _query = v.trim().toLowerCase()),
-                    onScan: () => _scanBarcode(all),
+                    onScan: onWindows ? null : () => _scanBarcode(all),
                   ),
                 ),
                 if (all.isNotEmpty)

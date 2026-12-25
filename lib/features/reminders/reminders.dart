@@ -71,7 +71,7 @@ class ReminderSettings extends Equatable {
 
   static ReminderSettings _memory = const ReminderSettings();
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 

@@ -5,6 +5,7 @@ import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/app_icons.dart';
 import '../../../core/widgets/ui/motion.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../desktop/desktop_frame.dart';
 
 /// Frame around the four main tabs: the floating bottom bar with the raised
 /// scan button in the middle.
@@ -35,6 +36,8 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On a computer the left menu does the bottom bar's job.
+    if (DesktopScope.of(context)) return Scaffold(body: navigationShell);
     final onHome = navigationShell.currentIndex == 0;
     return PopScope(
       // Back on another tab returns to Home; back on Home leaves the app.

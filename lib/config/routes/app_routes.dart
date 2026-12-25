@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/utils/on_web.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/billing/presentation/pages/scan_page.dart';
 import '../../features/product/presentation/pages/product_list_page.dart';
@@ -45,12 +46,14 @@ import '../../features/inventory/presentation/pages/move_stock_page.dart';
 import '../../features/inventory/presentation/pages/order_editor_page.dart';
 import '../../features/inventory/presentation/pages/order_page.dart';
 import '../../features/inventory/presentation/pages/orders_page.dart';
+import '../../features/inventory/presentation/pages/deliveries_page.dart';
 import '../../features/inventory/presentation/pages/places_page.dart';
 import '../../features/help/about_page.dart';
 import '../../features/help/help_page.dart';
 import '../../features/home/presentation/pages/home_tab_page.dart';
 import '../../features/manage/presentation/pages/manage_page.dart';
 import '../../core/widgets/ui/app_ui.dart';
+import '../../features/desktop/desktop_frame.dart';
 import '../../features/account/account_page.dart';
 import '../../features/staff/pages/lock_page.dart';
 import '../../features/staff/pages/no_access_page.dart';
@@ -86,7 +89,7 @@ CustomTransitionPage<T> _slideFade<T>({
 }) {
   return CustomTransitionPage<T>(
     key: state.pageKey,
-    child: EntranceScope(child: child),
+    child: EntranceScope(child: PhoneColumn(child: child)),
     transitionDuration: PageMotion.pushDuration,
     reverseTransitionDuration: PageMotion.popDuration,
     transitionsBuilder: PageMotion.push,
@@ -101,10 +104,45 @@ CustomTransitionPage<T> _slideUp<T>({
 }) {
   return CustomTransitionPage<T>(
     key: state.pageKey,
-    child: EntranceScope(child: child),
+    child: EntranceScope(child: PhoneColumn(child: child)),
     transitionDuration: PageMotion.modalDuration,
     reverseTransitionDuration: PageMotion.popDuration,
     transitionsBuilder: PageMotion.modal,
+  );
+}
+
+/// A form: on a phone it moves in like other pages; on a computer it is a
+/// window over the page it was opened from, which stays dimmed behind it.
+Page<T> _formPage<T>({
+  required BuildContext context,
+  required GoRouterState state,
+  required Widget child,
+  bool orSlideFade = false,
+}) {
+  if (!DesktopScope.of(context)) {
+    return orSlideFade
+        ? _slideFade(context: context, state: state, child: child)
+        : _slideUp(context: context, state: state, child: child);
+  }
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    opaque: false,
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    transitionDuration: const Duration(milliseconds: 220),
+    reverseTransitionDuration: const Duration(milliseconds: 160),
+    transitionsBuilder: (context, animation, _, child) {
+      if (Motion.reduced(context)) return child;
+      final curve = CurvedAnimation(
+          parent: animation, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curve,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.97, end: 1.0).animate(curve),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -152,6 +190,9 @@ GoRouter buildAppRouter({
   return GoRouter(
     navigatorKey: navigatorKey ?? rootNavigatorKey,
     initialLocation: initialLocation,
+    // A browser opens the page in its address, except after switching
+    // business: that page belongs to the other one.
+    overridePlatformDefaultLocation: onWeb && initialLocation != '/splash',
     refreshListenable:
         Listenable.merge([StaffSession.instance, SubscriptionStore.current]),
     redirect: (context, state) =>
@@ -175,7 +216,7 @@ GoRouter buildAppRouter({
         routes: [
           GoRoute(
             path: 'new',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: const NewBusinessPage(),
@@ -240,7 +281,7 @@ GoRouter buildAppRouter({
         routes: [
           GoRoute(
             path: 'edit',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: StaffEditPage(
@@ -250,7 +291,7 @@ GoRouter buildAppRouter({
           ),
           GoRoute(
             path: 'edit/:id',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: StaffEditPage(
@@ -272,7 +313,7 @@ GoRouter buildAppRouter({
           // Before ":id", so "edit" is not taken for a worker.
           GoRoute(
             path: 'edit',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: const WorkerEditPage(),
@@ -280,7 +321,7 @@ GoRouter buildAppRouter({
           ),
           GoRoute(
             path: 'edit/:id',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: WorkerEditPage(id: state.pathParameters['id']),
@@ -377,7 +418,7 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/products/add',
-        pageBuilder: (context, state) => _slideUp(
+        pageBuilder: (context, state) => _formPage(
           context: context,
           state: state,
           // A scanned barcode can be passed in to start the form with it.
@@ -407,9 +448,10 @@ GoRouter buildAppRouter({
         routes: [
           GoRoute(
             path: 'food',
-            pageBuilder: (context, state) => _slideFade(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
+              orSlideFade: true,
               child: FoodLabelPage(id: state.pathParameters['id']!),
             ),
           ),
@@ -420,20 +462,13 @@ GoRouter buildAppRouter({
         pageBuilder: (context, state) {
           // Opened from a list the product comes along; otherwise (e.g.
           // a restored route) it is looked up by id.
-          final id = state.pathParameters['id'];
-          final product = state.extra as Product? ??
-              context
-                  .read<ProductBloc>()
-                  .state
-                  .products
-                  .where((p) => p.id == id)
-                  .firstOrNull;
-          return _slideFade(
+          return _formPage(
             context: context,
             state: state,
-            child: product == null
-                ? const ProductListPage()
-                : ProductFormPage(product: product),
+            orSlideFade: true,
+            child: _EditProduct(
+                id: state.pathParameters['id']!,
+                product: state.extra as Product?),
           );
         },
       ),
@@ -477,7 +512,7 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/sales/return/:id',
-        pageBuilder: (context, state) => _slideFade(
+        pageBuilder: (context, state) => _formPage(
           context: context,
           state: state,
           child: ReturnPage(
@@ -497,6 +532,9 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/invoices/new',
+        // Refreshing a browser page loses what it was opened with.
+        redirect: (_, state) =>
+            state.extra is InvoiceEditorArgs ? null : '/invoices',
         pageBuilder: (context, state) => _slideFade(
           context: context,
           state: state,
@@ -505,6 +543,10 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/invoices/preview',
+        redirect: (_, state) =>
+            state.extra is Invoice || state.extra is (Invoice, double)
+                ? null
+                : '/invoices',
         pageBuilder: (context, state) {
           final extra = state.extra;
           return _slideFade(
@@ -550,13 +592,16 @@ GoRouter buildAppRouter({
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/sales',
-              builder: (context, state) => const SalesPage(),
+              builder: (context, state) =>
+                  const PhoneColumn(child: SalesPage()),
             ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/manage',
-              builder: (context, state) => const ManagePage(),
+              redirect: (_, __) => DesktopFrame.shown ? '/home' : null,
+              builder: (context, state) =>
+                  const PhoneColumn(child: ManagePage()),
             ),
           ]),
         ],
@@ -628,7 +673,7 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/expenses/add',
-        pageBuilder: (context, state) => _slideUp(
+        pageBuilder: (context, state) => _formPage(
           context: context,
           state: state,
           child: AddExpensePage(template: state.extra as Expense?),
@@ -636,7 +681,8 @@ GoRouter buildAppRouter({
       ),
       GoRoute(
         path: '/expenses/edit',
-        pageBuilder: (context, state) => _slideUp(
+        redirect: (_, state) => state.extra is Expense ? null : '/expenses',
+        pageBuilder: (context, state) => _formPage(
           context: context,
           state: state,
           child: AddExpensePage(expense: state.extra as Expense?),
@@ -651,8 +697,19 @@ GoRouter buildAppRouter({
         ),
         routes: [
           GoRoute(
+            path: 'received',
+            // A computer page; on a phone the stock history shows this.
+            redirect: (_, __) =>
+                DesktopFrame.shown ? null : '/inventory/history',
+            pageBuilder: (context, state) => _slideFade(
+              context: context,
+              state: state,
+              child: const DeliveriesPage(),
+            ),
+          ),
+          GoRoute(
             path: 'receive',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: switch (state.extra) {
@@ -710,7 +767,7 @@ GoRouter buildAppRouter({
           ),
           GoRoute(
             path: 'orders/new',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: OrderEditorPage(
@@ -728,7 +785,7 @@ GoRouter buildAppRouter({
           ),
           GoRoute(
             path: 'orders/:id/edit',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: OrderEditorPage(orderId: state.pathParameters['id']),
@@ -752,7 +809,7 @@ GoRouter buildAppRouter({
           ),
           GoRoute(
             path: 'move',
-            pageBuilder: (context, state) => _slideUp(
+            pageBuilder: (context, state) => _formPage(
               context: context,
               state: state,
               child: MoveStockPage(
@@ -792,4 +849,37 @@ DateTime? _monthParam(String? value) {
   final month = int.parse(match.group(2)!);
   if (month < 1 || month > 12) return null;
   return DateTime(int.parse(match.group(1)!), month);
+}
+
+/// The form for one product, looked up once the products are loaded.
+class _EditProduct extends StatefulWidget {
+  final String id;
+  final Product? product;
+
+  const _EditProduct({required this.id, this.product});
+
+  @override
+  State<_EditProduct> createState() => _EditProductState();
+}
+
+class _EditProductState extends State<_EditProduct> {
+  late Product? _product = widget.product;
+
+  @override
+  Widget build(BuildContext context) {
+    // Kept once found: a sync must not replace a form being typed in.
+    var product = _product;
+    if (product == null) {
+      final state = context.watch<ProductBloc>().state;
+      product = _product =
+          state.products.where((p) => p.id == widget.id).firstOrNull;
+      if (product == null) {
+        return state.status == ProductStatus.initial ||
+                state.status == ProductStatus.loading
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : const ProductListPage();
+      }
+    }
+    return ProductFormPage(product: product);
+  }
 }

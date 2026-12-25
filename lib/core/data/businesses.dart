@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -12,6 +11,7 @@ import '../../features/subscription/subscription.dart';
 import '../l10n/l10n.dart';
 import '../services/receipt_doc.dart';
 import '../services/sync_service.dart';
+import '../widgets/theme_reveal.dart';
 import 'hive_database.dart';
 
 /// A business whose data is on this phone.
@@ -69,6 +69,7 @@ abstract final class Businesses {
   /// when switching.
   static const phoneSettings = [
     'dark_mode',
+    themeSystemKey,
     L10n.settingsKey,
     'printer_mac',
     'printer_name',
@@ -76,8 +77,8 @@ abstract final class Businesses {
     SyncService.serverUrlKey,
   ];
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.businessesBoxName)
-      ? Hive.box(HiveDatabase.businessesBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.businessesBoxName)
+      ? HiveDatabase.box(HiveDatabase.businessesBoxName)
       : null;
 
   static String get currentKey =>
@@ -118,7 +119,7 @@ abstract final class Businesses {
     final key = currentKey;
     final saved = _box?.get('$_prefix$key');
     final before = saved is Map ? PhoneBusiness.fromMap(key, saved) : null;
-    final shop = Hive.isBoxOpen(HiveDatabase.shopBoxName)
+    final shop = HiveDatabase.isOpen(HiveDatabase.shopBoxName)
         ? HiveDatabase.shopBox.values.firstOrNull
         : null;
     final typed = shop?.name.trim() ?? '';
@@ -234,9 +235,7 @@ abstract final class Businesses {
     await _box?.delete('$_prefix$key');
     if (key == mainKey) return; // Emptied already; its folder is the app's.
     try {
-      final docs = await HiveDatabase.documents();
-      final dir = Directory('${docs.path}/${folderOf(key)}');
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      await HiveDatabase.deleteBusiness(folderOf(key));
     } catch (e) {
       debugPrint('Old business folder not removed: $e');
     }

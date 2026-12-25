@@ -9,6 +9,7 @@ import '../../core/data/hive_database.dart';
 import '../../core/services/google_auth.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/widgets/ui/app_ui.dart';
 import '../businesses/business_choice.dart';
@@ -19,11 +20,16 @@ import 'delete_account.dart';
 import 'google_button.dart';
 import 'phones_section.dart';
 import '../../core/l10n/l10n.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+import '../desktop/widgets/total_card.dart';
+
+part 'account_desktop.dart';
 
 /// The shop's online account: create one or sign in, then see sync status,
 /// sync now or sign out. Route: /account (`?mode=signin` opens on Sign in,
 /// `?from=welcome` goes home after signing in).
-class AccountPage extends StatefulWidget {
+class AccountPage extends StatefulWidget implements DesktopLayout {
   final bool signIn;
   final bool fromWelcome;
 
@@ -210,7 +216,8 @@ class _AccountPageState extends State<AccountPage> {
         result.message != tr('Signed in')) {
       setState(() => _syncMessage = result.message);
     }
-    if (widget.fromWelcome) {
+    // In a browser this page may be the first one opened.
+    if (widget.fromWelcome || (onWeb && Onboarding.needed)) {
       await Onboarding.markDone();
       if (mounted) context.go('/home');
     }
@@ -258,6 +265,12 @@ class _AccountPageState extends State<AccountPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Also before set-up, when the page stands alone on a computer.
+    if (DesktopScope.of(context) ||
+        (onComputer &&
+            MediaQuery.sizeOf(context).width >= DesktopFrame.minWidth)) {
+      return _DesktopAccount(this);
+    }
     final colors = PosColors.of(context);
     final connected = SyncService.isConnected;
     return Scaffold(
@@ -320,7 +333,13 @@ class _AccountPageState extends State<AccountPage> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: AppButton(
+            child: _submitButton(),
+          ),
+        ),
+      );
+
+  Widget _submitButton() => AppButton(
+              key: const ValueKey('account-submit'),
               label: _working
                   ? tr('Please wait…')
                   : _mode == _Mode.create
@@ -331,13 +350,9 @@ class _AccountPageState extends State<AccountPage> {
                   : Icons.login_rounded,
               onPressed:
                   _valid && !_working && !_googleWorking ? _submit : null,
-            ),
-          ),
-        ),
-      );
+            );
 
   Widget _form(PosColors colors) {
-    final creating = _mode == _Mode.create;
     return ListView(
       key: const ValueKey('form'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -383,6 +398,15 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        ..._fields(colors),
+      ],
+    );
+  }
+
+  /// New account or sign in, Google, the fields, the error and the server.
+  List<Widget> _fields(PosColors colors) {
+    final creating = _mode == _Mode.create;
+    return [
         PillToggle<_Mode>(
           options: [
             PillOption(_Mode.create, tr('New account')),
@@ -395,11 +419,13 @@ class _AccountPageState extends State<AccountPage> {
           }),
         ),
         const SizedBox(height: AppSpacing.lg),
-        GoogleButton(
-          busy: _googleWorking,
-          onPressed: _working ? null : _google,
-        ),
-        OrDivider(text: creating ? tr('or create with email') : tr('or sign in with email')),
+        if (GoogleAuth.available) ...[
+          GoogleButton(
+            busy: _googleWorking,
+            onPressed: _working ? null : _google,
+          ),
+          OrDivider(text: creating ? tr('or create with email') : tr('or sign in with email')),
+        ],
         Reveal(
           visible: creating,
           child: Column(
@@ -512,8 +538,7 @@ class _AccountPageState extends State<AccountPage> {
               ),
             ),
         ]),
-      ],
-    );
+    ];
   }
 }
 
@@ -547,7 +572,7 @@ class _SignedIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final queue = Hive.isBoxOpen(HiveDatabase.syncQueueBoxName)
+    final queue = HiveDatabase.isOpen(HiveDatabase.syncQueueBoxName)
         ? HiveDatabase.syncQueueBox.listenable()
         : null;
     return AnimatedBuilder(

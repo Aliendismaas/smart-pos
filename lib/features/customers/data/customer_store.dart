@@ -16,8 +16,8 @@ class CustomerStore {
 
   CustomerStore([Box? box])
       : _box = box ??
-            (Hive.isBoxOpen(HiveDatabase.customersBoxName)
-                ? Hive.box(HiveDatabase.customersBoxName)
+            (HiveDatabase.isOpen(HiveDatabase.customersBoxName)
+                ? HiveDatabase.box(HiveDatabase.customersBoxName)
                 : null);
 
   Iterable<MapEntry<String, Map>> get _entries sync* {

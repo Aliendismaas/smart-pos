@@ -10,6 +10,10 @@ import '../../../core/theme/pos_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/whatsapp.dart';
 import '../../../core/widgets/ui/app_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/detail_parts.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/total_card.dart';
 import '../../expenses/domain/entities/expense.dart';
 import '../../expenses/presentation/bloc/expense_bloc.dart';
 import '../../expenses/presentation/expense_types.dart';
@@ -23,9 +27,11 @@ import '../worker.dart';
 import 'pay_sheets.dart';
 import 'work_ui.dart';
 
+part 'worker_desktop.dart';
+
 /// One person's month: days, what they earned and what they were paid.
 /// Route: /workers/:id.
-class WorkerPage extends StatefulWidget {
+class WorkerPage extends StatefulWidget implements DesktopLayout {
   final String id;
 
   const WorkerPage({super.key, required this.id});
@@ -48,6 +54,31 @@ class _WorkerPageState extends State<WorkerPage> {
     final colors = PosColors.of(context);
     final mayPay = StaffSession.instance.can(Permission.managePay);
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
+    if (DesktopScope.of(context)) {
+      return ListenableBuilder(
+        listenable: WorkStore.changes,
+        builder: (context, _) {
+          final w = WorkStore.worker(widget.id);
+          if (w == null) {
+            return DetailScaffold(
+              header: DetailHeader(title: tr('Worker'), backTo: '/workers'),
+              children: [
+                EmptyState(
+                  icon: Icons.person_off_outlined,
+                  title: tr('Worker not found'),
+                  message: tr('They may have been removed on another device.'),
+                ),
+              ],
+            );
+          }
+          return _DesktopWorker(
+              page: this,
+              worker: w,
+              figures: _figures(w, expenses),
+              mayPay: mayPay);
+        },
+      );
+    }
     return Scaffold(
       backgroundColor: colors.panel,
       body: SafeArea(
@@ -89,8 +120,8 @@ class _WorkerPageState extends State<WorkerPage> {
     );
   }
 
-  Widget _body(BuildContext context, PosColors colors, Worker w,
-      List<Expense> expenses, bool mayPay) {
+  /// This month's sums for [w].
+  _Figures _figures(Worker w, List<Expense> expenses) {
     final key = monthKey(_month);
     final days =
         WorkStore.attendance().where((a) => a.workerId == w.id).toList();
@@ -116,7 +147,23 @@ class _WorkerPageState extends State<WorkerPage> {
     final hours = marks.values
         .map((a) => a.worked ?? Duration.zero)
         .fold(Duration.zero, (sum, d) => sum + d);
-    final s = statement;
+    return (
+      statement: statement,
+      marks: marks,
+      payments: payments,
+      extras: extras,
+      hours: hours,
+    );
+  }
+
+  Widget _body(BuildContext context, PosColors colors, Worker w,
+      List<Expense> expenses, bool mayPay) {
+    final f = _figures(w, expenses);
+    final s = f.statement;
+    final marks = f.marks;
+    final payments = f.payments;
+    final extras = f.extras;
+    final hours = f.hours;
     final month = DateFormat('MMMM').format(_month);
 
     return ListView(
@@ -338,6 +385,14 @@ class _WorkerPageState extends State<WorkerPage> {
   }
 }
 
+typedef _Figures = ({
+  PayStatement statement,
+  Map<int, Attendance> marks,
+  List<Expense> payments,
+  List<PayAdjustment> extras,
+  Duration hours,
+});
+
 /// "22" or "21.5".
 String plainDays(double days) =>
     days == days.roundToDouble() ? '${days.toInt()}' : '$days';
@@ -348,10 +403,14 @@ class _Sums extends StatelessWidget {
   final Worker worker;
   final String month;
 
+  /// Without its own card (it sits in a panel on a computer).
+  final bool plain;
+
   const _Sums({
     required this.statement,
     required this.worker,
     required this.month,
+    this.plain = false,
   });
 
   @override
@@ -395,8 +454,7 @@ class _Sums extends StatelessWidget {
     final ongoing = s.month == monthOf(WorkStore.now()) &&
         s.rate.kind == PayKind.monthly &&
         worker.leftOn == null;
-    return SectionCard(
-      child: Column(
+    final sums = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final l in statementLines(s)) line(l),
@@ -415,8 +473,8 @@ class _Sums extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
+      );
+    return plain ? sums : SectionCard(child: sums);
   }
 }
 

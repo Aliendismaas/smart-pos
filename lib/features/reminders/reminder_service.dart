@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/utils/on_web.dart';
 import '../../core/l10n/l10n.dart';
 import 'reminders.dart';
 
@@ -163,6 +164,9 @@ abstract final class ReminderService {
   /// Plans again from what is known now. Never throws: a phone that can't
   /// show notifications shouldn't stop the shop.
   static Future<void> refresh(ReminderData data) async {
+    // A closed browser can't show anything, nor can Windows yet: the list
+    // in the app is it.
+    if (onComputer) return;
     final settings = ReminderSettings.current;
     final next = notes(data, settings, now());
     final planned = _planned;

@@ -8,6 +8,7 @@ import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/services/xlsx.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/utils/on_web.dart';
 import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/account/delete_account.dart';
 import 'package:billing_app/features/account/phones_section.dart';
@@ -835,6 +836,42 @@ void main() {
         await settle(tester);
         expect(find.text('This phone'), findsOneWidget);
         expect(find.text('Samsung Galaxy A15 ya Neema'), findsOneWidget);
+        // On a computer phones and computers are both "devices".
+        onWindows = true;
+        addTearDown(() => onWindows = false);
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+            tester,
+            c,
+            const Scaffold(
+                body: SafeArea(child: SingleChildScrollView(child: PhonesSection()))));
+        await settle(tester);
+        expect(find.text('Signed-in devices'), findsOneWidget);
+        expect(find.text('This computer'), findsOneWidget);
+        expect(find.text('Sign out all other devices'), findsOneWidget);
+        expect(find.text('Signed-in phones'), findsNothing);
+        onWindows = false;
+        await tester.pumpWidget(const SizedBox());
+        await pump(
+            tester,
+            c,
+            Scaffold(
+              body: SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const PhonesSection(),
+                    Builder(
+                      builder: (context) => AppButton(
+                        label: 'Open delete',
+                        onPressed: () => showDeleteAccountSheet(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ));
+        await settle(tester);
         expectNoOverflow(tester, 'phones');
         await screenshot(tester, shot, 'phones_${c.name}');
 

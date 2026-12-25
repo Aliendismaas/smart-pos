@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
+import '../../../core/utils/go_back.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../../customers/domain/customer.dart';
@@ -14,9 +16,15 @@ import 'invoice_editor_page.dart';
 import 'invoice_page.dart';
 import 'invoices_cubit.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/table_parts.dart';
+import '../../desktop/widgets/total_card.dart';
+
+part 'invoices_desktop.dart';
 
 /// Every invoice and estimate, with what is still to be collected.
-class InvoicesPage extends StatefulWidget {
+class InvoicesPage extends StatefulWidget implements DesktopLayout {
   /// Open on estimates instead of invoices.
   final bool estimates;
 
@@ -34,6 +42,17 @@ class _InvoicesPageState extends State<InvoicesPage> {
       widget.estimates ? InvoiceKind.estimate : InvoiceKind.invoice;
   String _query = '';
   InvoiceStatus? _status;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _set(VoidCallback change) => setState(change);
 
   void _new() {
     final draft = context.read<InvoicesCubit>().newDraft(_kind);
@@ -57,6 +76,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopInvoices(this);
     final colors = PosColors.of(context);
     final all = context.select((InvoicesCubit c) => c.state.of(_kind));
     final payments = context.select((CustomersCubit c) => c.state.payments);
@@ -106,7 +126,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
                 children: [
                   IconButton(
                     tooltip: tr('Back'),
-                    onPressed: () => context.pop(),
+                    onPressed: () => context.goBack('/manage'),
                     icon: Icon(AppIcons.back,
                         size: 26, color: colors.textPrimary),
                   ),

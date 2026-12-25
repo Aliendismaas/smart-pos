@@ -16,8 +16,8 @@ class InvoiceStore {
 
   InvoiceStore([Box? box])
       : _box = box ??
-            (Hive.isBoxOpen(HiveDatabase.invoicesBoxName)
-                ? Hive.box(HiveDatabase.invoicesBoxName)
+            (HiveDatabase.isOpen(HiveDatabase.invoicesBoxName)
+                ? HiveDatabase.box(HiveDatabase.invoicesBoxName)
                 : null);
 
   List<Invoice> all() {

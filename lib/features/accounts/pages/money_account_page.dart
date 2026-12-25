@@ -7,6 +7,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/ui/app_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/detail_parts.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/total_card.dart';
 import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../account_book.dart';
 import '../account_store.dart';
@@ -15,7 +19,7 @@ import 'account_ui.dart';
 
 /// One account: its balance and everything that changed it, day by day.
 /// Route: /accounts/:id.
-class MoneyAccountPage extends StatefulWidget {
+class MoneyAccountPage extends StatefulWidget implements DesktopLayout {
   final String id;
 
   const MoneyAccountPage({super.key, required this.id});
@@ -56,6 +60,24 @@ class _MoneyAccountPageState extends State<MoneyAccountPage> {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
+    if (DesktopScope.of(context)) {
+      return AccountBookBuilder(builder: (context, book) {
+        final account = book.account(widget.id);
+        if (account == null) {
+          return DetailScaffold(
+            header: DetailHeader(title: tr('Account'), backTo: '/accounts'),
+            children: [
+              EmptyState(
+                icon: Icons.account_balance_outlined,
+                title: tr('Account not found'),
+                message: tr('It may have been removed on another device.'),
+              ),
+            ],
+          );
+        }
+        return _desktop(context, colors, account, book);
+      });
+    }
     return Scaffold(
       backgroundColor: colors.panel,
       body: SafeArea(
@@ -266,6 +288,169 @@ class _MoneyAccountPageState extends State<MoneyAccountPage> {
             onPressed: () => _delete(context, account, balance),
           ),
         ],
+      ],
+    );
+  }
+
+  /// On a computer: the balance and this month on top, the days below.
+  Widget _desktop(BuildContext context, PosColors colors, MoneyAccount account,
+      AccountBook book) {
+    final balance = book.balance(account.id);
+    final days = book.days(account.id);
+    final month = book.month(account.id, DateTime.now());
+    return DetailScaffold(
+      listKey: const ValueKey('account-page'),
+      header: DetailHeader(
+        title: account.name,
+        backTo: '/accounts',
+        tag: DetailTag(
+          label: account.number.isEmpty
+              ? account.kind.label
+              : '${account.kind.label} · ${account.number}',
+          color: colors.accent,
+          background: colors.accentSoft,
+        ),
+        actions: [
+          BarAction(
+            key: const ValueKey('check-balance'),
+            icon: Icons.fact_check_outlined,
+            label: tr('Check balance'),
+            onTap: () => checkBalance(context, account, book),
+          ),
+          BarAction(
+            key: const ValueKey('account-edit'),
+            icon: AppIcons.edit,
+            label: tr('Edit'),
+            onTap: () => editAccount(context, account: account),
+          ),
+        ],
+        danger: account.isMain
+            ? null
+            : BarAction(
+                key: const ValueKey('delete-account'),
+                icon: AppIcons.delete,
+                label: tr('Delete account'),
+                onTap: () => _delete(context, account, balance),
+              ),
+        primary: BarAction(
+          key: const ValueKey('move-from-here'),
+          icon: Icons.swap_horiz_rounded,
+          label: tr('Move money'),
+          onTap: () =>
+              moveMoney(context, EntryKind.transfer, book, from: account),
+        ),
+      ),
+      children: [
+        TotalGrid(children: [
+          TotalCard(
+            key: const ValueKey('account-balance'),
+            icon: account.kind.icon,
+            title: tr('Balance'),
+            value: formatTzs(balance),
+            color: colors.accent,
+            tinted: true,
+          ),
+          TotalCard(
+            key: const ValueKey('account-in'),
+            icon: Icons.south_west_rounded,
+            title: tr('In this month'),
+            value: formatTzs(month.moneyIn),
+            color: colors.success,
+          ),
+          TotalCard(
+            key: const ValueKey('account-out'),
+            icon: Icons.north_east_rounded,
+            title: tr('Out this month'),
+            value: formatTzs(month.moneyOut),
+            color: colors.danger,
+          ),
+        ]),
+        if (account.id == MoneyAccount.cashId) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Icon(AppIcons.info, size: 18, color: colors.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('Counting the drawer at End of day also corrects this '
+                      'balance. Cash expenses not taken from the drawer are not '
+                      'counted here.'),
+                  style: TextStyle(fontSize: 14, color: colors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 20),
+        DetailPanel(
+          key: const ValueKey('account-days'),
+          title: tr('History'),
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+          child: days.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: tr('Nothing here yet'),
+                    message:
+                        tr('Money that comes in or goes out will show here.'),
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final d in days.take(_shown)) ...[
+                      Container(
+                        color: colors.panel,
+                        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                  DateFormat('EEEE, d MMM y').format(d.day),
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.textPrimary)),
+                            ),
+                            Text(
+                                tr('Balance {amount}',
+                                    {'amount': formatTzs(d.balance)}),
+                                style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                      for (final l in d.lines)
+                        AccountLineTile(
+                          line: l,
+                          book: book,
+                          onTap: l.entry == null
+                              ? null
+                              : () => deleteAccountEntry(context, l.entry!),
+                        ),
+                    ],
+                    if (days.length > _shown)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Center(
+                          child: TextButton(
+                            key: const ValueKey('account-more'),
+                            onPressed: () => setState(() => _shown += _step),
+                            child: Text(tr('Show more'),
+                                style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.accent)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
       ],
     );
   }

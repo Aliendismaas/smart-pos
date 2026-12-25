@@ -25,7 +25,7 @@ class ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasSettings = Hive.isBoxOpen(HiveDatabase.settingsBoxName);
+    final hasSettings = HiveDatabase.isOpen(HiveDatabase.settingsBoxName);
     return AnimatedBuilder(
       animation: Listenable.merge([
         StaffSession.instance,

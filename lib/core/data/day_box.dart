@@ -16,8 +16,8 @@ abstract final class DayBox {
   static final Listenable changes =
       Listenable.merge([_version, SyncService.dataVersion]);
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.dayBookBoxName)
-      ? Hive.box(HiveDatabase.dayBookBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.dayBookBoxName)
+      ? HiveDatabase.box(HiveDatabase.dayBookBoxName)
       : null;
 
   /// False when nothing is written to the phone (tests).

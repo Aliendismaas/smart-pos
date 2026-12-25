@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import '../utils/on_web.dart';
 import '../../core/l10n/l10n.dart';
+import 'google_desktop.dart';
 
 /// The Web OAuth client id of the app's Google Cloud project. Google
 /// issues the ID token for this id, and the server checks it (server .env
@@ -17,8 +19,8 @@ class GoogleAuthError implements Exception {
   String toString() => message;
 }
 
-/// Continue with Google on the phone: shows Google's account picker and
-/// returns the ID token to send to the server.
+/// Continue with Google: Google's account picker on a phone, Google's page
+/// in the browser on a computer. Returns the ID token to send to the server.
 abstract final class GoogleAuth {
   /// Returns an ID token, or null when the person closes the picker.
   /// Throws [GoogleAuthError]. Replaced in tests.
@@ -27,14 +29,35 @@ abstract final class GoogleAuth {
   @visibleForTesting
   static void reset() => getIdToken = _getIdToken;
 
+  /// Everywhere: on Windows through the browser ([GoogleDesktop]).
+  static bool get available => true;
+
   static Future<void>? _ready;
 
   /// Starts Google sign-in once; later calls share it.
-  static Future<void> ready() => _ready ??=
-      GoogleSignIn.instance.initialize(serverClientId: googleServerClientId);
+  /// A browser signs in to the web client itself; the token is the same.
+  static Future<void> ready() => _ready ??= GoogleSignIn.instance.initialize(
+        clientId: onWeb ? googleServerClientId : null,
+        serverClientId: onWeb ? null : googleServerClientId,
+      );
+
+  static String? _webToken;
+
+  /// The token from Google's own button, for the next [getIdToken].
+  static void keepWebToken(String token) => _webToken = token;
 
   static Future<String?> _getIdToken() async {
+    if (onWindows) return GoogleDesktop.signIn();
     final google = GoogleSignIn.instance;
+    if (onWeb) {
+      // GoogleWebButton has asked Google already.
+      final token = _webToken;
+      _webToken = null;
+      try {
+        await google.signOut();
+      } catch (_) {}
+      return token;
+    }
     try {
       await ready();
       if (!google.supportsAuthenticate()) {

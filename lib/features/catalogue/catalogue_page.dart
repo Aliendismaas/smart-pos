@@ -14,12 +14,15 @@ import '../product/presentation/widgets/product_thumb.dart';
 import '../shop/domain/entities/shop.dart';
 import '../shop/presentation/bloc/shop_bloc.dart';
 import '../shop/presentation/widgets/shop_fields.dart';
+import '../desktop/catalogue/desktop_catalogue_page.dart';
+import '../desktop/desktop_frame.dart';
 import 'catalogue.dart';
 import 'catalogue_pdf.dart';
 
 /// Picks products and sends them to customers as a PDF with photos, or as
 /// a price list in a message. Route: /catalogue.
-class CataloguePage extends StatefulWidget {
+class CataloguePage extends StatefulWidget
+    implements DesktopLayout {
   const CataloguePage({super.key});
 
   @override
@@ -89,6 +92,7 @@ class _CataloguePageState extends State<CataloguePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return const DesktopCataloguePage();
     final colors = PosColors.of(context);
     // Loads the shop if nothing has yet: its name goes at the top.
     context.watch<ShopBloc>();

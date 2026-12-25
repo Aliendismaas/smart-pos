@@ -16,6 +16,27 @@ Future<T?> showAppSheet<T>({
   required WidgetBuilder builder,
   String? subtitle,
 }) {
+  if (AppSheets.asWindow(context)) {
+    return showDialog<T>(
+      context: context,
+      useRootNavigator: true,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSheets.windowWidth),
+          child: AppSheetFrame(
+            title: title,
+            subtitle: subtitle,
+            window: true,
+            child: Builder(builder: builder),
+          ),
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -33,6 +54,17 @@ Future<T?> showAppSheet<T>({
   );
 }
 
+/// Where sheets open.
+abstract final class AppSheets {
+  /// True where a sheet should be a window in the middle instead (a
+  /// computer); the computer's frame sets this.
+  static bool Function(BuildContext context) asWindow = _never;
+
+  static const windowWidth = 520.0;
+
+  static bool _never(BuildContext context) => false;
+}
+
 /// The floating card used by [showAppSheet]; usable directly for custom
 /// sheets.
 class AppSheetFrame extends StatelessWidget {
@@ -45,15 +77,22 @@ class AppSheetFrame extends StatelessWidget {
     required this.title,
     required this.child,
     this.subtitle,
+    this.window = false,
   });
+
+  /// A window in the middle of a computer screen: no drag handle and no
+  /// room kept for a phone's keyboard.
+  final bool window;
 
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final media = MediaQuery.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-          10, 0, 10, 10 + media.viewInsets.bottom + media.viewPadding.bottom),
+      padding: window
+          ? EdgeInsets.zero
+          : EdgeInsets.fromLTRB(10, 0, 10,
+              10 + media.viewInsets.bottom + media.viewPadding.bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
         child: Material(
@@ -66,6 +105,9 @@ class AppSheetFrame extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (window)
+                const SizedBox(height: 14)
+              else
               Center(
                 child: Container(
                   width: 40,

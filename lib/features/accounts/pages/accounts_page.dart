@@ -12,13 +12,20 @@ import '../account_book.dart';
 import '../account_store.dart';
 import '../money_account.dart';
 import 'account_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/table_parts.dart';
+import '../../desktop/widgets/total_card.dart';
+
+part 'accounts_desktop.dart';
 
 /// How much money the shop has and where. Route: /accounts.
-class AccountsPage extends StatelessWidget {
+class AccountsPage extends StatelessWidget implements DesktopLayout {
   const AccountsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopAccounts(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,

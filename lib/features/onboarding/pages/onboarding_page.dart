@@ -14,6 +14,7 @@ import '../onboarding.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/language_picker.dart';
 import '../../../core/services/sync_service.dart';
+import '../../../core/services/google_auth.dart';
 import '../../account/google_button.dart';
 import '../../account/google_flow.dart';
 import '../../subscription/connect_page.dart';
@@ -92,6 +93,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
       _shopSaved = true;
     }
     if (!mounted) return;
+    if (!GoogleAuth.available) {
+      setState(() => _saving = false);
+      context.push('/account?from=welcome');
+      return;
+    }
     final result = await continueWithGoogle(
       context,
       serverUrl: _server,
@@ -234,7 +240,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    if (last)
+                    if (last && !GoogleAuth.available)
+                      AppButton(
+                        label: tr('Create account with email'),
+                        onPressed: _saving ? null : _finish,
+                      )
+                    else if (last)
                       GoogleButton(onPressed: _finish, busy: _saving)
                     else
                       AppButton(
@@ -631,8 +642,11 @@ class _AccountStep extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.page, 4, AppSpacing.page, AppSpacing.lg),
       children: [
-        _StepNote(tr('Your shop is kept safe in an online account. Sign in '
-            'with Google to start your free trial.')),
+        _StepNote(GoogleAuth.available
+            ? tr('Your shop is kept safe in an online account. Sign in '
+                'with Google to start your free trial.')
+            : tr('Your shop is kept safe in an online account. Create one '
+                'to start your free trial.')),
         const AccountBenefits(),
         const SizedBox(height: 8),
         Align(

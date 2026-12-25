@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/go_back.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
@@ -16,6 +18,12 @@ import '../shop/presentation/bloc/shop_bloc.dart';
 import '../staff/staff.dart';
 import 'reminder_service.dart';
 import 'reminders.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+import '../desktop/widgets/table_parts.dart';
+
+part 'reminders_desktop.dart';
+part 'reminder_settings_desktop.dart';
 
 /// What the signed-in person should look at now, for lists and badges.
 List<ReminderItem> remindersNow(BuildContext context,
@@ -68,7 +76,7 @@ String timeLabel(int hour, int minute) =>
     '${'$hour'.padLeft(2, '0')}:${'$minute'.padLeft(2, '0')}';
 
 /// Today's reminders. Route: /reminders.
-class RemindersPage extends StatelessWidget {
+class RemindersPage extends StatelessWidget implements DesktopLayout {
   static const _most = 6;
 
   /// Fixed clock for tests.
@@ -103,6 +111,7 @@ class RemindersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopReminders(this);
     final colors = PosColors.of(context);
     // Loads the shop if nothing has yet: messages are sent in its name.
     context.watch<ShopBloc>();
@@ -129,7 +138,7 @@ class RemindersPage extends StatelessWidget {
                     padding: EdgeInsets.fromLTRB(AppSpacing.lg, 4,
                         AppSpacing.lg, MediaQuery.paddingOf(context).bottom + 24),
                     children: [
-                      if (_canChange && !ReminderSettings.current.on)
+                      if (_canChange && !ReminderSettings.current.on && !onComputer)
                         _TurnOnCard(onTap: () => turnOnReminders(context)),
                       if (items.isEmpty)
                         Padding(
@@ -235,7 +244,7 @@ class _TurnOnCard extends StatelessWidget {
 }
 
 /// When to remind and about what. Route: /reminders/settings.
-class ReminderSettingsPage extends StatefulWidget {
+class ReminderSettingsPage extends StatefulWidget implements DesktopLayout {
   const ReminderSettingsPage({super.key});
 
   @override
@@ -285,7 +294,10 @@ class _ReminderSettingsPageState extends State<ReminderSettingsPage> {
   Future<void> _pickExpiryDays() async {
     final days = await _pickDays(
         tr('Warn before the date'), ExpiryWarning.choices, ExpiryWarning.days);
-    if (days == null) return;
+    if (days != null) await _setExpiryDays(days);
+  }
+
+  Future<void> _setExpiryDays(int days) async {
     await ExpiryWarning.save(days);
     if (mounted) await _save(_settings);
   }
@@ -326,6 +338,7 @@ class _ReminderSettingsPageState extends State<ReminderSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopReminderSettings(this);
     final colors = PosColors.of(context);
     final s = _settings;
     final hint = TextStyle(
@@ -342,7 +355,8 @@ class _ReminderSettingsPageState extends State<ReminderSettingsPage> {
                 padding: EdgeInsets.fromLTRB(AppSpacing.lg, 4, AppSpacing.lg,
                     MediaQuery.paddingOf(context).bottom + 24),
                 children: [
-                  MenuGroup(children: [
+                  if (!onComputer)
+                    MenuGroup(children: [
                     MenuTile(
                       key: const ValueKey('reminders-on'),
                       icon: Icons.notifications_active_outlined,
@@ -392,31 +406,33 @@ class _ReminderSettingsPageState extends State<ReminderSettingsPage> {
                       onTap: _pickExpiryDays,
                     ),
                   ]),
-                  const SizedBox(height: AppSpacing.lg),
-                  AppButton(
-                    key: const ValueKey('reminders-test'),
-                    label: tr('Try it now'),
-                    icon: Icons.notifications_none_rounded,
-                    style: AppButtonStyle.tonal,
-                    onPressed: s.on ? _test : null,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 16, 6, 0),
-                    child: Text(
-                      tr('Some phones stop apps to save battery. If no '
-                          'reminder comes, turn off battery saving for '
-                          'Trezora in the phone\'s settings.'),
-                      style: hint,
+                  if (!onComputer) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    AppButton(
+                      key: const ValueKey('reminders-test'),
+                      label: tr('Try it now'),
+                      icon: Icons.notifications_none_rounded,
+                      style: AppButtonStyle.tonal,
+                      onPressed: s.on ? _test : null,
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-                    child: Text(
-                      tr('Open the app at least once every two weeks to keep '
-                          'reminders coming.'),
-                      style: hint,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 16, 6, 0),
+                      child: Text(
+                        tr('Some phones stop apps to save battery. If no '
+                            'reminder comes, turn off battery saving for '
+                            'Trezora in the phone\'s settings.'),
+                        style: hint,
+                      ),
                     ),
-                  ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+                      child: Text(
+                        tr('Open the app at least once every two weeks to keep '
+                            'reminders coming.'),
+                        style: hint,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -9,14 +9,19 @@ import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/utils/whatsapp.dart';
 import '../../core/widgets/ui/app_ui.dart';
 import 'subscription.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+
+part 'subscription_desktop.dart';
 
 /// The shop's plan: days left, price, how to pay and past payments.
 /// Route: /subscription (`?blocked=1` when a sale was stopped because the
 /// subscription has ended).
-class SubscriptionPage extends StatefulWidget {
+class SubscriptionPage extends StatefulWidget implements DesktopLayout {
   final bool blocked;
 
   const SubscriptionPage({super.key, this.blocked = false});
@@ -62,6 +67,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopSubscription(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,
@@ -140,50 +146,13 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   Widget _body(PosColors colors, Subscription sub) {
     final now = SubscriptionStore.now;
     final status = sub.statusAt(now);
-    final checked = SubscriptionStore.checkedAt;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
-        if (widget.blocked && !status.canSell) ...[
-          _Notice(
-            icon: Icons.lock_clock_outlined,
-            color: colors.danger,
-            background: colors.dangerSoft,
-            text: tr('Selling is paused until the subscription is paid. '
-                'Your sales, stock and reports are safe and still open.'),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (SubscriptionStore.clockWoundBack) ...[
-          _Notice(
-            icon: Icons.schedule_rounded,
-            color: colors.warning,
-            background: colors.warningSoft,
-            text: tr("This phone's date looks wrong. Set the right date and "
-                'time in the phone settings.'),
-          ),
-          const SizedBox(height: 12),
-        ],
+        ..._notices(colors, status),
         _StatusCard(sub: sub, status: status, now: now),
         SectionTitle(tr('Price')),
-        MenuGroup(children: [
-          _PriceRow(
-            label: tr('1 month'),
-            amount: sub.priceMonth,
-            currency: sub.currency,
-          ),
-          _PriceRow(
-            label: tr('12 months'),
-            amount: sub.priceForYear,
-            currency: sub.currency,
-            note: sub.priceForYear < sub.priceMonth * 12
-                ? tr('Save {amount}', {
-                    'amount': _money(
-                        sub.priceMonth * 12 - sub.priceForYear, sub.currency)
-                  })
-                : null,
-          ),
-        ]),
+        _prices(sub),
         SectionTitle(tr('How to pay')),
         _HowToPay(sub: sub),
         if (sub.whatsapp.isNotEmpty || sub.phone.isNotEmpty) ...[
@@ -217,14 +186,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          _message ??
-              (checked == null
-                  ? tr(
-                      'After you pay, your new date shows here within minutes.')
-                  : tr(
-                      'Last checked {time}. After you pay, your new date '
-                      'shows here within minutes.',
-                      {'time': DateFormat('d MMM, HH:mm').format(checked)})),
+          _checkedText(),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 13, color: colors.textSecondary),
         ),
@@ -237,6 +199,65 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         ],
       ],
     );
+  }
+
+  /// Selling paused, or the clock set back.
+  List<Widget> _notices(PosColors colors, SubStatus status) => [
+        if (widget.blocked && !status.canSell) ...[
+          _Notice(
+            icon: Icons.lock_clock_outlined,
+            color: colors.danger,
+            background: colors.dangerSoft,
+            text: tr('Selling is paused until the subscription is paid. '
+                'Your sales, stock and reports are safe and still open.'),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (SubscriptionStore.clockWoundBack) ...[
+          _Notice(
+            icon: Icons.schedule_rounded,
+            color: colors.warning,
+            background: colors.warningSoft,
+            text: onComputer
+                ? tr("This computer's date looks wrong. Set the right date "
+                    'and time in the computer settings.')
+                : tr("This phone's date looks wrong. Set the right date and "
+                    'time in the phone settings.'),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ];
+
+  /// One month and twelve, with what a year saves.
+  Widget _prices(Subscription sub) => MenuGroup(children: [
+        _PriceRow(
+          label: tr('1 month'),
+          amount: sub.priceMonth,
+          currency: sub.currency,
+        ),
+        _PriceRow(
+          label: tr('12 months'),
+          amount: sub.priceForYear,
+          currency: sub.currency,
+          note: sub.priceForYear < sub.priceMonth * 12
+              ? tr('Save {amount}', {
+                  'amount': _money(
+                      sub.priceMonth * 12 - sub.priceForYear, sub.currency)
+                })
+              : null,
+        ),
+      ]);
+
+  /// When the plan was last checked, or a message from the check.
+  String _checkedText() {
+    final checked = SubscriptionStore.checkedAt;
+    return _message ??
+        (checked == null
+            ? tr('After you pay, your new date shows here within minutes.')
+            : tr(
+                'Last checked {time}. After you pay, your new date '
+                'shows here within minutes.',
+                {'time': DateFormat('d MMM, HH:mm').format(checked)}));
   }
 
   Future<void> _whatsapp(Subscription sub) async {

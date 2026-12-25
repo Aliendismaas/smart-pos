@@ -8,7 +8,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/money_input.dart';
+import '../../../core/utils/go_back.dart';
 import '../../../core/widgets/ui/app_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/window_parts.dart';
 import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../../inventory/presentation/widgets/stock_ui.dart';
 import '../../shop/presentation/widgets/shop_fields.dart';
@@ -16,9 +19,11 @@ import '../../staff/staff.dart';
 import '../work_store.dart';
 import '../worker.dart';
 
+part 'worker_edit_desktop.dart';
+
 /// Adds someone the shop pays, or changes them. Routes: /workers/edit and
 /// /workers/edit/:id.
-class WorkerEditPage extends StatefulWidget {
+class WorkerEditPage extends StatefulWidget implements DesktopLayout {
   final String? id;
 
   const WorkerEditPage({super.key, this.id});
@@ -156,6 +161,47 @@ class _WorkerEditPageState extends State<WorkerEditPage> {
     if (mounted) context.go('/workers');
   }
 
+  void _set(VoidCallback change) => setState(change);
+
+  String _payNote(double amount, PayRate rate, DateTime now, String month) => [
+        if (_kind == PayKind.daily)
+          tr('Paid for each day marked present; a half day '
+              'is half.')
+        else if (amount > 0)
+          tr(
+              'A day not worked takes off {amount} '
+              '(1/{days} of the salary).',
+              {
+                'amount': formatTzs(
+                    (amount / daysInMonth(now)).roundToDouble()),
+                'days': daysInMonth(now),
+              })
+        else
+          tr('Days marked absent are taken off the salary.'),
+        if (_oldRate != null && rate != _oldRate)
+          tr(
+              'Counts from {month}; earlier months stay as '
+              'they were.',
+              {'month': month}),
+      ].join(' ');
+
+  String? _joinNote(DateTime now, String month) {
+    if (_old != null) return null;
+    if (_joined.isBefore(DateTime(now.year, now.month))) {
+      return tr(
+          'What you owe them is counted from '
+          '{month} on.',
+          {'month': month});
+    }
+    if (_joined.day > 1) {
+      return tr(
+          'Started before this day? Change it, so '
+          'all of {month} counts.',
+          {'month': month});
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
@@ -167,6 +213,16 @@ class _WorkerEditPageState extends State<WorkerEditPage> {
     final login =
         _staffId == null ? null : StaffSession.instance.store.byId(_staffId!);
     String date(DateTime d) => DateFormat('d MMM y').format(d);
+    if (DesktopScope.of(context)) {
+      return _DesktopWorkerEdit(
+        page: this,
+        missing: missing,
+        login: login,
+        payNote: _payNote(amount, rate, now, month),
+        joinNote: _joinNote(now, month),
+        date: date,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,
@@ -258,28 +314,7 @@ class _WorkerEditPageState extends State<WorkerEditPage> {
                               : tr('Pay a day'),
                           onChanged: () => setState(() {}),
                         ),
-                        _Hint([
-                          if (_kind == PayKind.daily)
-                            tr('Paid for each day marked present; a half day '
-                                'is half.')
-                          else if (amount > 0)
-                            tr(
-                                'A day not worked takes off {amount} '
-                                '(1/{days} of the salary).',
-                                {
-                                  'amount': formatTzs(
-                                      (amount / daysInMonth(now))
-                                          .roundToDouble()),
-                                  'days': daysInMonth(now),
-                                })
-                          else
-                            tr('Days marked absent are taken off the salary.'),
-                          if (_oldRate != null && rate != _oldRate)
-                            tr(
-                                'Counts from {month}; earlier months stay as '
-                                'they were.',
-                                {'month': month}),
-                        ].join(' ')),
+                        _Hint(_payNote(amount, rate, now, month)),
                         TextField(
                           key: const ValueKey('worker-leave'),
                           controller: _leave,
@@ -299,17 +334,8 @@ class _WorkerEditPageState extends State<WorkerEditPage> {
                           value: date(_joined),
                           onTap: () => _pickDate(joining: true),
                         ),
-                        if (_joined.isBefore(DateTime(now.year, now.month)) &&
-                            _old == null)
-                          _Hint(tr(
-                              'What you owe them is counted from '
-                              '{month} on.',
-                              {'month': month}))
-                        else if (_old == null && _joined.day > 1)
-                          _Hint(tr(
-                              'Started before this day? Change it, so '
-                              'all of {month} counts.',
-                              {'month': month})),
+                        if (_joinNote(now, month) case final note?)
+                          _Hint(note),
                         if (_old != null) ...[
                           SectionTitle(tr('Stopped working here?')),
                           MenuGroup(children: [

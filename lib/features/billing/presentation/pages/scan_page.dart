@@ -4,15 +4,17 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_vibrate/flutter_vibrate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../core/utils/scan_feedback.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/beep_helper.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/utils/qty.dart';
+import '../../../../core/widgets/barcode_keys.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../staff/staff.dart';
@@ -24,11 +26,14 @@ import '../../../product/presentation/widgets/product_thumb.dart';
 import '../widgets/cart_sheets.dart';
 import '../widgets/scan_sheets.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/sell/desktop_sell_page.dart';
 
 /// Full-screen scanning: camera on top with Scanner / Type code / Torch /
 /// Zoom, then the last item added, a card for unknown barcodes and the
 /// "View cart" bar.
-class ScanPage extends StatefulWidget {
+class ScanPage extends StatefulWidget
+    implements DesktopLayout {
   const ScanPage({super.key});
 
   @override
@@ -41,10 +46,11 @@ class _ScanPageState extends State<ScanPage> {
     returnImage: false,
   );
 
-  late final AudioPlayer _beepPlayer;
+  late final AudioPlayer? _beepPlayer;
   late final Uint8List _beepWav;
 
-  bool _cameraOn = true;
+  /// Windows has no camera scanner: a USB one types the codes.
+  bool _cameraOn = !onWindows;
   bool _torchOn = false;
   bool _zoomed = false;
 
@@ -64,13 +70,13 @@ class _ScanPageState extends State<ScanPage> {
   void initState() {
     super.initState();
     _beepWav = buildBeepWav(frequency: 1800, durationMs: 80, amplitude: 0.8);
-    _beepPlayer = createBeepPlayer();
+    _beepPlayer = onWindows ? null : createBeepPlayer();
   }
 
   @override
   void dispose() {
-    _beepPlayer.dispose();
-    _camera.dispose();
+    _beepPlayer?.dispose();
+    if (!onWindows) _camera.dispose();
     super.dispose();
   }
 
@@ -85,15 +91,15 @@ class _ScanPageState extends State<ScanPage> {
       if (last != null && now.difference(last).inSeconds < 2) continue;
       _lastScanTimes[code] = now;
 
-      await Future.wait([
-        _beepPlayer.play(BytesSource(_beepWav)),
-        Vibrate.canVibrate.then((can) {
-          if (can) Vibrate.feedback(FeedbackType.success);
-        }),
-      ]);
+      await scanFeedback(_beepPlayer, _beepWav);
       if (mounted) _handleCode(code);
       break; // One barcode per frame.
     }
+  }
+
+  Future<void> _onScannerCode(String code) async {
+    _handleCode(code);
+    await scanFeedback(_beepPlayer, _beepWav);
   }
 
   /// Adds the product with [raw] as its barcode, or shows the "New product"
@@ -220,6 +226,8 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    // A computer sells from one screen with the bill beside the products.
+    if (DesktopScope.of(context)) return const DesktopSellPage();
     final colors = PosColors.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -230,6 +238,15 @@ class _ScanPageState extends State<ScanPage> {
           backgroundColor: colors.panel,
           body: LayoutBuilder(
             builder: (context, constraints) {
+              if (onWindows) {
+                return BarcodeKeys(
+                  onCode: _onScannerCode,
+                  child: Column(children: [
+                    _ScannerHeader(onType: _typeCode, onSearch: _search),
+                    Expanded(child: _buildPanel(colors)),
+                  ]),
+                );
+              }
               final height = constraints.maxHeight;
               final cameraHeight = (height * 0.58)
                   .clamp(260.0, math.max(260.0, height - 240))
@@ -423,6 +440,77 @@ class _ScanPageState extends State<ScanPage> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Windows: in place of the camera, for a USB barcode scanner.
+class _ScannerHeader extends StatelessWidget {
+  final VoidCallback onType;
+  final VoidCallback onSearch;
+
+  const _ScannerHeader({required this.onType, required this.onSearch});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 6, 12, 22),
+      decoration: const BoxDecoration(
+        color: Color(0xFF14151B),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: tr('Back'),
+                icon: const Icon(AppIcons.back, color: Colors.white, size: 26),
+                onPressed: () =>
+                    context.canPop() ? context.pop() : context.go('/home'),
+              ),
+              Expanded(
+                child: Text(
+                  tr('Scan'),
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: AppSize.pageTitle,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ),
+              _GlassButton(
+                icon: Icons.keyboard_alt_outlined,
+                tooltip: tr('Type a barcode'),
+                onTap: onType,
+              ),
+              const SizedBox(width: 10),
+              _GlassButton(
+                icon: Icons.search_rounded,
+                tooltip: tr('Search products'),
+                onTap: onSearch,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Icon(AppIcons.scan, color: Colors.white, size: 40),
+          const SizedBox(height: 10),
+          Text(
+            tr('Scan with your barcode scanner'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            tr('Plug it into this computer and scan. No set-up needed.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+        ],
+      ),
     );
   }
 }

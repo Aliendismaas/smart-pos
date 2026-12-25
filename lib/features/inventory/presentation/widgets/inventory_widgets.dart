@@ -25,8 +25,14 @@ class InventoryHeader extends StatelessWidget {
   final String title;
   final List<Widget> actions;
 
+  /// Where Back goes when no page is behind this one.
+  final String backTo;
+
   const InventoryHeader(
-      {super.key, required this.title, this.actions = const []});
+      {super.key,
+      required this.title,
+      this.actions = const [],
+      this.backTo = '/manage'});
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +44,7 @@ class InventoryHeader extends StatelessWidget {
           IconButton(
             tooltip: tr('Back'),
             onPressed: () =>
-                context.canPop() ? context.pop() : context.go('/manage'),
+                context.canPop() ? context.pop() : context.go(backTo),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),

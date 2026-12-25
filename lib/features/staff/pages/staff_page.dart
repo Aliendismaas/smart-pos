@@ -7,14 +7,20 @@ import '../../../core/theme/pos_colors.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../staff.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/table_parts.dart';
+
+part 'staff_desktop.dart';
 
 /// Everyone who uses the till, and turning PIN login on or off.
 /// Route: /staff.
-class StaffPage extends StatelessWidget {
+class StaffPage extends StatelessWidget implements DesktopLayout {
   const StaffPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopStaff(this);
     final colors = PosColors.of(context);
     final session = StaffSession.instance;
     return Scaffold(
@@ -164,19 +170,21 @@ class StaffPage extends StatelessWidget {
         label: tr('Turn off PIN login'),
         icon: Icons.lock_open_rounded,
         style: AppButtonStyle.dangerTonal,
-        onPressed: () async {
-          final yes = await showConfirmSheet(
-            context: context,
-            title: tr('Turn off PIN login?'),
-            message: tr('All staff and their PINs are removed, on every phone '
-                'of this shop. Anyone using the app can then do everything. '
-                'Past sales keep the name of who served them.'),
-            actionLabel: tr('Turn off'),
-          );
-          if (yes) await session.turnOff();
-        },
+        onPressed: () => _turnOff(context, session),
       ),
     ];
+  }
+
+  Future<void> _turnOff(BuildContext context, StaffSession session) async {
+    final yes = await showConfirmSheet(
+      context: context,
+      title: tr('Turn off PIN login?'),
+      message: tr('All staff and their PINs are removed, on every phone '
+          'of this shop. Anyone using the app can then do everything. '
+          'Past sales keep the name of who served them.'),
+      actionLabel: tr('Turn off'),
+    );
+    if (yes) await session.turnOff();
   }
 }
 

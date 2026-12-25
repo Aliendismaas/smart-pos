@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../core/data/app_files.dart';
 import '../../core/l10n/l10n.dart';
 import '../invoices/invoice_pdf.dart';
 import '../product/domain/entities/product.dart';
@@ -13,11 +12,11 @@ import '../shop/domain/entities/shop.dart';
 import '../shop/domain/receipt_extras.dart';
 import 'catalogue.dart';
 
-/// The whole photo at [path] as a small JPEG on white, or null when it
-/// can't be read. Runs off the UI thread.
-Uint8List? _smallPhoto(String path) {
+/// The whole photo as a small JPEG on white, or null when it can't be
+/// read. Runs off the UI thread.
+Uint8List? _smallPhoto(Uint8List photoBytes) {
   try {
-    final photo = img.decodeImage(File(path).readAsBytesSync());
+    final photo = img.decodeImage(photoBytes);
     if (photo == null) return null;
     final whole = img.bakeOrientation(photo);
     final wide = whole.width >= whole.height;
@@ -51,8 +50,8 @@ abstract final class CataloguePdf {
     if (options.photos) {
       for (final p in products) {
         final path = p.imagePath;
-        if (path == null || path.isEmpty) continue;
-        final bytes = await compute(_smallPhoto, path);
+        if (path == null || path.isEmpty || !AppFiles.exists(path)) continue;
+        final bytes = await compute(_smallPhoto, await AppFiles.read(path));
         if (bytes != null) photos[p.id] = pw.MemoryImage(bytes);
       }
     }

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -9,6 +10,8 @@ import '../../features/shop/data/models/shop_model.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_transaction_model.dart';
 import '../../features/expenses/data/models/expense_model.dart';
+import '../utils/on_web.dart';
+import 'app_files.dart';
 import 'businesses.dart';
 
 class HiveDatabase {
@@ -45,6 +48,8 @@ class HiveDatabase {
 
   static Future<void> init() async {
     await Hive.initFlutter();
+    // Not in Documents, where people tidy up and OneDrive copies files.
+    if (onWindows) Hive.init((await documents()).path);
 
     // Register Adapters
     Hive.registerAdapter(ProductModelAdapter());
@@ -54,12 +59,24 @@ class HiveDatabase {
     Hive.registerAdapter(ExpenseModelAdapter());
 
     await Hive.openBox(businessesBoxName);
+    await AppFiles.init();
     await openBusiness(Businesses.folderOf(Businesses.currentKey));
   }
 
   /// The app's own folder. Replaceable in tests.
-  static Future<Directory> Function() documents =
-      getApplicationDocumentsDirectory;
+  static Future<Directory> Function() documents = _documents;
+
+  /// A browser has no folders: there it's only the start of each path.
+  static Future<Directory> _documents() async {
+    if (onWeb) return Directory('/trezora');
+    if (!onWindows) return getApplicationDocumentsDirectory();
+    // Lets a test run (debug or profile build) keep away from the shop's
+    // own data. A shop's release build never reads it.
+    final other = !kReleaseMode ? Platform.environment['TREZORA_DATA'] : null;
+    return other == null || other.isEmpty
+        ? await getApplicationSupportDirectory()
+        : await Directory(other).create(recursive: true);
+  }
 
   /// Where the open business keeps its files: its place inside [documents],
   /// '' for the first one.
@@ -74,26 +91,58 @@ class HiveDatabase {
   /// live in memory only (tests).
   static Future<void> openBusiness(String folder, {Uint8List? bytes}) async {
     _folder = folder;
-    final dir = await businessDirectory();
-    if (bytes == null) await dir.create(recursive: true);
-    final path = bytes == null ? dir.path : null;
+    String? path;
+    if (bytes == null && !onWeb) {
+      final dir = await businessDirectory();
+      await dir.create(recursive: true);
+      path = dir.path;
+    }
+    Future<void> open<T>(String name) =>
+        Hive.openBox<T>(_stored(name), path: path, bytes: bytes);
     // Open Boxes in parallel (they are independent files).
     await Future.wait([
-      Hive.openBox<ProductModel>(productBoxName, path: path, bytes: bytes),
-      Hive.openBox<ShopModel>(shopBoxName, path: path, bytes: bytes),
+      open<ProductModel>(productBoxName),
+      open<ShopModel>(shopBoxName),
       // Generic box for simple key-value
-      Hive.openBox(settingsBoxName, path: path, bytes: bytes),
-      Hive.openBox<SaleTransactionModel>(salesBoxName, path: path, bytes: bytes),
-      Hive.openBox<ExpenseModel>(expensesBoxName, path: path, bytes: bytes),
+      open<dynamic>(settingsBoxName),
+      open<SaleTransactionModel>(salesBoxName),
+      open<ExpenseModel>(expensesBoxName),
       // Generic box for queued sync operations
-      Hive.openBox(syncQueueBoxName, path: path, bytes: bytes),
-      Hive.openBox(dayBookBoxName, path: path, bytes: bytes),
-      Hive.openBox(customersBoxName, path: path, bytes: bytes),
-      Hive.openBox(inventoryBoxName, path: path, bytes: bytes),
-      Hive.openBox(staffBoxName, path: path, bytes: bytes),
-      Hive.openBox(invoicesBoxName, path: path, bytes: bytes),
-      Hive.openBox(safetyBoxName, path: path, bytes: bytes),
+      open<dynamic>(syncQueueBoxName),
+      open<dynamic>(dayBookBoxName),
+      open<dynamic>(customersBoxName),
+      open<dynamic>(inventoryBoxName),
+      open<dynamic>(staffBoxName),
+      open<dynamic>(invoicesBoxName),
+      open<dynamic>(safetyBoxName),
     ]);
+  }
+
+  /// What the box [name] is called in storage. Browsers keep boxes by name
+  /// only and ignore the folder, so there every business after the first
+  /// has its own names; otherwise their data would mix.
+  static String _stored(String name) => _storedIn(_folder, name);
+
+  static String _storedIn(String folder, String name) =>
+      onWeb && folder.isNotEmpty && _businessBoxes.contains(name)
+          ? '$name@${folder.split('/').last}'
+          : name;
+
+  /// The open business's box [name]. Always use this and [isOpen], never
+  /// Hive.box: see [_stored].
+  static Box<E> box<E>(String name) => Hive.box<E>(_stored(name));
+
+  static bool isOpen(String name) => Hive.isBoxOpen(_stored(name));
+
+  /// Removes everything the closed business in [folder] kept here.
+  static Future<void> deleteBusiness(String folder) async {
+    assert(folder.isNotEmpty && folder != _folder);
+    if (onWeb) {
+      for (final name in _businessBoxes) {
+        await Hive.deleteBoxFromDisk(_storedIn(folder, name));
+      }
+    }
+    await AppFiles.deleteFolder('${(await documents()).path}/$folder');
   }
 
   static const _businessBoxes = [
@@ -114,24 +163,24 @@ class HiveDatabase {
   /// Closes the open business's boxes, with everything written.
   static Future<void> closeBusiness() async {
     for (final name in _businessBoxes) {
-      if (!Hive.isBoxOpen(name)) continue;
+      if (!isOpen(name)) continue;
       await switch (name) {
         productBoxName => productBox.close(),
         shopBoxName => shopBox.close(),
         salesBoxName => salesBox.close(),
         expensesBoxName => expensesBox.close(),
-        _ => Hive.box(name).close(),
+        _ => box(name).close(),
       };
     }
   }
 
   static Box<ProductModel> get productBox =>
-      Hive.box<ProductModel>(productBoxName);
-  static Box<ShopModel> get shopBox => Hive.box<ShopModel>(shopBoxName);
-  static Box get settingsBox => Hive.box(settingsBoxName);
+      box<ProductModel>(productBoxName);
+  static Box<ShopModel> get shopBox => box<ShopModel>(shopBoxName);
+  static Box get settingsBox => box(settingsBoxName);
   static Box<SaleTransactionModel> get salesBox =>
-      Hive.box<SaleTransactionModel>(salesBoxName);
+      box<SaleTransactionModel>(salesBoxName);
   static Box<ExpenseModel> get expensesBox =>
-      Hive.box<ExpenseModel>(expensesBoxName);
-  static Box get syncQueueBox => Hive.box(syncQueueBoxName);
+      box<ExpenseModel>(expensesBoxName);
+  static Box get syncQueueBox => box(syncQueueBoxName);
 }

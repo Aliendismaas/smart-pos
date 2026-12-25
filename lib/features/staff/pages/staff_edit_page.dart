@@ -5,15 +5,20 @@ import 'package:go_router/go_router.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
+import '../../../core/utils/go_back.dart';
 import '../../../core/widgets/ui/app_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/window_parts.dart';
 import '../../shop/presentation/widgets/shop_fields.dart';
 import '../staff.dart';
 import '../../../core/l10n/l10n.dart';
 
+part 'staff_edit_desktop.dart';
+
 /// Add or change a person. Routes: /staff/edit (new), /staff/edit/:id,
 /// `?setup=1` creates the owner (turns PIN login on), `?reset=1` asks the
 /// owner for a new PIN after a forgotten one.
-class StaffEditPage extends StatefulWidget {
+class StaffEditPage extends StatefulWidget implements DesktopLayout {
   final String? id;
   final bool setup;
   final bool reset;
@@ -71,6 +76,8 @@ class _StaffEditPageState extends State<StaffEditPage> {
   }
 
   bool get _pinNeeded => _isNew || widget.reset;
+
+  void _set(VoidCallback change) => setState(change);
 
   String? get _nameError {
     final name = _name.text.trim().toLowerCase();
@@ -156,7 +163,7 @@ class _StaffEditPageState extends State<StaffEditPage> {
     await _session.store.delete(m.id);
     _session.refresh();
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted) context.pop();
+    if (mounted) context.goBack('/staff');
   }
 
   @override
@@ -169,6 +176,9 @@ class _StaffEditPageState extends State<StaffEditPage> {
             : _isNew
                 ? tr('Add staff')
                 : _member!.name;
+    if (DesktopScope.of(context)) {
+      return _DesktopStaffEdit(page: this, title: title);
+    }
     return Scaffold(
       backgroundColor: colors.panel,
       bottomNavigationBar: Container(

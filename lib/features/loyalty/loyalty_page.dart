@@ -14,10 +14,16 @@ import '../inventory/presentation/widgets/inventory_widgets.dart';
 import '../inventory/presentation/widgets/stock_ui.dart';
 import 'loyalty.dart';
 import 'points_ui.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+import '../desktop/widgets/table_parts.dart';
+import '../desktop/widgets/total_card.dart';
+
+part 'loyalty_desktop.dart';
 
 /// Turns loyalty points on, sets what they cost the shop, and shows who
 /// has the most. Route: /loyalty.
-class LoyaltyPage extends StatefulWidget {
+class LoyaltyPage extends StatefulWidget implements DesktopLayout {
   const LoyaltyPage({super.key});
 
   @override
@@ -58,8 +64,11 @@ class _LoyaltyPageState extends State<LoyaltyPage> {
     showStockMessage(context, tr('Loyalty points saved'));
   }
 
+  void _set(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopLoyalty(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,

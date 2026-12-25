@@ -174,6 +174,16 @@ class ReceiptPdfService {
     return doc.save();
   }
 
+  /// Opens the print window with the receipt: how a browser prints.
+  Future<bool> print(SaleTransaction sale, Shop shop) async {
+    final bytes = await build(sale, shop);
+    return Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'receipt_${sale.receiptNumber}',
+      format: PdfPageFormat.roll80,
+    );
+  }
+
   /// Opens the share sheet with the receipt PDF.
   Future<bool> share(SaleTransaction sale, Shop shop) async {
     final bytes = await build(sale, shop);

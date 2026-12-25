@@ -21,9 +21,12 @@ import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../subscription/subscription_banner.dart';
 import '../../../workers/pages/my_attendance_page.dart';
+import '../../../desktop/desktop_dashboard.dart';
+import '../../../desktop/desktop_frame.dart';
 
 /// First tab: today's numbers, stock alerts, shortcuts and recent sales.
-class HomeTabPage extends StatelessWidget {
+class HomeTabPage extends StatelessWidget
+    implements DesktopLayout {
   /// Fixed "now" for tests; the real clock otherwise.
   final DateTime? now;
 
@@ -31,6 +34,7 @@ class HomeTabPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return DesktopDashboard(now: now);
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       body: SafeArea(

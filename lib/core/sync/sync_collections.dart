@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../features/expenses/data/models/expense_model.dart';
@@ -15,6 +13,7 @@ import '../../features/sales/domain/entities/sale_transaction.dart';
 import '../../features/shop/data/models/shop_model.dart';
 import '../../features/shop/data/repositories/shop_repository_impl.dart';
 import '../../features/shop/domain/entities/shop.dart';
+import '../data/app_files.dart';
 import '../data/hive_database.dart';
 
 /// One kind of synced data: how it looks on the server and how it is
@@ -130,15 +129,6 @@ Map<String, dynamic> productToSync(Product p, {double? stockDelta}) => {
       if (stockDelta != null) 'stock_delta': stockDelta,
     };
 
-/// Best effort: a leftover file is harmless.
-void _deletePhoto(String? path) {
-  if (path == null) return;
-  try {
-    final file = File(path);
-    if (file.existsSync()) file.deleteSync();
-  } catch (_) {}
-}
-
 class _ProductsSync extends SyncCollection {
   const _ProductsSync();
 
@@ -155,7 +145,7 @@ class _ProductsSync extends SyncCollection {
   Future<void> apply(String id, Map<String, dynamic>? data) async {
     final local = _box.get(id);
     if (data == null) {
-      _deletePhoto(local?.imagePath);
+      AppFiles.delete(local?.imagePath);
       return _box.delete(id);
     }
     // The photo file stays when the photo is the same; a new one is
@@ -164,7 +154,7 @@ class _ProductsSync extends SyncCollection {
         ? (_str(data['photo']).isEmpty ? null : _str(data['photo']))
         : local?.photoId;
     final samePhoto = local != null && photo == local.photoId;
-    if (!samePhoto) _deletePhoto(local?.imagePath);
+    if (!samePhoto) AppFiles.delete(local?.imagePath);
     await _box.put(
       id,
       ProductModel(
@@ -432,11 +422,11 @@ class _MapSync extends SyncCollection {
 
   const _MapSync(this.name, this.box, this.prefix);
 
-  Box get _box => Hive.box(box);
+  Box get _box => HiveDatabase.box(box);
 
   @override
   Iterable<MapEntry<String, Map<String, dynamic>>> snapshot() sync* {
-    if (!Hive.isBoxOpen(box)) return;
+    if (!HiveDatabase.isOpen(box)) return;
     for (final key in _box.keys) {
       final value = _box.get(key);
       if (key is String && key.startsWith(prefix) && value is Map) {
@@ -460,7 +450,7 @@ class _DayBookSync extends SyncCollection {
   @override
   String get name => 'day_book';
 
-  Box get _box => Hive.box(HiveDatabase.dayBookBoxName);
+  Box get _box => HiveDatabase.box(HiveDatabase.dayBookBoxName);
 
   /// Days are kept under their date; other records in the box have a
   /// prefix and are collections of their own.

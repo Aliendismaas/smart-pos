@@ -15,10 +15,15 @@ import '../pay_statement.dart';
 import '../work_store.dart';
 import '../worker.dart';
 import 'work_ui.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/total_card.dart';
+
+part 'workers_desktop.dart';
 
 /// Who came to work, day by day, and what is left to pay them.
 /// Route: /workers.
-class WorkersPage extends StatefulWidget {
+class WorkersPage extends StatefulWidget implements DesktopLayout {
   const WorkersPage({super.key});
 
   @override
@@ -52,6 +57,7 @@ class _WorkersPageState extends State<WorkersPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopWorkers(this);
     final colors = PosColors.of(context);
     final mayPay = StaffSession.instance.can(Permission.managePay);
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);

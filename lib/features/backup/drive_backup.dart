@@ -10,6 +10,7 @@ import '../../core/data/businesses.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/services/google_auth.dart';
 import '../../core/services/sync_service.dart';
+import '../../core/utils/on_web.dart';
 import 'backup_service.dart';
 import '../../core/l10n/l10n.dart';
 
@@ -296,7 +297,7 @@ abstract final class DriveBackup {
   /// shows Google screens and never throws.
   static Future<void> dailyBackup() async {
     try {
-      if (!daily) return;
+      if (!daily || onComputer) return;
       final last = lastBackup;
       if (last != null &&
           BackupService.now().difference(last) < const Duration(hours: 22)) {

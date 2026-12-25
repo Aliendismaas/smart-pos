@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/data/businesses.dart';
@@ -15,10 +16,15 @@ import '../shop/domain/entities/shop.dart';
 import '../shop/presentation/bloc/shop_bloc.dart';
 import '../shop/presentation/widgets/shop_fields.dart';
 import 'business_choice.dart';
+import '../../core/utils/go_back.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/window_parts.dart';
+
+part 'new_business_desktop.dart';
 
 /// Registers one more business for the same owner. It opens right away, next
 /// to the ones already on this phone. Route: /businesses/new.
-class NewBusinessPage extends StatefulWidget {
+class NewBusinessPage extends StatefulWidget implements DesktopLayout {
   const NewBusinessPage({super.key});
 
   @override
@@ -103,8 +109,11 @@ class _NewBusinessPageState extends State<NewBusinessPage> {
     });
   }
 
+  void _set(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopNewBusiness(this);
     final colors = PosColors.of(context);
     final type = BusinessTypes.byName(_type);
     return Scaffold(

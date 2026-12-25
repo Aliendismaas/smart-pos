@@ -7,10 +7,13 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../catalogue/catalogue.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../inventory/presentation/inventory_cubit.dart';
 import '../../../inventory/presentation/stock_summary.dart';
 import '../../../inventory/presentation/widgets/inventory_widgets.dart';
@@ -27,9 +30,12 @@ import '../widgets/delete_product.dart';
 import '../widgets/print_product_label.dart';
 import '../widgets/product_thumb.dart';
 
+part 'product_page_desktop.dart';
+
 /// All about one product: price, stock, what it earned, its details and
 /// history. Route: /products/view/:id.
-class ProductPage extends StatelessWidget {
+class ProductPage extends StatelessWidget
+    implements DesktopLayout {
   final String id;
 
   /// Shown until the products are loaded.
@@ -66,11 +72,15 @@ class ProductPage extends StatelessWidget {
           _find(before) != null && _find(after) == null,
       // Deleted here, in the form above, or on another phone.
       listener: (context, _) {
-        if (ModalRoute.of(context)?.isCurrent ?? false) context.pop();
+        if (ModalRoute.of(context)?.isCurrent ?? false) context.goBack('/products');
       },
       builder: (context, state) {
         final p = _find(state) ??
             (state.status == ProductStatus.loaded ? null : product);
+        // A computer has room for it all side by side.
+        if (p != null && DesktopScope.of(context)) {
+          return _DesktopProduct(page: this, product: p);
+        }
         return Scaffold(
           backgroundColor: colors.panel,
           bottomNavigationBar: p == null
@@ -81,6 +91,7 @@ class ProductPage extends StatelessWidget {
             child: Column(
               children: [
                 InventoryHeader(
+                  backTo: '/products',
                   title: p?.name ?? '',
                   actions: [
                     if (p != null) ...[

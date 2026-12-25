@@ -11,11 +11,14 @@ import '../inventory_cubit.dart';
 import '../stock_summary.dart';
 import '../widgets/inventory_widgets.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../desktop/catalogue/desktop_inventory_page.dart';
+import '../../../desktop/desktop_frame.dart';
 
 enum _Filter { all, received, sold, counted, writtenOff, moved }
 
 /// Every change to stock, newest first. Route: /inventory/history.
-class StockHistoryPage extends StatefulWidget {
+class StockHistoryPage extends StatefulWidget
+    implements DesktopLayout {
   /// Fixed clock for tests.
   final DateTime? now;
 
@@ -56,6 +59,10 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) {
+      return DesktopInventoryPage(
+          tab: InventoryTab.history, search: widget.search, now: widget.now);
+    }
     final colors = PosColors.of(context);
     final moves = context.select((InventoryCubit c) => c.state.moves);
     final sales = context.select((SalesBloc b) => b.state.allSales);

@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/utils/go_back.dart';
+import '../../../../core/utils/on_web.dart';
 import '../../../inventory/domain/expiry.dart';
 import '../../../inventory/presentation/inventory_cubit.dart';
 import '../../../inventory/presentation/widgets/expiry_widgets.dart';
@@ -24,6 +26,11 @@ import '../widgets/delete_product.dart';
 import '../widgets/product_thumb.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
+import '../../../../core/widgets/app_file_image.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/window_parts.dart';
+
+part 'product_form_desktop.dart';
 
 final NumberFormat _plain = NumberFormat('0.##');
 
@@ -32,7 +39,8 @@ double? _parseMoney(String text) =>
 
 /// Add a product, or edit [product] when given. Routes: /products/add
 /// (optionally with a scanned barcode) and /products/edit/:id.
-class ProductFormPage extends StatefulWidget {
+class ProductFormPage extends StatefulWidget
+    implements DesktopLayout {
   final Product? product;
 
   /// Prefills the barcode when adding, e.g. one that was just scanned.
@@ -87,7 +95,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String _batchNo = '';
   bool _printLabelAfterSave = true;
 
+  /// Set once a save found a wrong field (the computer form then checks
+  /// fields as they are typed in).
+  bool _checkAsTyped = false;
+
   bool get _isEdit => widget.product != null;
+
+  /// For the computer layout, which lives in its own file.
+  void _set(VoidCallback change) => setState(change);
 
   @override
   void initState() {
@@ -269,6 +284,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: MenuGroup(children: [
+          if (!onComputer)
           MenuTile(
             icon: AppIcons.camera,
             title: tr('Take photo'),
@@ -311,7 +327,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
         _originalPhoto = path;
         _imagePath = path;
       });
-      _removeBackground(path);
+      if (PhotoTools.canRemoveBackground) _removeBackground(path);
     } on ProductPhotoException catch (e) {
       if (mounted) _snack(e.message, error: true);
     }
@@ -403,6 +419,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   Product? _buildProduct() {
     final wrong = _formKey.currentState!.validateGranularly();
     if (wrong.isNotEmpty) {
+      if (!_checkAsTyped) setState(() => _checkAsTyped = true);
       // Show the field that needs fixing.
       Scrollable.ensureVisible(
         wrong.first.context,
@@ -467,7 +484,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       if (old.imagePath != product.imagePath) {
         ProductPhotos.delete(old.imagePath);
       }
-      context.pop();
+      context.goBack('/products');
       return;
     }
 
@@ -500,7 +517,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       // Go straight to label printing with the new product ticked.
       context.pushReplacement('/products/labels', extra: [product.id]);
     } else {
-      context.pop();
+      context.goBack('/products');
     }
   }
 
@@ -541,13 +558,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
   Future<void> _delete() async {
     final deleted = await deleteProduct(context, widget.product!);
-    if (deleted && mounted) context.pop();
+    if (deleted && mounted) context.goBack('/products');
   }
 
   // ── UI ───────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopForm(this);
     final colors = PosColors.of(context);
     final unitText = unitLabel(_unit);
 
@@ -568,7 +586,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                 children: [
                   IconButton(
                     tooltip: tr('Back'),
-                    onPressed: () => context.pop(),
+                    onPressed: () => context.goBack('/products'),
                     icon: Icon(AppIcons.back,
                         size: 26, color: colors.textPrimary),
                   ),
@@ -1305,7 +1323,8 @@ class _BarcodeCard extends StatelessWidget {
                 decoration: boxFieldDecoration(
                   colors,
                   hint: tr('Scan or type a code'),
-                  suffixIcon: Padding(
+                  // A barcode scanner types here by itself.
+                  suffixIcon: onWindows ? null : Padding(
                     padding: const EdgeInsets.all(6),
                     child: Tooltip(
                       message: tr('Scan barcode with camera'),

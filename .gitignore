@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Google sign-in keys for the Windows app (copied next to trezora.exe).
+/windows/google_desktop.json

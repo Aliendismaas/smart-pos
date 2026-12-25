@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/services/label_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -226,16 +227,18 @@ class _PrintOptionsState extends State<_PrintOptions> {
               ),
           ]),
           const SizedBox(height: 12),
-          AppButton(
-            label: tr('Print on Bluetooth printer'),
-            icon: AppIcons.printer,
-            onPressed: () => _print(_Output.bluetooth),
-          ),
-          const SizedBox(height: 8),
+          if (!onComputer) ...[
+            AppButton(
+              label: tr('Print on Bluetooth printer'),
+              icon: AppIcons.printer,
+              onPressed: () => _print(_Output.bluetooth),
+            ),
+            const SizedBox(height: 8),
+          ],
           AppButton(
             label: tr('Print or save as PDF'),
             icon: AppIcons.note,
-            style: AppButtonStyle.tonal,
+            style: onComputer ? AppButtonStyle.primary : AppButtonStyle.tonal,
             onPressed: () => _print(_Output.pdf),
           ),
           const SizedBox(height: 8),

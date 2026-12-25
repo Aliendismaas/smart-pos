@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/widgets/ui/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/ui/motion.dart';
@@ -13,6 +14,12 @@ import '../dashboard_summary.dart';
 import '../widgets/daily_sales_chart.dart';
 import '../widgets/top_products_list.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../../core/widgets/ui/sheets.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'dashboard_desktop.dart';
 
 final NumberFormat _money = NumberFormat('#,##0');
 
@@ -28,7 +35,7 @@ const Color _unitsAmber = Color(0xFFD97706);
 /// How far back the month switcher goes.
 const int _yearsOfHistory = 3;
 
-class DashboardPage extends StatefulWidget {
+class DashboardPage extends StatefulWidget implements DesktopLayout {
   const DashboardPage({super.key});
 
   @override
@@ -64,6 +71,31 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _pickMonth(DateTime selected) async {
+    if (DesktopScope.of(context)) {
+      final colors = PosColors.of(context);
+      final picked = await showDialog<DateTime>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => Dialog(
+          backgroundColor: colors.panel,
+          insetPadding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppSheets.windowWidth),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: _MonthPickerSheet(
+                selected: selected,
+                first: _firstMonth,
+                last: _thisMonth,
+              ),
+            ),
+          ),
+        ),
+      );
+      if (picked != null && mounted) _setMonth(picked);
+      return;
+    }
     final picked = await showModalBottomSheet<DateTime>(
     sheetAnimationStyle: Motion.sheet,
       context: context,
@@ -80,6 +112,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopReports(this);
     final colors = PosColors.of(context);
 
     return Scaffold(
@@ -101,7 +134,7 @@ class _DashboardPageState extends State<DashboardPage> {
           icon: Icon(AppIcons.back,
               size: 26, color: colors.textPrimary),
           tooltip: tr('Back'),
-          onPressed: () => context.pop(),
+          onPressed: () => context.goBack('/home'),
         ),
         actions: [
           IconButton(

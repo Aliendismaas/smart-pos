@@ -5,6 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
@@ -16,9 +21,11 @@ import 'move_stock_page.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
 
+part 'stock_alerts_desktop.dart';
+
 /// Products that are out of stock or running low, with how fast they sell.
 /// Route: /inventory/alerts.
-class StockAlertsPage extends StatelessWidget {
+class StockAlertsPage extends StatelessWidget implements DesktopLayout {
   /// Fixed clock for tests.
   final DateTime? now;
 
@@ -74,6 +81,17 @@ class StockAlertsPage extends StatelessWidget {
           onTap: () => _editLevel(context, p),
           onRestock: () => context.push('/inventory/receive', extra: [p]),
         );
+
+    if (DesktopScope.of(context)) {
+      return _DesktopAlerts(
+        page: this,
+        out: s.out,
+        low: s.low,
+        sold: sold,
+        bring: bring,
+        moveFrom: moveFrom,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

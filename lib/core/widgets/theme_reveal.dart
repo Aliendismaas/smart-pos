@@ -146,6 +146,9 @@ class _HoleClipper extends CustomClipper<Path> {
   bool shouldReclip(_HoleClipper old) => old.t != t || old.origin != origin;
 }
 
+/// Settings key: the look follows the computer's light or dark setting.
+const themeSystemKey = 'theme_system';
+
 /// Saves the theme choice with the reveal starting from [origin].
 Future<void> setDarkMode(BuildContext context, bool dark, {Offset? origin}) {
   Haptics.tap();

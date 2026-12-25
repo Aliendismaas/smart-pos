@@ -18,8 +18,8 @@ class InventoryStore {
 
   InventoryStore([Box? box])
       : _box = box ??
-            (Hive.isBoxOpen(HiveDatabase.inventoryBoxName)
-                ? Hive.box(HiveDatabase.inventoryBoxName)
+            (HiveDatabase.isOpen(HiveDatabase.inventoryBoxName)
+                ? HiveDatabase.box(HiveDatabase.inventoryBoxName)
                 : null);
 
   Iterable<MapEntry<String, Map>> get _entries sync* {

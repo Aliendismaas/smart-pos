@@ -6,8 +6,14 @@ import 'package:intl/intl.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/detail_parts.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
 import '../../../billing/presentation/bloc/billing_bloc.dart';
 import '../../../invoices/presentation/invoices_cubit.dart';
 import '../../../shop/domain/entities/shop.dart';
@@ -23,10 +29,12 @@ import '../widgets/send_bill_sheet.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
 
+part 'receipt_desktop.dart';
+
 /// One past sale: what was bought, how it was paid, and buttons to reprint
 /// or share the receipt. For a refund: what came back and how the money
 /// was given back. A sale lists its returns and can take items back.
-class ReceiptPage extends StatelessWidget {
+class ReceiptPage extends StatelessWidget implements DesktopLayout {
   final String saleId;
 
   /// The sale when the caller has it; otherwise it's looked up by
@@ -89,7 +97,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('Back'),
-            onPressed: () => context.pop(),
+            onPressed: () => context.goBack('/sales'),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),
@@ -202,7 +210,16 @@ class _ReceiptViewState extends State<_ReceiptView> {
         if (state.printSuccess) _snack(tr('Receipt sent to the printer'));
         if (state.error != null) _snack(state.error!, error: true);
       },
-      child: Scaffold(
+      child: DesktopScope.of(context)
+          ? _DesktopReceipt(
+              view: this,
+              sale: sale,
+              status: status,
+              returns: returns,
+              returned: returned,
+              canReturn: canReturn,
+            )
+          : Scaffold(
         backgroundColor: colors.panel,
         body: SafeArea(
           bottom: false,

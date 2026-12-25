@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../accounts/account_store.dart';
@@ -21,10 +22,15 @@ import '../../data/day_book.dart';
 import '../end_of_day_summary.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../help/tips.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'end_of_day_desktop.dart';
 
 /// Closing the day: what was sold and how it was paid, what should be in
 /// the cash drawer, counting it, and closing.
-class EndOfDayPage extends StatefulWidget {
+class EndOfDayPage extends StatefulWidget implements DesktopLayout {
   /// Day to open; today when null.
   final DateTime? day;
 
@@ -190,6 +196,7 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopEndOfDay(this);
     final colors = PosColors.of(context);
     final debtPayments =
         context.select((CustomersCubit c) => c.state.payments);
@@ -455,7 +462,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('Back'),
-            onPressed: () => context.pop(),
+            onPressed: () => context.goBack('/manage'),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),

@@ -9,9 +9,14 @@ import '../../../core/widgets/ui/app_ui.dart';
 import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../../staff/staff.dart';
 import '../recycle_bin.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../desktop/widgets/page_header.dart';
+import '../../desktop/widgets/table_parts.dart';
+
+part 'recycle_bin_desktop.dart';
 
 /// Deleted items that can still come back. Route: /recycle-bin.
-class RecycleBinPage extends StatefulWidget {
+class RecycleBinPage extends StatefulWidget implements DesktopLayout {
   const RecycleBinPage({super.key});
 
   @override
@@ -97,6 +102,10 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       if (mounted) _snack(tr('Deleted for good'));
       return;
     }
+    await _restore(item);
+  }
+
+  Future<void> _restore(TrashItem item) async {
     try {
       final notice = await RecycleBin.restore(item);
       if (mounted) {
@@ -106,6 +115,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       if (mounted) _snack(e.message, error: true);
     }
   }
+
+  void _set(VoidCallback change) => setState(change);
 
   Future<void> _empty(int count) async {
     final yes = await showConfirmSheet(
@@ -136,6 +147,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopRecycleBin(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,

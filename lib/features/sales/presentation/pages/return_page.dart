@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -6,8 +7,11 @@ import 'package:intl/intl.dart';
 import '../../../../core/service_locator.dart' as di;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/window_parts.dart';
 import '../../../customers/presentation/customers_cubit.dart';
 import '../../../inventory/presentation/inventory_cubit.dart';
 import '../../../product/domain/repositories/product_repository.dart';
@@ -24,8 +28,10 @@ import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
 import '../../../billing/presentation/widgets/cart_sheets.dart' show showQuantitySheet;
 
+part 'return_desktop.dart';
+
 /// Takes items back from a past sale and gives the money back.
-class ReturnPage extends StatelessWidget {
+class ReturnPage extends StatelessWidget implements DesktopLayout {
   final String saleId;
 
   /// The sale when the caller has it; otherwise it's looked up by [saleId].
@@ -43,6 +49,22 @@ class ReturnPage extends StatelessWidget {
         final found =
             sale ?? state.allSales.where((s) => s.id == saleId).firstOrNull;
         if (found == null || found.isReturn) {
+          if (DesktopScope.of(context)) {
+            return _ReturnWindow(
+              title: tr('Return items'),
+              footer: null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(30, 8, 30, 30),
+                child: state.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : EmptyState(
+                        icon: Icons.receipt_long_rounded,
+                        title: tr('Sale not found'),
+                        message: tr('This sale is no longer on this computer.'),
+                      ),
+              ),
+            );
+          }
           return Scaffold(
             backgroundColor: PosColors.of(context).panel,
             body: SafeArea(
@@ -89,7 +111,7 @@ class _Header extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('Back'),
-            onPressed: () => context.pop(),
+            onPressed: () => context.goBack('/sales'),
             icon: Icon(AppIcons.back,
                 size: 26, color: colors.textPrimary),
           ),
@@ -188,6 +210,8 @@ class _ReturnFormState extends State<_ReturnForm> {
     _note.dispose();
     super.dispose();
   }
+
+  void _set(VoidCallback change) => setState(change);
 
   String _defaultMethod() {
     if (_sale.isPayLater) return SaleTransaction.payLater;
@@ -358,6 +382,17 @@ class _ReturnFormState extends State<_ReturnForm> {
     final charges = SaleReturns.chargesLeft(_sale, widget.all);
     final subtitle = '#${_sale.receiptNumber} · '
         '${DateFormat('d MMM, HH:mm').format(_sale.dateTime)}';
+    if (DesktopScope.of(context)) {
+      return _DesktopReturn(
+        form: this,
+        left: left,
+        returned: returned,
+        methods: methods,
+        refund: refund,
+        charges: charges,
+        subtitle: subtitle,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,

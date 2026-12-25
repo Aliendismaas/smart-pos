@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/widgets/app_file_image.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
@@ -13,10 +12,16 @@ import '../../domain/entities/expense.dart';
 import '../bloc/expense_bloc.dart';
 import '../expense_types.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'expenses_desktop.dart';
 
 /// A month of expenses: total, by type, and each one by day.
 /// Route: /expenses (optionally ?month=yyyy-MM).
-class ExpenseListPage extends StatefulWidget {
+class ExpenseListPage extends StatefulWidget implements DesktopLayout {
   final DateTime? month;
 
   /// Fixed clock for tests.
@@ -54,6 +59,8 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
   String? _type;
 
   DateTime get _now => widget.now ?? DateTime.now();
+
+  void _set(VoidCallback change) => setState(change);
 
   Future<void> _pickMonth() async {
     final picked = await showMonthPicker(context,
@@ -102,6 +109,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopExpenses(this);
     final colors = PosColors.of(context);
     return Scaffold(
       backgroundColor: colors.panel,
@@ -673,8 +681,8 @@ class _ExpenseDetails extends StatelessWidget {
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.tile),
-              child: Image.file(
-                File(photo),
+              child: Image(
+                image: appFileImage(photo),
                 height: 180,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Container(

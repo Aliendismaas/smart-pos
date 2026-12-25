@@ -1,3 +1,4 @@
+import '../../core/utils/on_web.dart';
 import '../../core/l10n/l10n.dart';
 import '../staff/staff.dart';
 
@@ -117,6 +118,7 @@ class HelpTopic {
               '/profit-loss'),
         ]),
         HelpTopic(tr('Receipts and printer'), [
+          if (!onComputer)
           HelpAnswer(
               tr('How do I connect a printer?'),
               tr('Switch the printer on and pair it in the phone\'s '

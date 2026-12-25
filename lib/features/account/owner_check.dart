@@ -86,10 +86,18 @@ class _OwnerCheckState extends State<OwnerCheck> {
   @override
   Widget build(BuildContext context) {
     final password = SyncService.hasPassword;
-    final google = SyncService.usesGoogle;
+    final google = SyncService.usesGoogle && GoogleAuth.available;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!google && !password)
+          Text(
+            tr('This account signs in with Google, which is only on the '
+                'phone app for now. Do this on your phone.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 14, color: PosColors.of(context).textSecondary),
+          ),
         if (google) ...[
           GoogleButton(
             label: tr('Confirm with Google'),

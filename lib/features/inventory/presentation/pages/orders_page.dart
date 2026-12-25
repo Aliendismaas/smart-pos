@@ -12,10 +12,16 @@ import '../../domain/purchase_order.dart';
 import '../inventory_cubit.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/total_card.dart';
+
+part 'orders_desktop.dart';
 
 /// Orders to suppliers: what is still coming, and the finished ones.
 /// Route: /inventory/orders.
-class OrdersPage extends StatefulWidget {
+class OrdersPage extends StatefulWidget implements DesktopLayout {
   /// Fixed clock for tests.
   final DateTime? now;
 
@@ -29,8 +35,11 @@ class _OrdersPageState extends State<OrdersPage> {
   bool _open = true;
   String _query = '';
 
+  void _set(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopOrders(this);
     final state = context.watch<InventoryCubit>().state;
     final q = _query.trim().toLowerCase();
     final all = [

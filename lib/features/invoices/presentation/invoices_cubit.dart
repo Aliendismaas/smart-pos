@@ -122,8 +122,8 @@ abstract final class InvoiceDefaults {
   static const termsKey = 'invoice_terms';
   static const dueDaysKey = 'invoice_due_days';
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
-      ? Hive.box(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
+      ? HiveDatabase.box(HiveDatabase.settingsBoxName)
       : null;
 
   static InvoiceTemplate get template =>

@@ -1,11 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/data/app_files.dart';
+import '../../../core/utils/on_web.dart';
 import '../../../core/data/hive_database.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/sync/sync_collections.dart';
@@ -61,7 +65,7 @@ class ProductCatalogPrefs {
   static const _unitsKey = 'custom_units';
   static const _categoriesKey = 'product_categories';
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 
@@ -128,7 +132,8 @@ class ProductPhotos {
   static void resetPick() => pick = _pick;
 
   static Future<String?> _pick(ImageSource source) async {
-    if (source == ImageSource.camera) {
+    // A browser asks for the camera by itself.
+    if (source == ImageSource.camera && !onComputer) {
       // The app declares the camera permission (for scanning), so Android
       // requires it to be granted before taking a photo too.
       final status = await Permission.camera.request();
@@ -151,6 +156,14 @@ class ProductPhotos {
     }
     if (picked == null) return null;
 
+    if (onComputer) {
+      final jpeg = await compute(_asJpeg, await picked.readAsBytes());
+      if (jpeg == null) {
+        throw ProductPhotoException(tr('This file is not a photo.'));
+      }
+      return PhotoTools.savePhoto(jpeg, 'jpg');
+    }
+
     final String? cropped;
     try {
       cropped = await PhotoTools.crop(picked.path);
@@ -168,13 +181,29 @@ class ProductPhotos {
   }
 
   /// Best effort: a leftover file is harmless.
-  static Future<void> delete(String? path) async {
-    if (path == null) return;
-    try {
-      // Small files: done at once, so nothing is left half-way.
-      final file = File(path);
-      if (file.existsSync()) file.deleteSync();
-    } catch (_) {}
+  static Future<void> delete(String? path) => AppFiles.delete(path);
+}
+
+/// Any photo a computer may hold as a JPEG, which is what the shop's other
+/// phones and the server take; null when it isn't a photo.
+Uint8List? _asJpeg(Uint8List bytes) {
+  if (bytes.length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) return bytes;
+  try {
+    final photo = img.decodeImage(bytes);
+    if (photo == null) return null;
+    final small = photo.width > 1200 || photo.height > 1200
+        ? img.copyResize(photo,
+            width: photo.width >= photo.height ? 1200 : null,
+            height: photo.width >= photo.height ? null : 1200,
+            interpolation: img.Interpolation.average)
+        : photo;
+    // See-through parts would turn black in a JPEG.
+    final page = img.Image(width: small.width, height: small.height)
+      ..clear(img.ColorRgb8(255, 255, 255));
+    img.compositeImage(page, small);
+    return img.encodeJpg(page, quality: 85);
+  } catch (_) {
+    return null;
   }
 }
 

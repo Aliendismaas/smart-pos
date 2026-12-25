@@ -43,8 +43,8 @@ abstract final class L10n {
   /// (tests check this stays empty).
   static final Set<String> missing = {};
 
-  static Box? get _box => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
-      ? Hive.box(HiveDatabase.settingsBoxName)
+  static Box? get _box => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
+      ? HiveDatabase.box(HiveDatabase.settingsBoxName)
       : null;
 
   /// Reads the saved language; on first run, Swahili phones get Swahili.

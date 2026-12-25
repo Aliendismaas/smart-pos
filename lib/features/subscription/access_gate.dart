@@ -1,3 +1,4 @@
+import '../../core/utils/on_web.dart';
 import '../../core/services/sync_service.dart';
 import '../onboarding/onboarding.dart';
 import 'subscription.dart';
@@ -31,6 +32,13 @@ class AccessGate {
         !_open.contains(path) &&
         !Onboarding.needed) {
       return '/connect';
+    }
+    // A browser can open any page first.
+    if (onWeb &&
+        !signedIn &&
+        Onboarding.needed &&
+        !_open.contains(path)) {
+      return '/welcome';
     }
     if (path == '/connect' && signedIn) return '/home';
     if (sellingPaths.contains(path) && !SubscriptionStore.canSell) {

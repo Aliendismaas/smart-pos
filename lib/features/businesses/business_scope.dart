@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../core/data/businesses.dart';
 import '../../core/data/hive_database.dart';
@@ -80,7 +79,7 @@ class _BusinessScopeState extends State<BusinessScope> {
     _chores?.cancel();
     _greeting?.cancel();
     setState(() {
-      _dark = Hive.isBoxOpen(HiveDatabase.settingsBoxName) &&
+      _dark = HiveDatabase.isOpen(HiveDatabase.settingsBoxName) &&
           HiveDatabase.settingsBox.get('dark_mode') == true;
       _opening = name;
     });

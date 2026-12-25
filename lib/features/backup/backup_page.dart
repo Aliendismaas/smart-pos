@@ -8,15 +8,22 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/data/app_files.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
+import '../../core/utils/on_web.dart';
 import '../../core/widgets/ui/app_ui.dart';
 import '../shop/presentation/widgets/shop_fields.dart';
 import 'backup_service.dart';
 import 'drive_backup.dart';
 import '../../core/l10n/l10n.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+import '../desktop/widgets/table_parts.dart';
+
+part 'backup_desktop.dart';
 
 /// Picking, saving and sharing backup files; replaceable in tests.
 abstract final class BackupFiles {
@@ -44,6 +51,10 @@ abstract final class BackupFiles {
   }
 
   static Future<bool> _save(Uint8List bytes, String name) async {
+    if (onWeb) {
+      await AppFiles.download(bytes, name, 'application/octet-stream');
+      return true;
+    }
     final path = await FilePicker.saveFile(
         dialogTitle: tr('Save backup'), fileName: name, bytes: bytes);
     return path != null;
@@ -62,7 +73,7 @@ abstract final class BackupFiles {
 }
 
 /// Saving the shop's data and getting it back. Route: /backup.
-class BackupPage extends StatefulWidget {
+class BackupPage extends StatefulWidget implements DesktopLayout {
   const BackupPage({super.key});
 
   @override
@@ -73,6 +84,7 @@ class _BackupPageState extends State<BackupPage> {
   /// What's happening, shown over the page while it runs.
   String? _busy;
   int _points = 0;
+  List<RestorePoint> _pointList = const [];
 
   @override
   void initState() {
@@ -82,7 +94,12 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> _countPoints() async {
     final points = await BackupService.restorePoints();
-    if (mounted) setState(() => _points = points.length);
+    if (mounted) {
+      setState(() {
+        _points = points.length;
+        _pointList = points;
+      });
+    }
   }
 
   void _snack(String message, {bool error = false}) {
@@ -118,8 +135,14 @@ class _BackupPageState extends State<BackupPage> {
       context: context,
       title: tr('Save a backup file'),
       builder: (_) => _BackupOptions(
-        intro: tr('Save it to Files or Google Drive, or send it to yourself on '
-            'WhatsApp. Keep it off this phone.'),
+        intro: onWindows
+            ? tr('Choose where to keep it. A USB stick or another computer '
+                'is safest.')
+            : onWeb
+            ? tr('It goes to this computer\'s Downloads. Keep a copy '
+                'somewhere else too.')
+            : tr('Save it to Files or Google Drive, or send it to yourself on '
+                'WhatsApp. Keep it off this phone.'),
         action: tr('Create backup'),
       ),
     );
@@ -130,6 +153,13 @@ class _BackupPageState extends State<BackupPage> {
         () => BackupService.create(
             includePhotos: choice.includePhotos, password: choice.password));
     if (bytes == null || !mounted) return;
+    if (onComputer) {
+      if (await BackupFiles.save(bytes, name)) {
+        await BackupService.markBackedUp('file');
+        if (mounted) _snack(tr('Backup saved'));
+      }
+      return;
+    }
     await showAppSheet<void>(
       context: context,
       title: tr('Backup ready'),
@@ -266,7 +296,13 @@ class _BackupPageState extends State<BackupPage> {
       ]),
     );
     if (picked == null || !mounted) return;
-    await _confirmRestore(await picked.file.readAsBytes());
+    await _confirmRestore(await AppFiles.read(picked.file.path));
+  }
+
+  /// Restores [point] straight from the computer's table.
+  Future<void> _restorePoint(RestorePoint point) async {
+    if (!_canRestore()) return;
+    await _confirmRestore(await AppFiles.read(point.file.path));
   }
 
   Future<void> _confirmRestore(Uint8List bytes) async {
@@ -318,6 +354,7 @@ class _BackupPageState extends State<BackupPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopBackup(this);
     final colors = PosColors.of(context);
     return PopScope(
       canPop: _busy == null,
@@ -378,9 +415,12 @@ class _BackupPageState extends State<BackupPage> {
       padding: EdgeInsets.fromLTRB(AppSpacing.page, 4, AppSpacing.page,
           MediaQuery.paddingOf(context).bottom + 24),
       children: [
-        _StatusCard(onBackUp: _backUpToDrive, ago: _ago),
+        _StatusCard(
+            onBackUp: onComputer ? _saveFile : _backUpToDrive, ago: _ago),
         const SizedBox(height: 16),
         MenuGroup(children: [
+          // Google Drive backups are made and restored on a phone.
+          if (!onComputer)
           MenuTile(
             icon: Icons.add_to_drive_outlined,
             title: tr('Back up to Google Drive'),
@@ -422,6 +462,7 @@ class _BackupPageState extends State<BackupPage> {
             title: tr('Restore from a file'),
             onTap: _restoreFromFile,
           ),
+          if (!onComputer)
           MenuTile(
             icon: Icons.cloud_download_outlined,
             title: tr('Restore from Google Drive'),
@@ -449,6 +490,7 @@ class _BackupPageState extends State<BackupPage> {
               onChanged: BackupService.setDailyPoints,
             ),
           ),
+          if (!onComputer)
           MenuTile(
             icon: Icons.cloud_sync_outlined,
             title: tr('Daily Google Drive backup'),
@@ -549,8 +591,10 @@ class _StatusCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           AppButton(
-            label: tr('Back up to Google Drive'),
-            icon: Icons.add_to_drive_outlined,
+            label: onComputer
+                ? tr('Save a backup file')
+                : tr('Back up to Google Drive'),
+            icon: onComputer ? Icons.save_alt_rounded : Icons.add_to_drive_outlined,
             onPressed: onBackUp,
           ),
         ],

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/pos_colors.dart';
+import '../../../core/utils/go_back.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/ui/app_ui.dart';
 import '../../billing/presentation/bloc/billing_bloc.dart';
@@ -20,6 +22,22 @@ import 'invoice_sheets.dart';
 import 'invoices_cubit.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/utils/qty.dart';
+import '../../desktop/desktop_frame.dart';
+import '../../customers/domain/customer.dart';
+import '../../desktop/customer_dialogs.dart';
+import '../../desktop/desktop_sidebar.dart';
+import '../../product/domain/entities/product.dart';
+import '../../shop/domain/entities/shop.dart';
+import 'invoice_paper.dart';
+
+part 'invoice_editor_desktop.dart';
+
+/// Opens the editor with a new blank invoice (or estimate).
+void openNewInvoice(BuildContext context,
+    [InvoiceKind kind = InvoiceKind.invoice]) {
+  final draft = context.read<InvoicesCubit>().newDraft(kind);
+  context.push('/invoices/new', extra: InvoiceEditorArgs(draft));
+}
 
 /// What the editor opens with.
 class InvoiceEditorArgs {
@@ -47,7 +65,8 @@ class InvoiceEditorArgs {
 
 /// Writes an invoice or estimate: who it is for, the items, discount,
 /// how it was paid, notes and the PDF look.
-class InvoiceEditorPage extends StatefulWidget {
+class InvoiceEditorPage extends StatefulWidget
+    implements DesktopLayout {
   final InvoiceEditorArgs args;
 
   const InvoiceEditorPage({super.key, required this.args});
@@ -82,6 +101,9 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
     // Without a customer an invoice can't go on account.
     if (_draft.customerId == null) _paidAs = InvoicePaidAs.paid;
   }
+
+  /// For the computer layout, which lives in another part of this file.
+  void _update(VoidCallback change) => setState(change);
 
   void _snack(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
@@ -118,9 +140,24 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
   Future<void> _pickCustomer() async {
     final customers = context.read<CustomersCubit?>();
     customers?.load();
-    final picked = await showCustomerPicker(context);
+    // A computer gets a window with a search box; a phone, a sheet.
+    final Customer? picked;
+    String? address;
+    if (DesktopScope.of(context)) {
+      final result = await showDesktopCustomerPicker(context,
+          selected: _draft.customerId == null
+              ? null
+              : customers?.state.customers
+                  .where((c) => c.id == _draft.customerId)
+                  .firstOrNull);
+      picked = result?.customer;
+      address = result?.address;
+    } else {
+      picked = await showCustomerPicker(context);
+    }
     if (picked == null) return;
     _set(_draft.copyWith(customer: picked));
+    if (address != null) _set(_draft.copyWith(billToAddress: address));
     if (_paidAs == InvoicePaidAs.paid && !_asEstimate && _isNew) {
       setState(() => _paidAs = InvoicePaidAs.unpaid);
     }
@@ -140,6 +177,11 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
   Future<void> _addProduct() async {
     final product = await showInvoiceProductPicker(context);
     if (product == null) return;
+    _addProductLine(product);
+  }
+
+  /// One more of [product]: a new line, or one more on its line.
+  void _addProductLine(Product product) {
     final lines = [..._draft.lines];
     final i = lines.indexWhere((l) => l.productId == product.id);
     if (i >= 0) {
@@ -293,6 +335,11 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
     final hasCustomer = _draft.customerId != null;
     final total = _draft.total;
 
+    // A computer writes it beside a live page.
+    if (DesktopScope.of(context)) {
+      return _DesktopEditor(editor: this, shop: shop ?? const Shop());
+    }
+
     final title = _locked
         ? tr('Edit details')
         : _args.convert
@@ -313,7 +360,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                 children: [
                   IconButton(
                     tooltip: tr('Back'),
-                    onPressed: () => context.pop(),
+                    onPressed: () => context.goBack('/invoices'),
                     icon: Icon(AppIcons.back,
                         size: 26, color: colors.textPrimary),
                   ),

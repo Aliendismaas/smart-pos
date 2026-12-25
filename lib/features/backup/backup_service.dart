@@ -10,8 +10,11 @@ import 'package:cryptography/cryptography.dart';
 import 'package:hive/hive.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/data/app_files.dart';
+import '../../core/data/hive_bytes.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/services/sync_service.dart';
+import '../../core/utils/on_web.dart';
 import '../expenses/data/models/expense_model.dart';
 import '../product/data/models/product_model.dart';
 import '../safety/activity_log.dart';
@@ -136,7 +139,14 @@ abstract final class BackupService {
       HiveDatabase.businessDirectory;
 
   /// Zipping and encryption run away from the screen so it doesn't freeze.
-  static Future<R> Function<R>(FutureOr<R> Function() task) heavy = Isolate.run;
+  static Future<R> Function<R>(FutureOr<R> Function() task) heavy = _heavy;
+
+  static Future<R> _heavy<R>(FutureOr<R> Function() task) async {
+    if (!onWeb) return Isolate.run(task);
+    // A browser has only the one thread: let "please wait" show first.
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    return task();
+  }
 
   static DateTime Function() now = DateTime.now;
 
@@ -162,7 +172,7 @@ abstract final class BackupService {
       v is String ? DateTime.tryParse(v) : null;
 
   static String get shopName {
-    if (!Hive.isBoxOpen(HiveDatabase.shopBoxName)) return '';
+    if (!HiveDatabase.isOpen(HiveDatabase.shopBoxName)) return '';
     final shops = HiveDatabase.shopBox.values;
     return shops.isEmpty ? '' : shops.first.name;
   }
@@ -181,7 +191,7 @@ abstract final class BackupService {
         HiveDatabase.shopBoxName => HiveDatabase.shopBox,
         HiveDatabase.salesBoxName => HiveDatabase.salesBox,
         HiveDatabase.expensesBoxName => HiveDatabase.expensesBox,
-        _ => Hive.box(name),
+        _ => HiveDatabase.box(name),
       };
 
   // ------------------------------------------------------------- create
@@ -194,6 +204,13 @@ abstract final class BackupService {
   }) async {
     final boxFiles = await _boxFiles();
     final photoPaths = includePhotos ? _photoPaths() : const <String>[];
+    // A phone reads its photos while zipping, a few at a time.
+    final webPhotos = <String, Uint8List>{
+      if (onWeb)
+        for (final path in photoPaths)
+          if (AppFiles.exists(path)) path: await AppFiles.read(path),
+    };
+    final inBrowser = onWeb;
     final manifest = <String, dynamic>{
       'app': 'Trezora',
       'format': _format,
@@ -209,25 +226,37 @@ abstract final class BackupService {
     return heavy(() => _build(
           boxFiles: boxFiles,
           photoPaths: photoPaths,
+          webPhotos: inBrowser ? webPhotos : null,
           manifest: manifest,
           password: password,
           iterations: iterations,
         ));
   }
 
-  static int _count(String box) => Hive.isBoxOpen(box) ? _box(box).length : 0;
+  static int _count(String box) => HiveDatabase.isOpen(box) ? _box(box).length : 0;
 
   /// Each box written as its own Hive file, exactly as the phone keeps it.
   static Future<Map<String, Uint8List>> _boxFiles() async {
+    Map<dynamic, dynamic> entriesOf(String name) {
+      final entries = Map<dynamic, dynamic>.of(_box(name).toMap());
+      if (name == HiveDatabase.settingsBoxName) {
+        entries.removeWhere((k, _) => keepsOnPhone('$k'));
+      }
+      return entries;
+    }
+
+    if (onWeb) {
+      return {
+        for (final name in boxes)
+          if (HiveDatabase.isOpen(name)) name: hiveFileBytes(entriesOf(name)),
+      };
+    }
     final work = await Directory.systemTemp.createTemp('trezora_backup');
     final out = <String, Uint8List>{};
     try {
       for (final name in boxes) {
-        if (!Hive.isBoxOpen(name)) continue;
-        final entries = Map<dynamic, dynamic>.of(_box(name).toMap());
-        if (name == HiveDatabase.settingsBoxName) {
-          entries.removeWhere((k, _) => keepsOnPhone('$k'));
-        }
+        if (!HiveDatabase.isOpen(name)) continue;
+        final entries = entriesOf(name);
         final copyName = 'backup_copy_$name';
         final copy = await Hive.openBox(copyName, path: work.path);
         try {
@@ -247,12 +276,12 @@ abstract final class BackupService {
 
   static List<String> _photoPaths() {
     final paths = <String>{};
-    if (Hive.isBoxOpen(HiveDatabase.productBoxName)) {
+    if (HiveDatabase.isOpen(HiveDatabase.productBoxName)) {
       for (final p in HiveDatabase.productBox.values) {
         if (p.imagePath != null) paths.add(p.imagePath!);
       }
     }
-    if (Hive.isBoxOpen(HiveDatabase.expensesBoxName)) {
+    if (HiveDatabase.isOpen(HiveDatabase.expensesBoxName)) {
       for (final e in HiveDatabase.expensesBox.values) {
         if (e.photoPath != null) paths.add(e.photoPath!);
       }
@@ -263,6 +292,7 @@ abstract final class BackupService {
   static Future<Uint8List> _build({
     required Map<String, Uint8List> boxFiles,
     required List<String> photoPaths,
+    required Map<String, Uint8List>? webPhotos,
     required Map<String, dynamic> manifest,
     required String? password,
     required int iterations,
@@ -275,8 +305,15 @@ abstract final class BackupService {
     for (final path in photoPaths) {
       final name = _baseName(path);
       final file = File(path);
-      if (!seen.add(name) || !file.existsSync()) continue;
-      final bytes = file.readAsBytesSync();
+      final Uint8List bytes;
+      if (webPhotos != null) {
+        final kept = webPhotos[path];
+        if (!seen.add(name) || kept == null) continue;
+        bytes = kept;
+      } else {
+        if (!seen.add(name) || !file.existsSync()) continue;
+        bytes = file.readAsBytesSync();
+      }
       // Photos are already compressed.
       files.add(ArchiveFile.noCompress('photos/$name', bytes.length, bytes));
     }
@@ -440,22 +477,20 @@ abstract final class BackupService {
 
     await saveRestorePoint(beforeRestore: true);
 
-    final photoDir = Directory('${(await documents()).path}/product_photos');
+    final photoDir = '${(await documents()).path}/product_photos';
     for (final e in files.entries) {
       if (!e.key.startsWith('photos/')) continue;
-      await photoDir.create(recursive: true);
-      await File('${photoDir.path}/${_baseName(e.key)}')
-          .writeAsBytes(e.value, flush: true);
+      await AppFiles.write('$photoDir/${_baseName(e.key)}', e.value);
     }
     String? relink(String? path) {
       if (path == null) return null;
-      final here = '${photoDir.path}/${_baseName(path)}';
-      if (File(here).existsSync()) return here;
-      return File(path).existsSync() ? path : null;
+      final here = '$photoDir/${_baseName(path)}';
+      if (AppFiles.exists(here)) return here;
+      return AppFiles.exists(path) ? path : null;
     }
 
     for (final name in boxes) {
-      if (!Hive.isBoxOpen(name)) continue;
+      if (!HiveDatabase.isOpen(name)) continue;
       final live = _box(name);
       final entries = restored[name] ?? const {};
       switch (name) {
@@ -548,8 +583,8 @@ abstract final class BackupService {
   static const _keepDaily = 7;
   static const _keepBeforeRestore = 3;
 
-  static Future<Directory> _pointsDir() async =>
-      Directory('${(await documents()).path}/restore_points');
+  static Future<String> _pointsDir() async =>
+      '${(await documents()).path}/restore_points';
 
   static bool get _hasData =>
       _count(HiveDatabase.productBoxName) > 0 ||
@@ -563,12 +598,11 @@ abstract final class BackupService {
     if (!_hasData) return null;
     final bytes = await create(includePhotos: false);
     final dir = await _pointsDir();
-    await dir.create(recursive: true);
     final at = now();
     final kind = beforeRestore ? 'before-restore' : 'daily';
-    final file = File('${dir.path}/'
+    final file = File('$dir/'
         '${DateFormat('yyyyMMdd-HHmmss').format(at)}-$kind.$extension');
-    await file.writeAsBytes(bytes, flush: true);
+    await AppFiles.write(file.path, bytes);
     if (!beforeRestore) {
       await _settings.put(lastPointKey, at.toIso8601String());
     }
@@ -579,18 +613,17 @@ abstract final class BackupService {
   /// Newest first.
   static Future<List<RestorePoint>> restorePoints() async {
     final dir = await _pointsDir();
-    if (!dir.existsSync()) return const [];
     final pattern = RegExp(r'^(\d{8})-(\d{6})-(daily|before-restore)\.'
         '($extension|$_oldExtension)\$');
     final points = <RestorePoint>[];
-    for (final f in dir.listSync().whereType<File>()) {
-      final m = pattern.firstMatch(_baseName(f.path));
+    for (final path in AppFiles.list(dir)) {
+      final m = pattern.firstMatch(_baseName(path));
       if (m == null) continue;
       final d = m[1]!, t = m[2]!;
       int n(String s, int a, int b) => int.parse(s.substring(a, b));
       final at = DateTime(n(d, 0, 4), n(d, 4, 6), n(d, 6, 8), n(t, 0, 2),
           n(t, 2, 4), n(t, 4, 6));
-      points.add(RestorePoint(f, at, beforeRestore: m[3] != 'daily'));
+      points.add(RestorePoint(File(path), at, beforeRestore: m[3] != 'daily'));
     }
     points.sort((a, b) => b.created.compareTo(a.created));
     return points;
@@ -603,11 +636,7 @@ abstract final class BackupService {
       final keep = p.beforeRestore
           ? ++before <= _keepBeforeRestore
           : ++daily <= _keepDaily;
-      if (!keep) {
-        try {
-          p.file.deleteSync();
-        } catch (_) {}
-      }
+      if (!keep) await AppFiles.delete(p.file.path);
     }
   }
 

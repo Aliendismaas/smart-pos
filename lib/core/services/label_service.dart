@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:barcode/barcode.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -338,14 +339,23 @@ class LabelService {
     );
   }
 
+  /// Tests swap this in to see what would go to the printer or viewer
+  /// (true = print dialog) without opening either.
+  @visibleForTesting
+  static Future<bool> Function(Uint8List bytes, bool print)? output;
+
   /// Opens the system print dialog (which also offers "Save as PDF").
-  Future<bool> printPdf(Uint8List bytes) => Printing.layoutPdf(
+  Future<bool> printPdf(Uint8List bytes) =>
+      output?.call(bytes, true) ??
+      Printing.layoutPdf(
         onLayout: (_) async => bytes,
         name: 'Product labels',
       );
 
   /// Opens the share sheet (WhatsApp, email, Drive…).
-  Future<bool> sharePdf(Uint8List bytes) => Printing.sharePdf(
+  Future<bool> sharePdf(Uint8List bytes) =>
+      output?.call(bytes, false) ??
+      Printing.sharePdf(
         bytes: bytes,
         filename:
             'labels_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf',

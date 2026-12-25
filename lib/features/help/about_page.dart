@@ -10,10 +10,16 @@ import '../inventory/presentation/widgets/inventory_widgets.dart';
 import '../inventory/presentation/widgets/stock_ui.dart';
 import '../subscription/subscription.dart';
 import 'support.dart';
+import '../../core/services/sync_service.dart';
+import '../../core/utils/on_web.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+
+part 'about_desktop.dart';
 
 /// The app's name, version and where the shop's records are kept.
 /// Route: /about.
-class AboutPage extends StatefulWidget {
+class AboutPage extends StatefulWidget implements DesktopLayout {
   const AboutPage({super.key});
 
   @override
@@ -64,6 +70,7 @@ class _AboutPageState extends State<AboutPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopAbout(this);
     final colors = PosColors.of(context);
     final code = SubscriptionStore.current.value?.shopCode ?? '';
     return Scaffold(

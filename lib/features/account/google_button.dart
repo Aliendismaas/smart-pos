@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/google_desktop.dart';
+import '../../core/utils/on_web.dart';
+import 'google_web_button.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/pos_colors.dart';
 import '../../core/widgets/ui/app_ui.dart';
@@ -23,8 +26,37 @@ class GoogleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!busy) return _button(context, false);
+    // On a computer the person signs in in the browser meanwhile.
+    return ValueListenableBuilder<bool>(
+      valueListenable: GoogleDesktop.waiting,
+      builder: (context, waiting, _) {
+        if (!waiting) return _button(context, false);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _button(context, true),
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton(
+                key: const ValueKey('google-cancel'),
+                onPressed: GoogleDesktop.cancel,
+                child: Text(tr('Cancel'),
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _button(BuildContext context, bool inBrowser) {
     final colors = PosColors.of(context);
     final enabled = onPressed != null && !busy;
+    if (onWeb && enabled) return GoogleWebButton(onSignedIn: onPressed!);
     return PressScale(
       builder: (context, onHighlight) => Material(
         color: colors.isDark ? const Color(0xFF131314) : Colors.white,
@@ -52,7 +84,11 @@ class GoogleButton extends StatelessWidget {
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(
-                    busy ? tr('Please wait…') : label ?? tr('Continue with Google'),
+                    inBrowser
+                        ? tr('Finish signing in in your browser')
+                        : busy
+                            ? tr('Please wait…')
+                            : label ?? tr('Continue with Google'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

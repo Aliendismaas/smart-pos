@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:io' show Directory;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../features/product/data/models/product_model.dart';
 import '../../features/product/domain/entities/product.dart';
+import '../data/app_files.dart';
 import '../data/hive_database.dart';
 import '../services/sync_service.dart';
 import 'sync_collections.dart';
@@ -59,9 +60,8 @@ class PhotoSync {
   static Future<String?> nameForFile(String? path) async {
     if (path == null) return null;
     try {
-      final file = File(path);
-      if (!file.existsSync()) return null;
-      return nameFor(await file.readAsBytes());
+      if (!AppFiles.exists(path)) return null;
+      return nameFor(await AppFiles.read(path));
     } catch (_) {
       return null;
     }
@@ -118,9 +118,8 @@ class PhotoSync {
       final path = p.imagePath;
       if (name == null || path == null || done.contains(name)) continue;
       try {
-        final file = File(path);
-        if (!file.existsSync()) continue;
-        final bytes = await file.readAsBytes();
+        if (!AppFiles.exists(path)) continue;
+        final bytes = await AppFiles.read(path);
         // The file changed since it was named: name it again first.
         if (nameFor(bytes) != name) continue;
         final response = await client
@@ -156,13 +155,12 @@ class PhotoSync {
     final missing = [
       for (final p in box.values)
         if (p.photoId != null &&
-            (p.imagePath == null || !File(p.imagePath!).existsSync()))
+            (p.imagePath == null || !AppFiles.exists(p.imagePath!)))
           p,
     ];
     if (missing.isEmpty) return 0;
 
     final dir = await directory();
-    await dir.create(recursive: true);
     final got = <String>[];
     final fetched = <String, String>{}; // name -> saved path
     for (final p in missing) {
@@ -179,7 +177,7 @@ class PhotoSync {
           // Only keep what matches the name.
           if (nameFor(bytes) != name) continue;
           path = '${dir.path}/$name';
-          await File(path).writeAsBytes(bytes, flush: true);
+          await AppFiles.write(path, bytes);
           fetched[name] = path;
           got.add(name);
         }

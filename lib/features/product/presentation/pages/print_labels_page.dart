@@ -1,8 +1,11 @@
+import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/utils/go_back.dart';
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/widgets/ui/app_icons.dart';
 import '../../../../core/services/label_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -14,6 +17,12 @@ import '../../../settings/presentation/bloc/printer_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/table_parts.dart';
+import '../../../desktop/widgets/window_parts.dart';
+import '../widgets/product_thumb.dart';
+
+part 'print_labels_desktop.dart';
 
 final NumberFormat _money = NumberFormat('#,##0.##');
 
@@ -21,7 +30,8 @@ enum _PdfAction { print, share }
 
 /// Choose products and copies, then print barcode labels on the Bluetooth
 /// thermal printer or export them as an A4 PDF (sticker or counter sheet).
-class PrintLabelsPage extends StatefulWidget {
+class PrintLabelsPage extends StatefulWidget
+    implements DesktopLayout {
   /// Products to tick when the page opens (e.g. the one just created).
   final List<String> preselectedIds;
 
@@ -34,6 +44,7 @@ class PrintLabelsPage extends StatefulWidget {
 class _PrintLabelsPageState extends State<PrintLabelsPage> {
   final _labelService = LabelService();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
 
   /// Selected product id → number of copies.
   final Map<String, int> _copies = {};
@@ -58,7 +69,36 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _set(VoidCallback change) => setState(change);
+
+  /// On a computer: the print dialog, or the PDF opened in the viewer.
+  Future<void> _desktopOutput(List<Product> all, {required bool print}) async {
+    final requests = _requests(all);
+    if (requests.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await _labelService.buildPdf(
+        requests,
+        layout: _layout,
+        showPrice: _showPrice,
+      );
+      if (print) {
+        await _labelService.printPdf(bytes);
+      } else {
+        await _labelService.sharePdf(bytes);
+      }
+    } catch (e) {
+      if (mounted) {
+        _showMessage(tr('Could not create the PDF: {e}', {'e': e}),
+            success: false);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   int get _labelCount => _copies.values.fold(0, (sum, n) => sum + n);
@@ -202,6 +242,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopLabels(this);
     final colors = PosColors.of(context);
 
     return BlocBuilder<ProductBloc, ProductState>(
@@ -223,7 +264,7 @@ class _PrintLabelsPageState extends State<PrintLabelsPage> {
               icon: Icon(AppIcons.back,
               size: 26, color: colors.textPrimary),
               tooltip: tr('Back'),
-              onPressed: () => context.pop(),
+              onPressed: () => context.goBack('/products'),
             ),
             title: Text(
               tr('Print labels'),
@@ -682,28 +723,30 @@ class _OutputPanel extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: ready ? onThermal : null,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colors.accent,
-                        side: BorderSide(
-                          color: ready
-                              ? colors.accent.withValues(alpha: 0.5)
-                              : colors.border,
-                          width: 1.4,
+                  if (!onComputer) ...[
+                    SizedBox(
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        onPressed: ready ? onThermal : null,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.accent,
+                          side: BorderSide(
+                            color: ready
+                                ? colors.accent.withValues(alpha: 0.5)
+                                : colors.border,
+                            width: 1.4,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
+                        icon: const Icon(Icons.print_rounded, size: 20),
+                        label: Text(tr('Thermal'),
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
-                      icon: const Icon(Icons.print_rounded, size: 20),
-                      label: Text(tr('Thermal'),
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                  ),
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: SizedBox(
                       height: 52,

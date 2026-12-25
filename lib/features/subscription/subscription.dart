@@ -218,7 +218,7 @@ class SubscriptionStore {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
-  static Box? get _settings => Hive.isBoxOpen(HiveDatabase.settingsBoxName)
+  static Box? get _settings => HiveDatabase.isOpen(HiveDatabase.settingsBoxName)
       ? HiveDatabase.settingsBox
       : null;
 

@@ -13,9 +13,14 @@ import '../subscription/subscription.dart';
 import 'help_topics.dart';
 import 'support.dart';
 import 'tips.dart';
+import '../desktop/desktop_frame.dart';
+import '../desktop/widgets/page_header.dart';
+import '../desktop/widgets/table_parts.dart';
+
+part 'help_desktop.dart';
 
 /// Answers to common questions and how to reach support. Route: /help.
-class HelpPage extends StatefulWidget {
+class HelpPage extends StatefulWidget implements DesktopLayout {
   const HelpPage({super.key});
 
   @override
@@ -27,6 +32,9 @@ class _HelpPageState extends State<HelpPage> {
 
   /// The question that is open, if any.
   String? _open;
+
+  /// Computer only: the one topic shown, or all.
+  String? _topic;
 
   Future<void> _write() async {
     final shop = context.read<ShopBloc>().state;
@@ -52,13 +60,12 @@ class _HelpPageState extends State<HelpPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = PosColors.of(context);
-    // Loads the shop if nothing has yet: messages are sent in its name.
-    context.watch<ShopBloc>();
+  void _set(VoidCallback change) => setState(change);
+
+  /// The topics with the answers that match the search.
+  List<(String, List<HelpAnswer>)> _topics() {
     final query = _query.trim();
-    final topics = [
+    return [
       for (final t in HelpTopic.all())
         (
           t.title,
@@ -68,6 +75,85 @@ class _HelpPageState extends State<HelpPage> {
           ]
         ),
     ].where((t) => t.$2.isNotEmpty).toList();
+  }
+
+  /// WhatsApp and call, or a note until the number is known.
+  Widget _talkPart(PosColors colors) => ValueListenableBuilder(
+        valueListenable: SubscriptionStore.current,
+        builder: (context, _, __) => Support.hasContact
+            ? MenuGroup(children: [
+                if (Support.whatsapp.isNotEmpty)
+                  MenuTile(
+                    key: const ValueKey('help-whatsapp'),
+                    icon: Icons.chat_outlined,
+                    title: tr('Write to us on WhatsApp'),
+                    subtitle: tr('Ask a question, report a '
+                        'problem or send an idea'),
+                    iconColor: colors.success,
+                    iconBackground: colors.successSoft,
+                    onTap: _write,
+                  ),
+                if (Support.phone.isNotEmpty)
+                  MenuTile(
+                    key: const ValueKey('help-call'),
+                    icon: Icons.call_outlined,
+                    title: tr('Call us'),
+                    subtitle: Support.phone,
+                    onTap: _call,
+                  ),
+              ])
+            : SectionCard(
+                child: Text(
+                  tr('Our number shows here once this phone has '
+                      'connected to your online account.'),
+                  style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.4,
+                      color: colors.textSecondary),
+                ),
+              ),
+      );
+
+  Widget _tipsPart(PosColors colors) => MenuGroup(children: [
+        MenuTile(
+          key: const ValueKey('help-tips'),
+          icon: Icons.lightbulb_outline_rounded,
+          title: tr('Show tips again'),
+          subtitle: tr('Short hints at the top of each screen'),
+          iconColor: colors.warning,
+          iconBackground: colors.warningSoft,
+          showChevron: false,
+          onTap: _tips,
+        ),
+      ]);
+
+  /// The answers of one topic in a card.
+  Widget _topicCard(PosColors colors, List<HelpAnswer> answers) =>
+      SectionCard(
+        padding: EdgeInsets.zero,
+        child: Column(children: [
+          for (final a in answers) ...[
+            if (a != answers.first)
+              Divider(
+                  height: 1, indent: 16, endIndent: 16, color: colors.border),
+            _Answer(
+              key: ValueKey('help-${a.question}'),
+              answer: a,
+              open: _open == a.question,
+              onTap: () => setState(
+                  () => _open = _open == a.question ? null : a.question),
+            ),
+          ],
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    // Loads the shop if nothing has yet: messages are sent in its name.
+    context.watch<ShopBloc>();
+    if (DesktopScope.of(context)) return _DesktopHelp(this);
+    final colors = PosColors.of(context);
+    final topics = _topics();
 
     return Scaffold(
       backgroundColor: colors.panel,
@@ -101,76 +187,12 @@ class _HelpPageState extends State<HelpPage> {
                     ),
                   for (final (title, answers) in topics) ...[
                     SectionTitle(title),
-                    SectionCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(children: [
-                        for (final a in answers) ...[
-                          if (a != answers.first)
-                            Divider(
-                                height: 1,
-                                indent: 16,
-                                endIndent: 16,
-                                color: colors.border),
-                          _Answer(
-                            key: ValueKey('help-${a.question}'),
-                            answer: a,
-                            open: _open == a.question,
-                            onTap: () => setState(() => _open =
-                                _open == a.question ? null : a.question),
-                          ),
-                        ],
-                      ]),
-                    ),
+                    _topicCard(colors, answers),
                   ],
                   SectionTitle(tr('Talk to us')),
-                  ValueListenableBuilder(
-                    valueListenable: SubscriptionStore.current,
-                    builder: (context, _, __) => Support.hasContact
-                        ? MenuGroup(children: [
-                            if (Support.whatsapp.isNotEmpty)
-                              MenuTile(
-                                key: const ValueKey('help-whatsapp'),
-                                icon: Icons.chat_outlined,
-                                title: tr('Write to us on WhatsApp'),
-                                subtitle: tr('Ask a question, report a '
-                                    'problem or send an idea'),
-                                iconColor: colors.success,
-                                iconBackground: colors.successSoft,
-                                onTap: _write,
-                              ),
-                            if (Support.phone.isNotEmpty)
-                              MenuTile(
-                                key: const ValueKey('help-call'),
-                                icon: Icons.call_outlined,
-                                title: tr('Call us'),
-                                subtitle: Support.phone,
-                                onTap: _call,
-                              ),
-                          ])
-                        : SectionCard(
-                            child: Text(
-                              tr('Our number shows here once this phone has '
-                                  'connected to your online account.'),
-                              style: TextStyle(
-                                  fontSize: 14.5,
-                                  height: 1.4,
-                                  color: colors.textSecondary),
-                            ),
-                          ),
-                  ),
+                  _talkPart(colors),
                   const SizedBox(height: AppSpacing.lg),
-                  MenuGroup(children: [
-                    MenuTile(
-                      key: const ValueKey('help-tips'),
-                      icon: Icons.lightbulb_outline_rounded,
-                      title: tr('Show tips again'),
-                      subtitle: tr('Short hints at the top of each screen'),
-                      iconColor: colors.warning,
-                      iconBackground: colors.warningSoft,
-                      showChevron: false,
-                      onTap: _tips,
-                    ),
-                  ]),
+                  _tipsPart(colors),
                 ],
               ),
             ),

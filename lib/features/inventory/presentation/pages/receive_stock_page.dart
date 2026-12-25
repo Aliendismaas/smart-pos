@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,11 +18,19 @@ import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
+import '../../../../core/utils/go_back.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/window_parts.dart';
+import '../../../desktop/widgets/product_search_box.dart';
+import '../../../product/presentation/widgets/product_thumb.dart';
+
+part 'receive_stock_desktop.dart';
 
 /// Records a delivery: which products, how many, what each cost.
 /// Route: /inventory/receive (extra: products to start with, or the
 /// purchase order that arrived).
-class ReceiveStockPage extends StatefulWidget {
+class ReceiveStockPage extends StatefulWidget
+    implements DesktopLayout {
   final List<Product> initial;
   final PurchaseOrder? order;
 
@@ -131,6 +140,21 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
       ));
   }
 
+  void _set(VoidCallback change) => setState(change);
+
+  /// Adds [p], or one more of it when it is already on the delivery
+  /// (a scanner beeping the same box twice).
+  void _add(Product p) {
+    final same = _lines.where((l) => l.product.id == p.id).lastOrNull;
+    setState(() {
+      if (same != null) {
+        same.qty.text = plainQty(roundQty(same.quantity + 1));
+      } else {
+        _lines.add(_Line(p));
+      }
+    });
+  }
+
   Future<void> _addItem() async {
     final p = await pickProduct(context,
         title: tr('Add to delivery'),
@@ -203,6 +227,7 @@ class _ReceiveStockPageState extends State<ReceiveStockPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopReceive(this);
     final colors = PosColors.of(context);
     final total = _total;
     final hasPlaces =

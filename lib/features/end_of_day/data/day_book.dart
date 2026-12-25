@@ -208,7 +208,7 @@ class DayBookStore {
   final Box? _box;
 
   DayBookStore([Box? box])
-      : _box = box ?? (Hive.isBoxOpen(boxName) ? Hive.box(boxName) : null);
+      : _box = box ?? (HiveDatabase.isOpen(boxName) ? HiveDatabase.box(boxName) : null);
 
   static String keyFor(DateTime day) => DateFormat('yyyy-MM-dd').format(day);
 

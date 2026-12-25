@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,10 +6,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/widgets/app_file_image.dart';
+import '../../../../core/utils/on_web.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/utils/go_back.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/window_parts.dart';
 import '../../../product/presentation/product_catalog.dart';
 import '../../../sales/presentation/widgets/payment_style.dart';
 import '../../domain/entities/expense.dart';
@@ -19,9 +22,11 @@ import '../bloc/expense_bloc.dart';
 import '../expense_types.dart';
 import '../../../../core/l10n/l10n.dart';
 
+part 'add_expense_desktop.dart';
+
 /// Records an expense, or edits [expense]. [template] pre-fills a new one
 /// (e.g. this month's rent from last month's).
-class AddExpensePage extends StatefulWidget {
+class AddExpensePage extends StatefulWidget implements DesktopLayout {
   final Expense? expense;
   final Expense? template;
 
@@ -109,17 +114,23 @@ class _AddExpensePageState extends State<AddExpensePage> {
     if (picked != null) {
       setState(() => _type = picked);
     } else if (wantsNew) {
-      final name = await showTextPromptSheet(
-        context: context,
-        title: tr('New type'),
-        hint: tr('e.g. Security guard'),
-        actionLabel: tr('Add type'),
-      );
-      if (name == null || name.trim().isEmpty || !mounted) return;
-      await ExpenseTypes.add(name);
-      setState(() => _type = name.trim());
+      await _newType();
     }
   }
+
+  Future<void> _newType() async {
+    final name = await showTextPromptSheet(
+      context: context,
+      title: tr('New type'),
+      hint: tr('e.g. Security guard'),
+      actionLabel: tr('Add type'),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await ExpenseTypes.add(name);
+    setState(() => _type = name.trim());
+  }
+
+  void _set(VoidCallback change) => setState(change);
 
   Future<void> _pickPaidBy() async {
     final picked = await showAppPickerSheet<String>(
@@ -162,6 +173,7 @@ class _AddExpensePageState extends State<AddExpensePage> {
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: MenuGroup(children: [
+          if (!onComputer)
           MenuTile(
             icon: Icons.photo_camera_outlined,
             title: tr('Take photo'),
@@ -265,6 +277,9 @@ class _AddExpensePageState extends State<AddExpensePage> {
         ? tr('Today · {date}', {'date': DateFormat('d MMM y').format(_date)})
         : DateFormat('EEE, d MMM y').format(_date);
     final payStyle = PaymentStyle.of(context, _paidBy);
+    if (DesktopScope.of(context)) {
+      return _DesktopExpense(page: this, dateLabel: dateLabel);
+    }
 
     return Scaffold(
       backgroundColor: colors.panel,
@@ -649,8 +664,8 @@ class _PhotoRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.chip),
             child: p == null
                 ? const IconChip(icon: Icons.receipt_long_outlined, size: 52)
-                : Image.file(
-                    File(p),
+                : Image(
+                    image: appFileImage(p),
                     width: 52,
                     height: 52,
                     fit: BoxFit.cover,

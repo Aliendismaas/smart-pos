@@ -1,7 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_file_image.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
@@ -132,12 +131,11 @@ class _Picture extends StatelessWidget {
     final pixels = (width * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
       borderRadius: corners,
-      child: Image.file(
-        File(path),
+      child: Image(
+        image: appFileImage(path, cacheWidth: pixels),
         width: width,
         height: height,
         fit: cutOut ? BoxFit.contain : BoxFit.cover,
-        cacheWidth: pixels,
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) => empty(),
         frameBuilder: (_, image, frame, now) => frame == null && !now

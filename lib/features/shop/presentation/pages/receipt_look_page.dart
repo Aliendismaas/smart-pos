@@ -13,11 +13,15 @@ import '../../../billing/presentation/bloc/billing_bloc.dart';
 import '../../domain/entities/shop.dart';
 import '../bloc/shop_bloc.dart';
 import '../widgets/shop_fields.dart';
+import '../../../desktop/desktop_frame.dart';
+import '../../../desktop/widgets/page_header.dart';
+
+part 'receipt_look_desktop.dart';
 
 /// How receipts look, with a live preview: the layout, which parts show,
 /// the message at the bottom and this phone's paper size.
 /// Route: /shop/receipt.
-class ReceiptLookPage extends StatefulWidget {
+class ReceiptLookPage extends StatefulWidget implements DesktopLayout {
   const ReceiptLookPage({super.key});
 
   @override
@@ -89,7 +93,8 @@ class _ReceiptLookPageState extends State<ReceiptLookPage> {
   void _save() {
     context.read<ShopBloc>().add(UpdateShopEvent(_shop));
     _snack(tr('Receipt look saved'));
-    _leave();
+    // On a computer the page stays open; the side menu leads on.
+    if (context.canPop() || !DesktopScope.of(context)) _leave();
   }
 
   void _testPrint() => context
@@ -117,8 +122,105 @@ class _ReceiptLookPageState extends State<ReceiptLookPage> {
     );
   }
 
+
+  /// The layout chips and what the picked one is like.
+  List<Widget> _layoutPart(TextStyle hint) => [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final l in ReceiptLayout.values)
+                          _choice(
+                            key: 'layout-${l.name}',
+                            label: l.label,
+                            selected: _layout == l,
+                            onTap: () => setState(() => _layout = l),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_layout.description, style: hint),
+                    const SizedBox(height: AppSpacing.md),
+      ];
+
+  /// What shows on receipts, and the message at the bottom.
+  List<Widget> _showPart() => [
+                    SectionTitle(tr('Show on receipts')),
+                    MenuGroup(children: [
+                      for (final p in ReceiptPart.values)
+                        MenuTile(
+                          icon: switch (p) {
+                            ReceiptPart.contact => Icons.place_outlined,
+                            ReceiptPart.customer =>
+                              Icons.person_outline_rounded,
+                            ReceiptPart.servedBy => Icons.badge_outlined,
+                            ReceiptPart.lipa => Icons.phone_android_rounded,
+                          },
+                          title: p.label,
+                          showChevron: false,
+                          onTap: () => _toggle(p),
+                          trailing: Switch(
+                            key: ValueKey('show-${p.name}'),
+                            value: !_hidden.contains(p.name),
+                            onChanged: (_) => _toggle(p),
+                            activeThumbColor: Colors.white,
+                            activeTrackColor: AppTheme.primaryColor,
+                          ),
+                        ),
+                    ]),
+                    SectionTitle(tr('Receipt message')),
+                    TextField(
+                      key: const ValueKey('receipt-footer'),
+                      controller: _footer,
+                      maxLines: 2,
+                      inputFormatters: [LengthLimitingTextInputFormatter(150)],
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => setState(() {}),
+                      decoration: shopField(
+                          context,
+                          tr('Bottom of the receipt'),
+                          tr('e.g. Asante, karibu tena!')),
+                    ),
+      ];
+
+  /// Paper width and a test print.
+  List<Widget> _paperPart(TextStyle hint) => [
+                    SectionTitle(tr('Printer paper')),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final p in ReceiptPaper.values)
+                          _choice(
+                            key: 'paper-${p.mm}',
+                            label: '${p.mm} mm',
+                            selected: _paper == p,
+                            onTap: () => _pickPaper(p),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(tr('For the printer this phone uses.'), style: hint),
+                    const SizedBox(height: AppSpacing.md),
+                    BlocBuilder<BillingBloc, BillingState>(
+                      buildWhen: (a, b) => a.isPrinting != b.isPrinting,
+                      builder: (context, state) => AppButton(
+                        key: const ValueKey('test-print'),
+                        label: state.isPrinting
+                            ? tr('Printing…')
+                            : tr('Print a test receipt'),
+                        icon: Icons.print_outlined,
+                        style: AppButtonStyle.secondary,
+                        onPressed: state.isPrinting ? null : _testPrint,
+                      ),
+                    ),
+      ];
+
+  void _set(VoidCallback change) => setState(change);
+
   @override
   Widget build(BuildContext context) {
+    if (DesktopScope.of(context)) return _DesktopReceiptLook(this);
     final colors = PosColors.of(context);
     final hint = TextStyle(fontSize: 14, color: colors.textSecondary);
     return MultiBlocListener(
@@ -191,89 +293,11 @@ class _ReceiptLookPageState extends State<ReceiptLookPage> {
                   padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg, 4, AppSpacing.lg, AppSpacing.xl),
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final l in ReceiptLayout.values)
-                          _choice(
-                            key: 'layout-${l.name}',
-                            label: l.label,
-                            selected: _layout == l,
-                            onTap: () => setState(() => _layout = l),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(_layout.description, style: hint),
-                    const SizedBox(height: AppSpacing.md),
+                    ..._layoutPart(hint),
                     ReceiptPreview(
                         doc: ReceiptDoc.sample(_shop), width: _paper.chars),
-                    SectionTitle(tr('Show on receipts')),
-                    MenuGroup(children: [
-                      for (final p in ReceiptPart.values)
-                        MenuTile(
-                          icon: switch (p) {
-                            ReceiptPart.contact => Icons.place_outlined,
-                            ReceiptPart.customer =>
-                              Icons.person_outline_rounded,
-                            ReceiptPart.servedBy => Icons.badge_outlined,
-                            ReceiptPart.lipa => Icons.phone_android_rounded,
-                          },
-                          title: p.label,
-                          showChevron: false,
-                          onTap: () => _toggle(p),
-                          trailing: Switch(
-                            key: ValueKey('show-${p.name}'),
-                            value: !_hidden.contains(p.name),
-                            onChanged: (_) => _toggle(p),
-                            activeThumbColor: Colors.white,
-                            activeTrackColor: AppTheme.primaryColor,
-                          ),
-                        ),
-                    ]),
-                    SectionTitle(tr('Receipt message')),
-                    TextField(
-                      key: const ValueKey('receipt-footer'),
-                      controller: _footer,
-                      maxLines: 2,
-                      inputFormatters: [LengthLimitingTextInputFormatter(150)],
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => setState(() {}),
-                      decoration: shopField(
-                          context,
-                          tr('Bottom of the receipt'),
-                          tr('e.g. Asante, karibu tena!')),
-                    ),
-                    SectionTitle(tr('Printer paper')),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final p in ReceiptPaper.values)
-                          _choice(
-                            key: 'paper-${p.mm}',
-                            label: '${p.mm} mm',
-                            selected: _paper == p,
-                            onTap: () => _pickPaper(p),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(tr('For the printer this phone uses.'), style: hint),
-                    const SizedBox(height: AppSpacing.md),
-                    BlocBuilder<BillingBloc, BillingState>(
-                      buildWhen: (a, b) => a.isPrinting != b.isPrinting,
-                      builder: (context, state) => AppButton(
-                        key: const ValueKey('test-print'),
-                        label: state.isPrinting
-                            ? tr('Printing…')
-                            : tr('Print a test receipt'),
-                        icon: Icons.print_outlined,
-                        style: AppButtonStyle.secondary,
-                        onPressed: state.isPrinting ? null : _testPrint,
-                      ),
-                    ),
+                    ..._showPart(),
+                    ..._paperPart(hint),
                   ],
                 ),
               ),

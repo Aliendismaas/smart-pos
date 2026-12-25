@@ -245,8 +245,8 @@ class StaffMember {
 class StaffStore {
   static final Map<String, Map> _memory = {};
 
-  Box? get _box => Hive.isBoxOpen(HiveDatabase.staffBoxName)
-      ? Hive.box(HiveDatabase.staffBoxName)
+  Box? get _box => HiveDatabase.isOpen(HiveDatabase.staffBoxName)
+      ? HiveDatabase.box(HiveDatabase.staffBoxName)
       : null;
 
   @visibleForTesting

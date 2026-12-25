@@ -18,7 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Trezora: sell, count your stock and know your profit.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -31,8 +31,24 @@
 
   <title>Trezora</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3733CF">
+  <style>
+    body { margin: 0; background: #3733CF; }
+    #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #3733CF; }
+    #loading img { width: 88px; height: 88px; border-radius: 22px; animation: breathe 1.6s ease-in-out infinite; }
+    @keyframes breathe { 50% { opacity: .55; } }
+    @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
+  </style>
 </head>
 <body>
+  <!-- Shown while the app downloads; goes with its first picture. -->
+  <div id="loading"><img src="icons/Icon-192.png" alt="Trezora"></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var loading = document.getElementById('loading');
+      if (loading) loading.remove();
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

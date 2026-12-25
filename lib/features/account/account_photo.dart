@@ -32,7 +32,7 @@ class AccountPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final letter = placeholder ?? LetterAvatar(text: name, size: size);
-    if (!usePhoto || !Hive.isBoxOpen(HiveDatabase.settingsBoxName)) {
+    if (!usePhoto || !HiveDatabase.isOpen(HiveDatabase.settingsBoxName)) {
       return letter;
     }
     return ValueListenableBuilder(

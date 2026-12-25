@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/app_files.dart';
+import '../utils/on_web.dart';
 import '../../features/product/domain/entities/product.dart';
 import '../../features/sales/domain/entities/sale_transaction.dart';
 import '../../core/l10n/l10n.dart';
@@ -61,6 +65,19 @@ class CsvExportService {
   }
 
   Future<void> _shareFile(String content, String filename) async {
+    if (onWeb) {
+      // The mark at the start tells Excel the text is UTF-8.
+      await AppFiles.download(
+          utf8.encode('\uFEFF$content'), filename, 'text/csv');
+      return;
+    }
+    if (onWindows) {
+      await FilePicker.saveFile(
+          dialogTitle: tr('Save'),
+          fileName: filename,
+          bytes: utf8.encode('\uFEFF$content'));
+      return;
+    }
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$filename');
     await file.writeAsString(content);

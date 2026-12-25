@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/data/day_box.dart';
@@ -143,7 +142,7 @@ abstract final class AccountStore {
         ].join(' → '),
         amount: e.amount,
       );
-      if (Hive.isBoxOpen(HiveDatabase.expensesBoxName)) {
+      if (HiveDatabase.isOpen(HiveDatabase.expensesBoxName)) {
         final fee = HiveDatabase.expensesBox.get(e.feeId);
         if (fee != null) {
           await RecycleBin.put(

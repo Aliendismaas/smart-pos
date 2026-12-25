@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -8,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:google_mlkit_subject_segmentation/google_mlkit_subject_segmentation.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/data/app_files.dart';
+import '../../../core/utils/on_web.dart';
 import '../../../core/data/hive_database.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -53,6 +54,9 @@ abstract final class PhotoTools {
     crop = _crop;
     removeBackground = _removeBackground;
   }
+
+  /// Cutting out the product needs the phone's own software.
+  static bool get canRemoveBackground => !onComputer;
 
   static Future<String?> _crop(String path) async {
     final cropped = await ImageCropper().cropImage(
@@ -125,10 +129,9 @@ abstract final class PhotoTools {
   /// Saves [bytes] as a new product photo and returns its path.
   static Future<String> savePhoto(List<int> bytes, String extension) async {
     final docs = await HiveDatabase.businessDirectory();
-    final dir = Directory('${docs.path}/product_photos');
-    await dir.create(recursive: true);
-    final path = '${dir.path}/${const Uuid().v4()}.$extension';
-    await File(path).writeAsBytes(bytes, flush: true);
+    final path =
+        '${docs.path}/product_photos/${const Uuid().v4()}.$extension';
+    await AppFiles.write(path, bytes);
     return path;
   }
 

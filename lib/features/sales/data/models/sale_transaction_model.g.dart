@@ -20,9 +20,9 @@ class SaleTransactionModelAdapter extends TypeAdapter<SaleTransactionModel> {
       id: fields[0] as String,
       dateTime: fields[1] as DateTime,
       itemModels: (fields[2] as List).cast<SaleItemModel>(),
-      totalAmount: fields[3] as double,
+      totalAmount: (fields[3] as num).toDouble(),
       paymentMethod: fields[4] as String,
-      discountAmount: fields[5] == null ? 0.0 : fields[5] as double,
+      discountAmount: (fields[5] as num?)?.toDouble() ?? 0.0,
       // Missing in sales saved before customers existed.
       customerId: fields[6] as String?,
       customerName: fields[7] as String?,

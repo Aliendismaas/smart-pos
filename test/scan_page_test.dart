@@ -1,6 +1,7 @@
 import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
 import 'package:billing_app/core/error/failure.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/utils/on_web.dart';
 import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
 import 'package:billing_app/features/billing/presentation/pages/scan_page.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
@@ -108,6 +109,50 @@ void main() {
     GlobalAudioplayersPlatformInterface.instance = _SilentGlobalAudio();
     _fakeCamera();
     await loadAppFonts();
+  });
+
+  testWidgets('Windows: a USB scanner sells, with no camera', (tester) async {
+    onWindows = true;
+    addTearDown(() => onWindows = false);
+    setScreen(tester, const Size(1360, 820), 1);
+    final repos = _Repos(_products);
+    final productBloc = ProductBloc(
+      getProductsUseCase: GetProductsUseCase(repos),
+      addProductUseCase: AddProductUseCase(repos),
+      updateProductUseCase: UpdateProductUseCase(repos),
+      deleteProductUseCase: DeleteProductUseCase(repos),
+    )..add(LoadProducts());
+    final billing = BillingBloc(
+      getProductByBarcodeUseCase: GetProductByBarcodeUseCase(repos),
+      saveSaleUseCase: SaveSaleUseCase(repos),
+      adjustStockUseCase: AdjustStockUseCase(repos),
+    );
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: productBloc),
+        BlocProvider.value(value: billing),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const ScanPage()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan with your barcode scanner'), findsOneWidget);
+
+    Future<void> scan(String code) async {
+      for (final d in code.split('')) {
+        await tester.sendKeyEvent(
+            LogicalKeyboardKey(LogicalKeyboardKey.digit0.keyId + int.parse(d)),
+            character: d);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+    }
+
+    await scan('2098765432103');
+    await scan('2098765432103');
+    expect(billing.state.cartItems.single.quantity, 2);
+    await scan('999888777');
+    expect(find.textContaining('999888777'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final c in layoutCases) {
