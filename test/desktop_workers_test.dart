@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/utils/on_web.dart';
+import 'package:billing_app/core/widgets/ui/app_ui.dart';
+import 'package:billing_app/features/desktop/widgets/detail_parts.dart';
 import 'package:billing_app/features/desktop/widgets/page_header.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/staff/staff.dart';
@@ -165,4 +167,100 @@ void main() {
       await screenshot(tester, app.shot, 'desktop_worker_new_$name');
     });
   }
+
+  for (final dark in [false, true]) {
+    testWidgets('my attendance on a computer (dark: $dark)', (tester) async {
+      setScreen(tester, const Size(1360, 820), 1);
+      await HiveDatabase.settingsBox.put('dark_mode', dark);
+      final kelvin = StaffMember.create(
+          name: 'Kelvin', role: StaffRole.cashier, pin: '1234');
+      await StaffSession.instance.store.save(StaffMember.create(
+          name: 'Asha', role: StaffRole.owner, pin: '4321'));
+      await StaffSession.instance.store.save(kelvin);
+      StaffSession.instance.signInAs(kelvin);
+      final now = DateTime.now();
+      final me = Worker.create(
+              name: 'Kelvin',
+              rate: const PayRate(PayKind.daily, 10000),
+              leaveDays: 0,
+              joinedOn: DateTime(2025, 1, 1),
+              now: now)
+          .copyWith(staffId: kelvin.id);
+      await WorkStore.saveWorker(me);
+      addTearDown(() => WorkStore.deleteWorker(me));
+
+      // The dashboard asks first, with the button at the end of the row.
+      final app = await pumpDesktopApp(tester, products: _products);
+      final button = tester.getRect(_key('home-clock-in'));
+      final row = tester.getRect(find.ancestor(
+          of: _key('home-clock-in'), matching: find.byType(SectionCard)));
+      expect(row.right - button.right, lessThan(30),
+          reason: 'Clock in sits at the right end');
+
+      app.router.push('/my-attendance');
+      await tester.pumpAndSettle();
+      expect(_key('my-attendance-page'), findsOneWidget);
+      expect(find.byType(DetailHeader), findsOneWidget);
+      expect(find.text('Not clocked in'), findsWidgets);
+      expect(find.text('No times this month yet.'), findsOneWidget);
+      await tester.tap(_key('clock-me'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clock out'), findsOneWidget);
+      expect(find.textContaining('In since'), findsWidgets);
+      expect(find.textContaining('TZS'), findsNothing, reason: 'no pay here');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester, 'my attendance');
+      await screenshot(tester, app.shot,
+          'desktop_my_attendance_${dark ? 'dark' : 'light'}');
+    });
+  }
+
+  testWidgets('lock from the side menu or with Ctrl L', (tester) async {
+    setScreen(tester, const Size(1360, 820), 1);
+    await HiveDatabase.settingsBox.put('dark_mode', false);
+    // No PIN login: no lock button.
+    StaffStore.clearMemory();
+    StaffSession.instance.reset();
+    final plain = await pumpDesktopApp(tester, products: _products);
+    expect(_key('desktop-lock'), findsNothing);
+    expect(plain.router.state.uri.path, '/home');
+    await tester.pumpWidget(const SizedBox());
+
+    final owner =
+        StaffMember.create(name: 'Asha', role: StaffRole.owner, pin: '4321');
+    await StaffSession.instance.store.save(owner);
+    StaffSession.instance.signInAs(owner);
+    final app = await pumpDesktopApp(tester, products: _products);
+    expect(_key('desktop-lock'), findsOneWidget);
+    await tester.tap(_key('desktop-lock'));
+    await tester.pumpAndSettle();
+    expect(StaffSession.instance.locked, isTrue);
+    expect(app.router.state.uri.path, '/lock');
+    if (find.text('Enter your PIN').evaluate().isEmpty) {
+      // Others from earlier tests are on the list too.
+      await tester.tap(_key('lock-person-${owner.id}'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Enter your PIN'), findsOneWidget);
+
+    for (final k in [
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit1,
+    ]) {
+      await tester.sendKeyEvent(k);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(StaffSession.instance.locked, isFalse);
+    expect(app.router.state.uri.path, '/home');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(app.router.state.uri.path, '/lock');
+  });
 }

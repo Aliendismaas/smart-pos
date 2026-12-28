@@ -23,6 +23,11 @@ import '../../../subscription/subscription_banner.dart';
 import '../../../workers/pages/my_attendance_page.dart';
 import '../../../desktop/desktop_dashboard.dart';
 import '../../../desktop/desktop_frame.dart';
+import '../../../ai/ai_card.dart';
+import '../../../customers/presentation/customers_cubit.dart';
+import '../../../invoices/domain/invoice.dart';
+import '../../../invoices/presentation/invoice_editor_page.dart';
+import '../../../invoices/presentation/invoices_cubit.dart';
 
 /// First tab: today's numbers, stock alerts, shortcuts and recent sales.
 class HomeTabPage extends StatelessWidget
@@ -98,6 +103,8 @@ class HomeTabPage extends StatelessWidget
                   ),
                   SectionTitle(tr('Quick actions')),
                   const _QuickActions(),
+                  const SizedBox(height: 16),
+                  const _InvoicesAndAi(),
                   SectionTitle(
                     tr('Recent sales'),
                     actionLabel: tr('View all'),
@@ -737,6 +744,116 @@ class _SetupCardState extends State<_SetupCard> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Invoices to collect, and Trezora AI beside it for those who see the
+/// shop's numbers.
+class _InvoicesAndAi extends StatelessWidget {
+  const _InvoicesAndAi();
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = canUseAi();
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Expanded(child: _InvoicesCard()),
+          if (ai) ...[
+            const SizedBox(width: 12),
+            const Expanded(child: TrezoraAiCard()),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InvoicesCard extends StatelessWidget {
+  const _InvoicesCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PosColors.of(context);
+    final invoices =
+        context.select((InvoicesCubit c) => c.state.of(InvoiceKind.invoice));
+    final payments = context.select((CustomersCubit c) => c.state.payments);
+    var toCollect = 0.0;
+    for (final i in invoices) {
+      if (i.status(payments) == InvoiceStatus.cancelled) continue;
+      toCollect += i.balance(payments);
+    }
+    final radius = BorderRadius.circular(20);
+    return Material(
+      key: const ValueKey('home-invoices'),
+      color: colors.card,
+      shape: RoundedRectangleBorder(
+          borderRadius: radius, side: BorderSide(color: colors.border)),
+      child: InkWell(
+        borderRadius: radius,
+        onTap: () => context.push('/invoices'),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: colors.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(AppIcons.invoice, size: 19, color: colors.accent),
+                  ),
+                  const Spacer(),
+                  Tooltip(
+                    message: tr('New invoice'),
+                    child: Material(
+                      key: const ValueKey('home-new-invoice'),
+                      color: colors.accent,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => openNewInvoice(context),
+                        child: const SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: Icon(AppIcons.add, size: 17, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(tr('Invoices'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary)),
+              const SizedBox(height: 2),
+              Text(
+                  toCollect < 0.5
+                      ? tr('Nothing to collect')
+                      : tr('{amount} to collect',
+                          {'amount': formatTzs(toCollect)}),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.3,
+                      color: colors.textSecondary)),
+            ],
+          ),
         ),
       ),
     );

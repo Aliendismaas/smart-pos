@@ -11,6 +11,7 @@ import '../../core/widgets/ui/app_icons.dart';
 import '../businesses/business_choice.dart';
 import '../shop/presentation/bloc/shop_bloc.dart';
 import '../staff/staff.dart';
+import '../ai/ai_card.dart';
 import '../subscription/subscription.dart';
 import '../subscription/subscription_banner.dart';
 import 'desktop_menu.dart';
@@ -76,8 +77,18 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
         final open = _closedByHand ? null : (_opened ?? activeGroup);
         // In a short window the plan scrolls with the menu, so the menu
         // keeps its room.
-        final short = MediaQuery.sizeOf(context).height < 760;
-        final plan = _PlanCard(onTap: () => widget.router.go('/subscription'));
+        final ai = canUseAi();
+        final short = MediaQuery.sizeOf(context).height < (ai ? 880 : 760);
+        final plan = Column(
+          children: [
+            _PlanCard(onTap: () => widget.router.go('/subscription')),
+            if (ai) ...[
+              const SizedBox(height: 10),
+              TrezoraAiCard(
+                  compact: true, onTap: () => widget.router.go('/ai')),
+            ],
+          ],
+        );
 
         return Container(
           width: DesktopSidebar.width,
@@ -790,6 +801,26 @@ class _PersonCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // With PIN login on: lock, so the next person signs in.
+                  if (StaffSession.instance.enabled)
+                    Tooltip(
+                      message: '${tr('Lock and switch person')} (Ctrl L)',
+                      child: Material(
+                        color: colors.card,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          key: const ValueKey('desktop-lock'),
+                          onTap: StaffSession.instance.lock,
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 34,
+                            height: 34,
+                            child: Icon(AppIcons.lock,
+                                size: 17, color: colors.textSecondary),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

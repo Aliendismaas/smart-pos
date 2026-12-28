@@ -17,6 +17,7 @@ import '../../core/services/sync_service.dart';
 import '../../core/utils/on_web.dart';
 import '../expenses/data/models/expense_model.dart';
 import '../product/data/models/product_model.dart';
+import '../billing/data/held_sales_store.dart';
 import '../safety/activity_log.dart';
 import '../staff/staff.dart';
 import '../../core/l10n/l10n.dart';
@@ -124,10 +125,11 @@ abstract final class BackupService {
   static const includePhotosKey = 'backup_include_photos';
 
   /// Settings that belong to this phone: the online account sign-in, backup
-  /// schedule and the Bluetooth printer.
+  /// schedule, sales on hold and the Bluetooth printer.
   static bool keepsOnPhone(String key) =>
       key.startsWith('sync_') ||
       key.startsWith('backup_') ||
+      key == HeldSalesStore.key ||
       key == 'printer_mac' ||
       key == 'printer_name';
 

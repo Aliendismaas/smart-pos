@@ -319,11 +319,12 @@ class SyncService {
   static bool get runsByItself => autoSync;
 
   /// Posts JSON to the server as the signed-in account.
-  static Future<http.Response> postSignedIn(String path, Object body) =>
+  static Future<http.Response> postSignedIn(String path, Object body,
+          {Duration timeout = const Duration(seconds: 15)}) =>
       client
           .post(Uri.parse('$serverUrl$path'),
               headers: _headers(token), body: jsonEncode(body))
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
 
   /// Another device changed something: fetch it now, not in a few seconds.
   static void syncNow() {

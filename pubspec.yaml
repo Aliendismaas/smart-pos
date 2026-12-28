@@ -97,6 +97,8 @@ flutter:
     - assets/images/icon/splash_image.png
     # A small app_icon.png for the About page.
     - assets/images/icon/about_icon.png
+    # The picture beside the PIN sign-in on a computer.
+    - "assets/images/login banner image.png"
     - assets/fonts/Lucide-LICENSE.txt
 
   # Inter (SIL Open Font License, see assets/fonts/Inter-OFL.txt), bundled so

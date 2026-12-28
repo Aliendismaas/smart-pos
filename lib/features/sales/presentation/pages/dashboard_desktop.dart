@@ -25,6 +25,9 @@ class _DesktopReports extends StatelessWidget {
                 sales: salesState.allSales,
                 expenses: expenseState.allExpenses,
                 month: salesState.selectedMonth,
+                // Write-offs count against profit, as on Profit & loss.
+                stockMoves:
+                    context.select((InventoryCubit c) => c.state.moves),
               );
               final monthName = DateFormat('MMMM').format(s.month);
               final change = s.changeVsPreviousPercent;

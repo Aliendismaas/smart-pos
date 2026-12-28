@@ -99,9 +99,11 @@ void main() {
               of: _key('reports-sales'),
               matching: find.text('TZS 100,000')),
           findsOneWidget);
+      // Same as Profit & loss: 100,000 sales − 75,000 cost of the goods
+      // − 50,000 expenses.
       expect(
           find.descendant(
-              of: _key('reports-net'), matching: find.text('TZS 50,000')),
+              of: _key('reports-net'), matching: find.text('−TZS 25,000')),
           findsOneWidget);
       expect(_key('reports-next'), findsOneWidget);
       expectNoOverflow(tester, 'reports');

@@ -2,6 +2,10 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:billing_app/features/invoices/presentation/invoices_cubit.dart';
+import 'package:billing_app/features/invoices/data/invoice_service.dart';
+import 'package:billing_app/features/customers/presentation/customers_cubit.dart';
+import 'package:billing_app/features/customers/data/customer_store.dart';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/sync/sync_collections.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
@@ -471,6 +475,11 @@ void main() {
           BlocProvider.value(value: products),
           BlocProvider.value(value: inventory),
           BlocProvider.value(value: billing),
+          BlocProvider(create: (_) => CustomersCubit(CustomerStore())),
+          // Home's Invoices card, as in main.dart.
+          BlocProvider(
+              create: (_) => InvoicesCubit(
+                  InvoiceService(sales: sales, products: repo))),
           BlocProvider.value(
               value: SalesBloc(
             saveSaleUseCase: SaveSaleUseCase(sales),

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:billing_app/features/invoices/presentation/invoices_cubit.dart';
+import 'package:billing_app/features/invoices/data/invoice_service.dart';
 import 'package:billing_app/config/routes/app_routes.dart';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/error/failure.dart';
@@ -170,6 +172,10 @@ void main() {
           BlocProvider.value(value: billingBloc),
           BlocProvider(create: (_) => CustomersCubit(CustomerStore())),
           BlocProvider(create: (_) => memoryExpenseBloc()),
+          // Home's Invoices card, as in main.dart.
+          BlocProvider(
+              create: (_) => InvoicesCubit(
+                  InvoiceService(sales: repos, products: repos))),
         ],
         child: RepaintBoundary(
           key: shot,
@@ -207,7 +213,8 @@ void main() {
       expectNoOverflow(tester, 'end of day');
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('Quick actions'), findsOneWidget);
+      // Back on Home, where it was scrolled to.
+      expect(find.text('End of day'), findsOneWidget);
       await screenshot(tester, shot, 'shell_home_${c.name}');
 
       final homeList = find.byType(Scrollable).first;
@@ -278,7 +285,8 @@ void main() {
       // Android back on a tab returns to Home instead of closing the app.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Quick actions'), findsOneWidget);
+      expect(appRouter.state.uri.path, '/home');
+      expect(find.text('Recent sales'), findsOneWidget);
 
       await tester.runAsync(() async {
         await productBloc.close();

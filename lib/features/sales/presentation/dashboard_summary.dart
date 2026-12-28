@@ -1,4 +1,6 @@
 import '../../expenses/domain/entities/expense.dart';
+import '../../inventory/domain/stock_move.dart';
+import '../../profit_loss/profit_loss.dart';
 import '../domain/entities/sale_transaction.dart';
 import 'bloc/sales_bloc.dart';
 
@@ -69,6 +71,10 @@ class DashboardSummary {
   final List<PaymentSplit> monthPayments;
   final List<PaymentSplit> todayPayments;
 
+  /// The month's profit and loss, the same figures as the Profit & loss
+  /// page: sales less the cost of what was sold, expenses and write-offs.
+  final ProfitLoss profitLoss;
+
   const DashboardSummary({
     required this.month,
     required this.isCurrentMonth,
@@ -85,14 +91,19 @@ class DashboardSummary {
     required this.topProducts,
     required this.monthPayments,
     required this.todayPayments,
+    required this.profitLoss,
   });
 
-  double get net => sales - expenses;
+  /// Net profit for the month, as on the Profit & loss page.
+  double get net => profitLoss.netProfit;
   double get todayNet => todaySales - todayExpenses;
   double get averageSale => saleCount > 0 ? sales / saleCount : 0;
 
   /// Net profit as a share of sales, or null when nothing was sold.
-  double? get marginPercent => sales > 0 ? net / sales * 100 : null;
+  double? get marginPercent {
+    final margin = profitLoss.margin;
+    return margin == null ? null : margin * 100;
+  }
 
   /// Change in sales against the month before, or null when there is
   /// nothing to compare with.
@@ -115,6 +126,7 @@ class DashboardSummary {
     required DateTime month,
     DateTime? now,
     int topProductCount = 5,
+    List<StockMove> stockMoves = const [],
   }) {
     final today = now ?? DateTime.now();
     final previous = DateTime(month.year, month.month - 1);
@@ -208,6 +220,11 @@ class DashboardSummary {
       topProducts: top.take(topProductCount).toList(),
       monthPayments: PaymentSplit.fromTotals(monthByMethod, monthCountByMethod),
       todayPayments: PaymentSplit.fromTotals(todayByMethod, todayCountByMethod),
+      profitLoss: ProfitLoss.compute(
+          sales: sales,
+          expenses: expenses,
+          month: month,
+          stockMoves: stockMoves),
     );
   }
 }

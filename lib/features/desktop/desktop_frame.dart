@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../staff/staff.dart';
 import '../../core/utils/on_web.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/pos_colors.dart';
@@ -224,6 +225,10 @@ class _DesktopFrameState extends State<DesktopFrame> {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): _newSale,
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
             _search.requestFocus,
+        // Lock the till: the next person signs in with their PIN.
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () {
+          if (StaffSession.instance.enabled) StaffSession.instance.lock();
+        },
       },
       child: Focus(
         autofocus: true,

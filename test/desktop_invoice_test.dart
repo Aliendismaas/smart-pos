@@ -268,4 +268,31 @@ void main() {
     await _tap(tester, 'dialog-close');
     expect(find.text('Name or phone'), findsNothing);
   });
+
+  // A plan check or a staff change makes the router re-check the open
+  // pages; the invoice being written must stay (it used to break).
+  testWidgets('the invoice being written survives the router re-checking',
+      (tester) async {
+    setScreen(tester, const Size(1360, 820), 1);
+    await HiveDatabase.settingsBox.put('dark_mode', false);
+    final app = await pumpDesktopApp(tester,
+        products: _products, initialLocation: '/scan');
+    await _tap(tester, 'sell-product-coke');
+    await _tap(tester, 'mode-invoice');
+    app.router.refresh();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(app.router.state.uri.path, '/invoices/new');
+    expect(_onPaper('Coca-Cola 500ml'), findsOneWidget);
+
+    // New invoice from the list, on top of it.
+    app.router.go('/invoices');
+    await tester.pumpAndSettle();
+    await _tap(tester, 'new-invoice');
+    app.router.refresh();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(app.router.state.uri.path, '/invoices/new');
+    expect(find.text('Review & save'), findsOneWidget);
+  });
 }

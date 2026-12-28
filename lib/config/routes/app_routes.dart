@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'kept_extras.dart';
+import '../../features/ai/ai_page.dart';
 import '../../core/utils/on_web.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/billing/presentation/pages/scan_page.dart';
@@ -195,6 +197,8 @@ GoRouter buildAppRouter({
     overridePlatformDefaultLocation: onWeb && initialLocation != '/splash',
     refreshListenable:
         Listenable.merge([StaffSession.instance, SubscriptionStore.current]),
+    // Pages keep what they were opened with when the above re-checks them.
+    extraCodec: KeptExtras(),
     redirect: (context, state) =>
         AccessGate.redirect(state.uri) ?? staffRedirect(state.uri),
     routes: [
@@ -605,6 +609,14 @@ GoRouter buildAppRouter({
             ),
           ]),
         ],
+      ),
+      GoRoute(
+        path: '/ai',
+        pageBuilder: (context, state) => _slideFade(
+          context: context,
+          state: state,
+          child: const AiPage(),
+        ),
       ),
       GoRoute(
         path: '/help',

@@ -7,6 +7,7 @@ import 'package:billing_app/core/services/google_auth.dart';
 import 'package:billing_app/core/services/sync_service.dart';
 import 'package:billing_app/core/sync/sync_collections.dart';
 import 'package:billing_app/core/theme/app_theme.dart';
+import 'package:billing_app/core/utils/on_web.dart';
 import 'package:billing_app/features/account/account_photo.dart';
 import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/sales/data/repositories/sales_repository_impl.dart';
@@ -24,6 +25,7 @@ import 'package:billing_app/features/staff/pages/staff_page.dart';
 import 'package:billing_app/features/staff/staff.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -460,6 +462,84 @@ void main() {
         expect(find.text('Inventory stub'), findsOneWidget,
             reason: 'back where the lock came from');
 
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    for (final dark in [false, true]) {
+      testWidgets('lock screen on a computer, by keyboard (dark: $dark)',
+          (tester) async {
+        final c = (
+          name: 'computer_${dark ? 'dark' : 'light'}',
+          size: const Size(1360, 820),
+          dark: dark,
+          scale: 1.0,
+        );
+        setScreen(tester, c.size, c.scale);
+        onWindows = true;
+        addTearDown(() => onWindows = false);
+        await _team();
+        final shot = await pump(tester, c);
+
+        expect(find.byKey(const ValueKey('lock-desktop')), findsOneWidget);
+        // The shop picture beside it, drawn before the screenshot.
+        final banner = find.byKey(const ValueKey('lock-banner'));
+        expect(banner, findsOneWidget);
+        await tester.runAsync(() => precacheImage(
+            const ResizeImage(
+                AssetImage('assets/images/login banner image.png'),
+                width: 900),
+            tester.element(banner)));
+        await tester.pumpAndSettle();
+        expect(find.byType(Image), findsWidgets);
+        expect(find.text("Who's working?"), findsOneWidget);
+        expect(find.text('Use the arrow keys and Enter to choose.'),
+            findsOneWidget);
+        expectNoOverflow(tester, 'people on a computer');
+        await screenshot(tester, shot, 'lock_people_${c.name}');
+
+        Future<void> key(LogicalKeyboardKey k) async {
+          await tester.sendKeyEvent(k);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> typePin(String digits) async {
+          for (final d in digits.split('')) {
+            await tester.sendKeyEvent(LogicalKeyboardKey(
+                LogicalKeyboardKey.digit0.keyId + int.parse(d)));
+            await tester.pump();
+          }
+          await tester.pumpAndSettle();
+        }
+
+        // The first person has focus; Enter opens them, Esc goes back.
+        await key(LogicalKeyboardKey.enter);
+        expect(find.text('Enter your PIN'), findsOneWidget);
+        expect(find.text('Asha'), findsOneWidget);
+        await key(LogicalKeyboardKey.escape);
+        expect(find.text("Who's working?"), findsOneWidget);
+
+        // Arrows to the third person (Neema, the cashier).
+        await key(LogicalKeyboardKey.arrowRight);
+        await key(LogicalKeyboardKey.arrowRight);
+        await key(LogicalKeyboardKey.enter);
+        expect(find.text('Neema'), findsOneWidget);
+        expect(find.text('Type your PIN on the keyboard. Esc goes back.'),
+            findsOneWidget);
+
+        // Typed digits, Backspace, the number pad, a wrong PIN.
+        await typePin('99');
+        await key(LogicalKeyboardKey.backspace);
+        await key(LogicalKeyboardKey.backspace);
+        await typePin('9999');
+        expect(find.text('Wrong PIN. 4 tries left'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+        expectNoOverflow(tester, 'pin on a computer');
+        await screenshot(tester, shot, 'lock_pin_${c.name}');
+        await typePin('12');
+        await key(LogicalKeyboardKey.numpad3);
+        await key(LogicalKeyboardKey.numpad4);
+        expect(find.text('Home stub'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
     }

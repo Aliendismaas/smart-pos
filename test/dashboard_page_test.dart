@@ -5,6 +5,7 @@ import 'package:billing_app/features/expenses/domain/entities/expense.dart';
 import 'package:billing_app/features/expenses/domain/repositories/expense_repository.dart';
 import 'package:billing_app/features/expenses/domain/usecases/expense_usecases.dart';
 import 'package:billing_app/features/expenses/presentation/bloc/expense_bloc.dart';
+import 'package:billing_app/features/inventory/presentation/inventory_cubit.dart';
 import 'package:billing_app/features/sales/domain/entities/sale_item.dart';
 import 'package:billing_app/features/sales/domain/entities/sale_transaction.dart';
 import 'package:billing_app/features/sales/domain/repositories/sales_repository.dart';
@@ -17,6 +18,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_products.dart';
 
 /// To also save screenshots (with real fonts) run:
 ///   flutter test test/dashboard_page_test.dart --dart-define=SCREENSHOT_DIR=<dir>
@@ -227,6 +230,9 @@ void main() {
         providers: [
           BlocProvider.value(value: salesBloc),
           BlocProvider.value(value: expenseBloc),
+          BlocProvider(
+              create: (_) =>
+                  InventoryCubit(products: MemoryProductRepository([]))),
         ],
         child: RepaintBoundary(
           key: shot,

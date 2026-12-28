@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:billing_app/features/invoices/presentation/invoices_cubit.dart';
+import 'package:billing_app/features/invoices/data/invoice_service.dart';
 import 'package:billing_app/config/routes/app_routes.dart';
 import 'package:billing_app/core/data/day_box.dart';
 import 'package:billing_app/core/l10n/l10n.dart';
@@ -937,6 +939,10 @@ void main() {
           BlocProvider(create: (_) => InventoryCubit(products: products)),
           BlocProvider(create: (_) => CustomersCubit(CustomerStore())),
           BlocProvider(create: (_) => memoryExpenseBloc()),
+          // Home's Invoices card, as in main.dart.
+          BlocProvider(
+              create: (_) => InvoicesCubit(
+                  InvoiceService(sales: repo, products: products))),
         ],
         child: app,
       ));

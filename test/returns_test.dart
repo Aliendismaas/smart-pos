@@ -312,6 +312,9 @@ void main() {
       expect(d.unitsSold, 5);
       expect(d.topProducts.first.productId, 'Sugar');
       expect(d.topProducts.first.totalUnits, 2);
+      // Reports shows the same net profit as Profit & loss.
+      expect(d.net, pl.netProfit);
+      expect(d.marginPercent, closeTo(pl.margin! * 100, 0.0001));
 
       final o = SalesOverview.compute(
           sales: all, period: SalesPeriod.today, now: _day);

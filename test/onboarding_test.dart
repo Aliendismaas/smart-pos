@@ -1,6 +1,10 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:billing_app/features/invoices/presentation/invoices_cubit.dart';
+import 'package:billing_app/features/invoices/data/invoice_service.dart';
+import 'package:billing_app/features/customers/presentation/customers_cubit.dart';
+import 'package:billing_app/features/customers/data/customer_store.dart';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/error/failure.dart';
 import 'package:billing_app/core/services/google_auth.dart';
@@ -462,6 +466,11 @@ void main() {
             BlocProvider.value(value: shopBloc),
             BlocProvider.value(value: products),
             BlocProvider.value(value: sales),
+            BlocProvider(create: (_) => CustomersCubit(CustomerStore())),
+            // Home's Invoices card, as in main.dart.
+            BlocProvider(
+                create: (_) => InvoicesCubit(
+                    InvoiceService(sales: _Sales(), products: repo))),
           ],
           child: RepaintBoundary(
             key: shot,

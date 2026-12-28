@@ -61,7 +61,9 @@ Permission? permissionFor(String path) {
   if (under('/profit-loss') ||
       under('/end-of-day') ||
       under('/dashboard') ||
-      under('/receipt-history')) {
+      under('/receipt-history') ||
+      // Answers about profit and debts.
+      under('/ai')) {
     return Permission.viewReports;
   }
   // Settings (printer, theme) stays open so cashiers can connect a printer.

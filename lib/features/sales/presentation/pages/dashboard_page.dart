@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/ui/motion.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../expenses/presentation/bloc/expense_bloc.dart';
+import '../../../inventory/presentation/inventory_cubit.dart';
 import '../bloc/sales_bloc.dart';
 import '../dashboard_summary.dart';
 import '../widgets/daily_sales_chart.dart';
@@ -158,6 +159,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 sales: salesState.allSales,
                 expenses: expenseState.allExpenses,
                 month: salesState.selectedMonth,
+                // Write-offs count against profit, as on Profit & loss.
+                stockMoves:
+                    context.select((InventoryCubit c) => c.state.moves),
               );
               final monthName = DateFormat('MMMM').format(summary.month);
 

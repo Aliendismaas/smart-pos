@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/utils/on_web.dart';
 import '../../../../core/services/receipt_pdf_service.dart';
 import '../../domain/entities/cart_item.dart';
+import '../../data/held_sales_store.dart';
 import '../../domain/entities/held_cart.dart';
 import '../../../shop/domain/entities/shop.dart';
 import '../../../staff/staff.dart';
@@ -32,14 +33,21 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
   final SaveSaleUseCase saveSaleUseCase;
   final AdjustStockUseCase adjustStockUseCase;
   final PrinterHelper _printer;
+  final HeldSalesStore _held;
 
   BillingBloc({
-    required this.getProductByBarcodeUseCase,
-    required this.saveSaleUseCase,
-    required this.adjustStockUseCase,
+    required GetProductByBarcodeUseCase getProductByBarcodeUseCase,
+    required SaveSaleUseCase saveSaleUseCase,
+    required AdjustStockUseCase adjustStockUseCase,
     PrinterHelper? printer,
-  })  : _printer = printer ?? PrinterHelper(),
-        super(const BillingState()) {
+    HeldSalesStore? heldSales,
+  }) : this._(getProductByBarcodeUseCase, saveSaleUseCase, adjustStockUseCase,
+            printer ?? PrinterHelper(), heldSales ?? HeldSalesStore());
+
+  BillingBloc._(this.getProductByBarcodeUseCase, this.saveSaleUseCase,
+      this.adjustStockUseCase, this._printer, this._held)
+      // Starts with the sales put on hold before the app was closed.
+      : super(BillingState(heldCarts: _held.load())) {
     on<ScanBarcodeEvent>(_onScanBarcode);
     on<AddProductToCartEvent>(_onAddProductToCart);
     on<RemoveProductFromCartEvent>(_onRemoveProductFromCart);
@@ -60,6 +68,14 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         pointValue: LoyaltyStore.rules.value)));
     on<SetChargesEvent>(
         (event, emit) => emit(state.copyWith(charges: event.charges)));
+  }
+
+  @override
+  void onChange(Change<BillingState> change) {
+    super.onChange(change);
+    if (change.nextState.heldCarts != change.currentState.heldCarts) {
+      _held.save(change.nextState.heldCarts);
+    }
   }
 
   void _onSetCustomer(SetCustomerEvent event, Emitter<BillingState> emit) {

@@ -88,6 +88,14 @@ abstract final class AppIcons {
   static const photos = IconData(0xe5c4, fontFamily: _font);
   static const camera = IconData(0xe064, fontFamily: _font);
   static const sparkles = IconData(0xe412, fontFamily: _font);
+  // Trezora AI.
+  static const bot = IconData(0xe1bb, fontFamily: _font);
+  static const arrowUpRight = IconData(0xe04d, fontFamily: _font);
+  static const arrowUp = IconData(0xe04a, fontFamily: _font);
+  static const arrowRight = IconData(0xe049, fontFamily: _font);
+  static const moreVertical = IconData(0xe0b7, fontFamily: _font);
+  static const userCheck = IconData(0xe1a0, fontFamily: _font);
+  static const boxes = IconData(0xe2d0, fontFamily: _font);
   static const price = IconData(0xe17f, fontFamily: _font);
   static const note = IconData(0xe303, fontFamily: _font);
   static const number = IconData(0xe0ef, fontFamily: _font);

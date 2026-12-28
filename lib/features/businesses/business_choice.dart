@@ -61,18 +61,17 @@ Future<void> showPhoneBusinesses(BuildContext context) async {
   await Businesses.open(b.key, name: b.name);
 }
 
-/// The cart and held sales aren't saved, so leaving loses them. True when
-/// there are none or the person is fine with that.
+/// The cart isn't saved, so leaving loses it; sales on hold stay with
+/// this business. True when the cart is empty or the person is fine with
+/// that.
 Future<bool> leaveCart(BuildContext context) async {
   final cart = context.read<BillingBloc?>()?.state;
-  if (cart == null || (cart.cartItems.isEmpty && cart.heldCarts.isEmpty)) {
-    return true;
-  }
+  if (cart == null || cart.cartItems.isEmpty) return true;
   return showConfirmSheet(
     context: context,
     title: tr('Leave the sale you started?'),
-    message: tr('Items in the cart and sales on hold are cleared when you '
-        'switch to another business.'),
+    message: tr('Items in the cart are cleared when you switch to another '
+        'business. Put the sale on hold to keep it for later.'),
     actionLabel: tr('Switch anyway'),
     keepLabel: tr('Stay here'),
   );
