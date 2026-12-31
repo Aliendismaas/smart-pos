@@ -3402,4 +3402,6 @@ const swahili = <String, String>{
   // My attendance on a computer
   'No times this month yet.': 'Hakuna muda uliorekodiwa mwezi huu bado.',
   "Google sign-in isn't set up in this copy of Trezora.": "Kuingia kwa Google hakujawekwa kwenye nakala hii ya Trezora.",
+  'This backup was made by the phone or computer app. Restore it there.':
+      'Nakala hii imetengenezwa na programu ya simu au kompyuta. Irejeshe huko.',
 };

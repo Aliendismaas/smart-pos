@@ -42,6 +42,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'support/memory_products.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 const _food = FoodLabel(
   veg: true,
@@ -111,6 +112,8 @@ final _sales = [
 class _Repos implements SalesRepository, ShopRepository, PrinterRepository {
   @override
   Future<List<SaleTransaction>> getAllSales() async => _sales;
+  @override
+  SalesQueries get queries => ListSales(() => _sales);
 
   @override
   Future<Either<Failure, Shop>> getShop() async => const Right(

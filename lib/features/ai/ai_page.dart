@@ -13,10 +13,10 @@ import '../desktop/desktop_frame.dart';
 import '../expenses/presentation/bloc/expense_bloc.dart';
 import '../inventory/presentation/inventory_cubit.dart';
 import '../product/presentation/bloc/product_bloc.dart';
-import '../sales/presentation/bloc/sales_bloc.dart';
 import 'ai_answers.dart';
 import 'ai_chat.dart';
 import 'ai_server.dart';
+import '../sales/presentation/sales_of.dart';
 
 /// Trezora AI: ask about the shop. Route: /ai.
 ///
@@ -72,7 +72,7 @@ class _AiPageState extends State<AiPage> {
     return AiShopData(
       customers: customers.customers,
       payments: customers.payments,
-      sales: context.read<SalesBloc>().state.allSales,
+      sales: context.readSales(),
       expenses: context.read<ExpenseBloc>().state.allExpenses,
       moves: context.read<InventoryCubit>().state.moves,
       products: context.read<ProductBloc>().state.products,

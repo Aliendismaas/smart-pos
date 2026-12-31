@@ -10,8 +10,8 @@ import '../expenses/domain/entities/expense.dart';
 import '../inventory/domain/stock_move.dart';
 import '../product/domain/entities/product.dart';
 import '../profit_loss/profit_loss.dart';
-import '../sales/domain/entities/sale_transaction.dart';
 import '../sales/presentation/dashboard_summary.dart';
+import '../sales/domain/sales_queries.dart';
 
 /// What Trezora AI can answer on the device, from the shop's own data.
 /// Other questions need the server (see [AiChat]).
@@ -124,7 +124,7 @@ class AiAnswer {
 class AiShopData {
   final List<Customer> customers;
   final List<DebtPayment> payments;
-  final List<SaleTransaction> sales;
+  final SalesQueries sales;
   final List<Expense> expenses;
   final List<StockMove> moves;
   final List<Product> products;
@@ -159,7 +159,8 @@ abstract final class AiAnswers {
       };
 
   static AiAnswer _owes(AiShopData d) {
-    final owing = CustomerAccount.build(d.customers, d.payments, d.sales)
+    final owing = CustomerAccount.build(
+            d.customers, d.payments, d.sales.withCustomer())
         .values
         .where((a) => a.balance >= 0.5)
         .toList()
@@ -240,7 +241,9 @@ abstract final class AiAnswers {
   static AiAnswer _best(AiShopData d) {
     final month = DateTime(d.now.year, d.now.month);
     final top = DashboardSummary.compute(
-            sales: d.sales,
+            // The month and the one before, as the dashboard compares.
+            sales: d.sales.between(DateTime(month.year, month.month - 1),
+                DateTime(month.year, month.month + 1)),
             expenses: const [],
             month: month,
             now: d.now,
@@ -278,7 +281,10 @@ abstract final class AiAnswers {
   static AiAnswer _profit(AiShopData d) {
     final month = DateTime(d.now.year, d.now.month);
     final pl = ProfitLoss.compute(
-        sales: d.sales, expenses: d.expenses, month: month, stockMoves: d.moves);
+        sales: d.sales.month(month),
+        expenses: d.expenses,
+        month: month,
+        stockMoves: d.moves);
     final name = DateFormat('MMMM').format(month);
     if (pl.sales.abs() < 0.5 && pl.expenses < 0.5) {
       return AiAnswer(

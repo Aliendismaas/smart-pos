@@ -181,7 +181,8 @@ class ReminderData {
     T? find<T extends BlocBase<Object?>>() =>
         listen ? context.watch<T?>() : context.read<T?>();
     final customers = find<CustomersCubit>()?.state;
-    final sales = find<SalesBloc>()?.state.allSales ?? const [];
+    final sales =
+        find<SalesBloc>()?.state.queries.withCustomer() ?? const [];
     final inventory = find<InventoryCubit>()?.state;
     return ReminderData(
       accounts: customers == null

@@ -48,6 +48,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _Shops implements ShopRepository {
   Shop? saved;
@@ -72,6 +73,10 @@ class _Sales implements SalesRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => sales;
+
+  @override
+
+  SalesQueries get queries => ListSales(() => sales);
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

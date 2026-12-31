@@ -33,6 +33,7 @@ import '../desktop_sidebar.dart';
 import 'bill_panel.dart';
 import 'bill_tabs.dart';
 import 'product_pane.dart';
+import '../../sales/presentation/sales_of.dart';
 
 /// Pages that are the selling screen on a computer.
 bool isSellingPage(String location) {
@@ -375,7 +376,7 @@ class _DesktopSellPageState extends State<DesktopSellPage>
       pointsBalance: customer == null
           ? 0
           : LoyaltyStore.balanceOf(
-              customer.id, context.read<SalesBloc>().state.allSales),
+              customer.id, context.readSales().ofCustomer(customer.id)),
     ));
   }
 

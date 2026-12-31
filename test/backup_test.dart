@@ -25,6 +25,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'support/sync_harness.dart';
+import 'package:billing_app/core/db/sale_table.dart';
+import 'package:billing_app/core/db/app_db.dart';
 
 /// Runs the zipping in the test instead of another isolate.
 Future<R> _inline<R>(FutureOr<R> Function() task) async => await task();
@@ -57,8 +59,7 @@ Future<void> _fillShop(TestPhone phone, {String shop = 'Duka la Asha'}) async {
       'p2',
       ProductModel(
           id: 'p2', name: 'Rice', barcode: '222', price: 3000, stock: 5));
-  await HiveDatabase.salesBox.put(
-      's1',
+  SaleTable.put(
       SaleTransactionModel(
           id: 's1',
           dateTime: DateTime(2026, 12, 16, 10),
@@ -76,8 +77,8 @@ Future<void> _fillShop(TestPhone phone, {String shop = 'Duka la Asha'}) async {
           type: 'Rent',
           frequency: 'once',
           photoPath: receipt.path));
-  await Hive.box(HiveDatabase.customersBoxName).put('c:1', {'name': 'Juma'});
-  await Hive.box(HiveDatabase.dayBookBoxName).put('2026-12-16', {'float': 0});
+  await HiveDatabase.box(HiveDatabase.customersBoxName).put('c:1', {'name': 'Juma'});
+  await HiveDatabase.box(HiveDatabase.dayBookBoxName).put('2026-12-16', {'float': 0});
   await HiveDatabase.settingsBox.putAll({
     'onboarding_done': true,
     'product_categories': ['Soap'],
@@ -123,6 +124,97 @@ void main() {
     return other;
   }
 
+  group('database in backups', () {
+    tearDown(() => BackupService.databaseInBackups = true);
+
+    Map<String, dynamic> manifestOf(Uint8List bytes) => jsonDecode(utf8.decode(
+        ZipDecoder().decodeBytes(bytes).findFile('trezora-backup.json')!.content));
+
+    test('what is in SQLite travels as the database file', () async {
+      await _fillShop(phone);
+      await HiveDatabase.box(HiveDatabase.inventoryBoxName)
+          .put('m:1', {'id': '1', 'productId': 'p1', 'quantity': 12.0});
+      final bytes = await BackupService.create();
+      final names =
+          ZipDecoder().decodeBytes(bytes).files.map((f) => f.name).toSet();
+      expect(names, contains('data/trezora.db'));
+      expect(names, contains('data/products.hive'));
+      for (final gone in ['sales', 'inventory', 'customers', 'day_book']) {
+        expect(names, isNot(contains('data/$gone.hive')), reason: gone);
+      }
+      final manifest = manifestOf(bytes);
+      expect(manifest['format'], 2);
+      expect(manifest['in_database'],
+          ['customers', 'day_book', 'inventory', 'invoices', 'sales']);
+
+      final other = await newPhone();
+      try {
+        await _otherShop();
+        SaleTable.put(SaleTransactionModel(
+            id: 'old', dateTime: DateTime(2026), itemModels: const [],
+            totalAmount: 1));
+        await HiveDatabase.box(HiveDatabase.invoicesBoxName)
+            .put('i:old', {'number': 'INV-9'});
+        // Opened before the restore: must see the restored data after it.
+        final customers = HiveDatabase.box(HiveDatabase.customersBoxName);
+        await BackupService.restore(bytes);
+        expect(SaleTable.byId('old'), isNull);
+        expect(SaleTable.byId('s1')!.totalAmount, 4500);
+        expect(customers.get('c:1'), {'name': 'Juma'});
+        expect(HiveDatabase.box(HiveDatabase.inventoryBoxName).get('m:1'),
+            {'id': '1', 'productId': 'p1', 'quantity': 12.0});
+        expect(HiveDatabase.box(HiveDatabase.invoicesBoxName).isEmpty, isTrue);
+        expect(HiveDatabase.productBox.keys, unorderedEquals(['p1', 'p2']));
+      } finally {
+        await other.destroy();
+      }
+    });
+
+    test('a backup made by an older app still restores', () async {
+      await _fillShop(phone);
+      BackupService.databaseInBackups = false;
+      final bytes = await BackupService.create();
+      BackupService.databaseInBackups = true;
+      final names =
+          ZipDecoder().decodeBytes(bytes).files.map((f) => f.name).toSet();
+      expect(names, containsAll(['data/sales.hive', 'data/customers.hive']));
+      expect(names, isNot(contains('data/trezora.db')));
+      expect(manifestOf(bytes)['format'], 1);
+
+      final other = await newPhone();
+      try {
+        await BackupService.restore(bytes);
+        expect(AppDb.isOpen, isTrue);
+        expect(SaleTable.byId('s1')!.totalAmount, 4500);
+        expect(HiveDatabase.box(HiveDatabase.customersBoxName).get('c:1'),
+            {'name': 'Juma'});
+        expect(HiveDatabase.box(HiveDatabase.dayBookBoxName).get('2026-12-16'),
+            {'float': 0});
+      } finally {
+        await other.destroy();
+      }
+    });
+
+    test('a damaged database changes nothing', () async {
+      await _fillShop(phone);
+      final good = ZipDecoder().decodeBytes(await BackupService.create());
+      final bad = Archive();
+      for (final f in good.files) {
+        bad.addFile(f.name == 'data/trezora.db'
+            ? ArchiveFile.bytes(f.name, utf8.encode('not a database at all'))
+            : f);
+      }
+      final bytes = ZipEncoder().encodeBytes(bad);
+      SaleTable.put(SaleTransactionModel(
+          id: 'keep', dateTime: DateTime(2026), itemModels: const [],
+          totalAmount: 1));
+      await expectLater(BackupService.restore(bytes),
+          throwsA(isA<BackupException>()));
+      expect(SaleTable.byId('keep'), isNotNull);
+      expect(SaleTable.byId('s1'), isNotNull);
+    });
+  });
+
   group('backup file', () {
     test('everything comes back on another phone, photos too', () async {
       await _fillShop(phone);
@@ -147,9 +239,9 @@ void main() {
         await BackupService.restore(bytes);
 
         expect(HiveDatabase.productBox.keys, unorderedEquals(['p1', 'p2']));
-        expect(HiveDatabase.salesBox.get('s1')!.totalAmount, 4500);
+        expect(SaleTable.byId('s1')!.totalAmount, 4500);
         expect(HiveDatabase.shopBox.get('shop')!.name, 'Duka la Asha');
-        expect(Hive.box(HiveDatabase.customersBoxName).get('c:1'),
+        expect(HiveDatabase.box(HiveDatabase.customersBoxName).get('c:1'),
             {'name': 'Juma'});
         expect(StaffSession.instance.store.all().single.name, 'Asha');
 

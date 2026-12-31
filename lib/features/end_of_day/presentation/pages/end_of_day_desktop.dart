@@ -18,7 +18,7 @@ class _DesktopEndOfDay extends StatelessWidget {
     return BlocBuilder<SalesBloc, SalesState>(
       builder: (context, state) {
         final record = p._record;
-        final summary = EndOfDaySummary.compute(state.allSales, record.day,
+        final summary = EndOfDaySummary.compute(state.queries.day(record.day), record.day,
             debtPayments: debtPayments,
             expenses: expenses,
             moves: AccountStore.entries());

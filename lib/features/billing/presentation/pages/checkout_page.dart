@@ -32,6 +32,7 @@ import '../../../../core/l10n/l10n.dart';
 import '../../../help/tips.dart';
 import '../../../desktop/desktop_frame.dart';
 import '../../../desktop/sell/desktop_sell_page.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 /// A way to pay. [value] is what gets stored on the sale, so existing
 /// reports keep grouping it the same way.
@@ -259,7 +260,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       pointsBalance: customer == null
           ? 0
           : LoyaltyStore.balanceOf(
-              customer.id, context.read<SalesBloc>().state.allSales),
+              customer.id, context.readSales().ofCustomer(customer.id)),
     ));
   }
 

@@ -28,6 +28,7 @@ import '../../../customers/presentation/customers_cubit.dart';
 import '../../../invoices/domain/invoice.dart';
 import '../../../invoices/presentation/invoice_editor_page.dart';
 import '../../../invoices/presentation/invoices_cubit.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 /// First tab: today's numbers, stock alerts, shortcuts and recent sales.
 class HomeTabPage extends StatelessWidget
@@ -95,9 +96,9 @@ class HomeTabPage extends StatelessWidget
                     _ExpiryBanner(now: now),
                   const SizedBox(height: 16),
                   BlocBuilder<SalesBloc, SalesState>(
-                    buildWhen: (p, c) => p.allSales != c.allSales,
+                    buildWhen: (p, c) => p.revision != c.revision,
                     builder: (context, state) => _TodayCard(
-                      sales: _salesOn(state.allSales, now ?? DateTime.now()),
+                      sales: state.queries.day(now ?? DateTime.now()),
                       now: now ?? DateTime.now(),
                     ),
                   ),
@@ -111,9 +112,9 @@ class HomeTabPage extends StatelessWidget
                     onAction: () => context.go('/sales'),
                   ),
                   BlocBuilder<SalesBloc, SalesState>(
-                    buildWhen: (p, c) => p.allSales != c.allSales,
+                    buildWhen: (p, c) => p.revision != c.revision,
                     builder: (context, state) => _RecentSales(
-                      sales: state.allSales,
+                      sales: state.queries.latest(5),
                       now: now ?? DateTime.now(),
                     ),
                   ),
@@ -129,15 +130,6 @@ class HomeTabPage extends StatelessWidget
   static List<Product> _needsRestock(List<Product> products) =>
       products.where((p) => p.isLowStock || p.isOutOfStock).toList();
 
-  static List<SaleTransaction> _salesOn(
-      List<SaleTransaction> sales, DateTime day) {
-    return sales
-        .where((s) =>
-            s.dateTime.year == day.year &&
-            s.dateTime.month == day.month &&
-            s.dateTime.day == day.day)
-        .toList();
-  }
 }
 
 /// Shop initial in an indigo square, then the shop name.
@@ -632,7 +624,7 @@ class _SetupCardState extends State<_SetupCard> {
     final colors = PosColors.of(context);
     final shop = context.select((ShopBloc b) => b.state);
     final products = context.select((ProductBloc b) => b.state.products);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales();
     final name = shop is ShopLoaded ? shop.shop.name.trim() : '';
     final steps = [
       (
@@ -649,7 +641,7 @@ class _SetupCardState extends State<_SetupCard> {
       ),
       (
         tr('Make your first sale'),
-        sales.isNotEmpty,
+        !sales.isEmpty,
         Icons.point_of_sale_rounded,
         '/scan',
       ),

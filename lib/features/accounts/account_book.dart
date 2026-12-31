@@ -2,6 +2,7 @@ import '../customers/domain/customer.dart';
 import '../end_of_day/data/day_book.dart';
 import '../expenses/domain/entities/expense.dart';
 import '../sales/domain/entities/sale_transaction.dart';
+import '../sales/domain/sales_queries.dart';
 import 'money_account.dart';
 
 enum LineKind {
@@ -103,6 +104,7 @@ class AccountBook {
   factory AccountBook.compute({
     required List<MoneyAccount> accounts,
     Iterable<SaleTransaction> sales = const [],
+    Iterable<SaleMoney> saleMoney = const [],
     Iterable<DebtPayment> debtPayments = const [],
     Iterable<Expense> expenses = const [],
     Iterable<DayRecord> days = const [],
@@ -142,6 +144,10 @@ class AccountBook {
     for (final s in sales) {
       add(MoneyAccount.idForMethod(s.paymentMethod), s.dateTime,
           s.isReturn ? LineKind.refunds : LineKind.sales, s.totalAmount);
+    }
+    for (final s in saleMoney) {
+      add(MoneyAccount.idForMethod(s.payment), s.at,
+          s.isReturn ? LineKind.refunds : LineKind.sales, s.total);
     }
     for (final p in debtPayments) {
       add(MoneyAccount.idForMethod(p.method), p.time, LineKind.creditPaid,

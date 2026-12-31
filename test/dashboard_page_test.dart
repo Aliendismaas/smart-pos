@@ -20,6 +20,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_products.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 /// To also save screenshots (with real fonts) run:
 ///   flutter test test/dashboard_page_test.dart --dart-define=SCREENSHOT_DIR=<dir>
@@ -32,6 +33,10 @@ class _Repos implements SalesRepository, ExpenseRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => sales;
+
+  @override
+
+  SalesQueries get queries => ListSales(() => sales);
 
   @override
   Future<List<Expense>> getAllExpenses() async => expenses;

@@ -14,8 +14,12 @@ import 'package:billing_app/features/sales/domain/repositories/sales_repository.
 import 'package:billing_app/features/sales/domain/usecases/sales_usecases.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _Sales implements SalesRepository {
+  @override
+  SalesQueries get queries => ListSales.empty;
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError(invocation.memberName.toString());

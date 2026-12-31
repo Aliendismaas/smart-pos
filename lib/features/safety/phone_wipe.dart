@@ -23,8 +23,8 @@ Future<void> wipePhone() async {
     if (HiveDatabase.isOpen(HiveDatabase.productBoxName))
       HiveDatabase.productBox.clear(),
     if (HiveDatabase.isOpen(HiveDatabase.shopBoxName)) HiveDatabase.shopBox.clear(),
-    if (HiveDatabase.isOpen(HiveDatabase.salesBoxName))
-      HiveDatabase.salesBox.clear(),
+    HiveDatabase.clearSales(),
+    HiveDatabase.deleteHiveCopies(),
     if (HiveDatabase.isOpen(HiveDatabase.expensesBoxName))
       HiveDatabase.expensesBox.clear(),
     for (final name in [

@@ -47,12 +47,14 @@ void main() {
     Hive.init(dir.path);
     _adapters();
     onWeb = true;
+    HiveDatabase.webDatabaseRoot = '${dir.path}/sqlite';
     await Hive.openBox(HiveDatabase.businessesBoxName);
     await AppFiles.init();
     await HiveDatabase.openBusiness('');
   });
 
   tearDown(() async {
+    await HiveDatabase.closeBusiness();
     await Hive.close();
     onWeb = false;
     await dir.delete(recursive: true);

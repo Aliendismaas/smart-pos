@@ -4,6 +4,7 @@ import 'package:hive/hive.dart';
 import '../../core/data/hive_database.dart';
 import '../../core/l10n/l10n.dart';
 import '../help/tips.dart';
+import '../sales/data/app_sales.dart';
 
 /// A kind of shop, with categories to start its product list with.
 class BusinessType {
@@ -183,8 +184,7 @@ class Onboarding {
         HiveDatabase.shopBox.isNotEmpty;
     final hasProducts = HiveDatabase.isOpen(HiveDatabase.productBoxName) &&
         HiveDatabase.productBox.isNotEmpty;
-    final hasSales = HiveDatabase.isOpen(HiveDatabase.salesBoxName) &&
-        HiveDatabase.salesBox.isNotEmpty;
+    final hasSales = !AppSales.queries.isEmpty;
     return !hasShop && !hasProducts && !hasSales;
   }
 

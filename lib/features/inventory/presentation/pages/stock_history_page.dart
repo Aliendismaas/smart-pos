@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/pos_colors.dart';
 import '../../../../core/widgets/ui/app_ui.dart';
-import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../domain/stock_move.dart';
 import '../inventory_cubit.dart';
 import '../stock_summary.dart';
@@ -13,6 +12,7 @@ import '../widgets/inventory_widgets.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../desktop/catalogue/desktop_inventory_page.dart';
 import '../../../desktop/desktop_frame.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 enum _Filter { all, received, sold, counted, writtenOff, moved }
 
@@ -65,7 +65,11 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     }
     final colors = PosColors.of(context);
     final moves = context.select((InventoryCubit c) => c.state.moves);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sold = context.watchSales();
+    final q = _query.trim().toLowerCase();
+    // The newest sales are enough for the newest lines; a search looks
+    // through them all.
+    final sales = q.isEmpty ? sold.latest(_limit) : sold.withProductNamed(q);
     final shown = StockEvent.merge(moves, sales).where(_matches).toList();
     final visible = shown.take(_limit).toList();
     final now = widget.now ?? DateTime.now();

@@ -12,11 +12,11 @@ import '../../customers/presentation/customers_cubit.dart';
 import '../../end_of_day/data/day_book.dart';
 import '../../expenses/presentation/bloc/expense_bloc.dart';
 import '../../inventory/presentation/widgets/stock_ui.dart';
-import '../../sales/presentation/bloc/sales_bloc.dart';
 import '../../shop/presentation/widgets/shop_fields.dart';
 import '../account_book.dart';
 import '../account_store.dart';
 import '../money_account.dart';
+import '../../sales/presentation/sales_of.dart';
 
 /// Rebuilds [builder] with the balances whenever something moves money.
 class AccountBookBuilder extends StatelessWidget {
@@ -26,7 +26,7 @@ class AccountBookBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales();
     final payments = context.select((CustomersCubit c) => c.state.payments);
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
     return ListenableBuilder(
@@ -35,7 +35,7 @@ class AccountBookBuilder extends StatelessWidget {
         context,
         AccountBook.compute(
           accounts: AccountStore.accounts(),
-          sales: sales,
+          saleMoney: sales.money(),
           debtPayments: payments,
           expenses: expenses,
           days: DayBookStore().all(),

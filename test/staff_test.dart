@@ -34,6 +34,7 @@ import 'package:go_router/go_router.dart';
 
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/core/db/sale_table.dart';
 
 class _Shops implements ShopRepository {
   @override
@@ -257,7 +258,7 @@ void main() {
         servedById: session.current!.id,
         servedByName: session.current!.name,
       ));
-      expect(HiveDatabase.salesBox.get('s1')!.servedByName, 'Neema',
+      expect(SaleTable.byId('s1')!.servedByName, 'Neema',
           reason: 'stored by the Hive adapter');
       await SyncService.performSync();
       final row = server.row('asha@example.com', 'staff', cashier.id)!;
@@ -277,7 +278,7 @@ void main() {
       final there = session.members.firstWhere((m) => m.name == 'Neema');
       expect(session.unlock(there, '1234').ok, isTrue,
           reason: 'the same PIN works on every phone');
-      final sale = HiveDatabase.salesBox.get('s1')!;
+      final sale = SaleTable.byId('s1')!;
       expect(sale.servedByName, 'Neema');
       expect(SalesOverview.matches(sale, 'nee'), isTrue);
       expect(saleToSync(sale)['served_by_id'], there.id);

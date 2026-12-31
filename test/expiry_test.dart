@@ -46,6 +46,7 @@ import 'package:hive/hive.dart';
 
 import 'support/memory_products.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _Repo implements SalesRepository, ShopRepository {
   final List<SaleTransaction> sales;
@@ -57,6 +58,10 @@ class _Repo implements SalesRepository, ShopRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => [...sales];
+
+  @override
+
+  SalesQueries get queries => ListSales(() => [...sales]);
 
   @override
   Future<Either<Failure, Shop>> getShop() async =>

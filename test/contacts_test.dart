@@ -16,10 +16,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _NoSales implements SalesRepository {
   @override
   Future<List<SaleTransaction>> getAllSales() async => const [];
+  @override
+  SalesQueries get queries => ListSales(() => const []);
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

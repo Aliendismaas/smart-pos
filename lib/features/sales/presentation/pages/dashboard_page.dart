@@ -149,14 +149,14 @@ class _DashboardPageState extends State<DashboardPage> {
         builder: (context, salesState) {
           // Only block the screen on the very first load; refreshes keep
           // the current numbers visible.
-          if (salesState.isLoading && salesState.allSales.isEmpty) {
+          if (salesState.isLoading && salesState.queries.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
 
           return BlocBuilder<ExpenseBloc, ExpenseState>(
             builder: (context, expenseState) {
               final summary = DashboardSummary.compute(
-                sales: salesState.allSales,
+                sales: salesState.dashboardSales(),
                 expenses: expenseState.allExpenses,
                 month: salesState.selectedMonth,
                 // Write-offs count against profit, as on Profit & loss.

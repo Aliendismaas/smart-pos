@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../domain/entities/sale_transaction.dart';
 import 'dashboard_summary.dart';
 import '../../../core/l10n/l10n.dart';
+import '../domain/sales_queries.dart';
 
 /// The time windows the Sales tab can show.
 enum SalesPeriod {
@@ -52,6 +53,19 @@ enum SalesPeriod {
     final r = range(now);
     return r == null || (!date.isBefore(r.start) && date.isBefore(r.end));
   }
+}
+
+/// The sales in [period] around [now].
+List<SaleTransaction> salesIn(
+    SalesQueries sales, SalesPeriod period, DateTime now) {
+  final r = period.range(now);
+  return r == null ? sales.all() : sales.between(r.start, r.end);
+}
+
+/// How many sales are in [period] around [now].
+int countIn(SalesQueries sales, SalesPeriod period, DateTime now) {
+  final r = period.range(now);
+  return r == null ? sales.count : sales.countIn(r.start, r.end);
 }
 
 /// The sales of one calendar day, newest first.
@@ -119,14 +133,8 @@ class SalesOverview {
 
   /// True when [sale] matches the search [query]: its receipt number, the
   /// customer, who served it, or the name of something on it.
-  static bool matches(SaleTransaction sale, String query) {
-    final q = query.trim().toLowerCase().replaceFirst('#', '');
-    if (q.isEmpty) return true;
-    if (sale.receiptNumber.toLowerCase().contains(q)) return true;
-    if ((sale.customerName ?? '').toLowerCase().contains(q)) return true;
-    if ((sale.servedByName ?? '').toLowerCase().contains(q)) return true;
-    return sale.items.any((i) => i.productName.toLowerCase().contains(q));
-  }
+  static bool matches(SaleTransaction sale, String query) =>
+      SalesQueries.matchesSearch(sale, query);
 
   factory SalesOverview.compute({
     required List<SaleTransaction> sales,
@@ -134,11 +142,15 @@ class SalesOverview {
     String query = '',
     String? method,
     DateTime? now,
+
+    /// How many sales match [query] in all time, when [sales] holds only
+    /// the period: the rest are "in other periods".
+    int? matchesInAll,
   }) {
     final at = now ?? DateTime.now();
 
     var collected = 0.0, onCredit = 0.0, refunds = 0.0;
-    var orders = 0, items = 0, outside = 0, returns = 0;
+    var orders = 0, items = 0, outside = 0, returns = 0, foundIn = 0;
     final amounts = <String, double>{};
     final counts = <String, int>{};
     final shown = <SaleTransaction>[];
@@ -150,6 +162,7 @@ class SalesOverview {
         if (query.trim().isNotEmpty && found) outside++;
         continue;
       }
+      if (found) foundIn++;
       final saleMethod = PaymentSplit.normalize(sale.paymentMethod);
       if (sale.isPayLater) {
         onCredit += sale.totalAmount;
@@ -189,7 +202,11 @@ class SalesOverview {
       returnCount: returns,
       payments: PaymentSplit.fromTotals(amounts, counts),
       days: days,
-      matchesOutsidePeriod: outside,
+      matchesOutsidePeriod: query.trim().isEmpty
+          ? 0
+          : matchesInAll == null
+              ? outside
+              : matchesInAll - foundIn,
     );
   }
 }

@@ -24,17 +24,20 @@ class _DesktopSales extends StatelessWidget {
         body: BlocBuilder<SalesBloc, SalesState>(
           builder: (context, state) {
             final now = p._now;
-            final all = state.allSales;
+            final sold = state.queries;
+            // Only the period's sales are read; the rest is counted.
+            final inPeriod = salesIn(sold, p._period, now);
             final overview = SalesOverview.compute(
-              sales: all,
+              sales: inPeriod,
               period: p._period,
               query: p._query,
               method: p._method,
               now: now,
+              matchesInAll:
+                  p._query.trim().isEmpty ? null : sold.countMatching(p._query),
             );
-            final inPeriod =
-                all.where((s) => p._period.contains(s.dateTime, now)).toList();
-            final loading = state.isLoading && all.isEmpty;
+            final none = sold.isEmpty;
+            final loading = state.isLoading && none;
 
             return LayoutBuilder(builder: (context, box) {
               final header = DesktopPageHeader(
@@ -50,7 +53,7 @@ class _DesktopSales extends StatelessWidget {
                       (
                         x,
                         x.label,
-                        '${all.where((s) => x.contains(s.dateTime, now)).length}'
+                        '${countIn(sold, x, now)}'
                       ),
                   ],
                   onPicked: (x) => p._set(() {
@@ -79,7 +82,7 @@ class _DesktopSales extends StatelessWidget {
               final table = _SalesTable(
                 page: p,
                 overview: overview,
-                all: all,
+                none: none,
                 loading: loading,
                 now: now,
               );
@@ -183,14 +186,15 @@ const _amountWidth = 130.0;
 class _SalesTable extends StatelessWidget {
   final _SalesPageState page;
   final SalesOverview overview;
-  final List<SaleTransaction> all;
+  /// No sales at all yet.
+  final bool none;
   final bool loading;
   final DateTime now;
 
   const _SalesTable({
     required this.page,
     required this.overview,
-    required this.all,
+    required this.none,
     required this.loading,
     required this.now,
   });
@@ -279,7 +283,7 @@ class _SalesTable extends StatelessWidget {
                       ? SingleChildScrollView(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: p._empty(all, o),
+                            child: p._empty(none, o),
                           ),
                         )
                       : ListView.builder(

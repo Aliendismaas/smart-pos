@@ -22,6 +22,7 @@ import '../../../desktop/desktop_frame.dart';
 import '../../../desktop/widgets/page_header.dart';
 import '../../../desktop/widgets/table_parts.dart';
 import '../../../desktop/widgets/total_card.dart';
+import '../../domain/sales_queries.dart';
 
 part 'sales_desktop.dart';
 
@@ -61,7 +62,7 @@ class _SalesPageState extends State<SalesPage> {
 
   DateTime get _now => widget.now ?? DateTime.now();
 
-  Future<void> _pickPeriod(List<SaleTransaction> sales) async {
+  Future<void> _pickPeriod(SalesQueries sales) async {
     final now = _now;
     final picked = await showAppPickerSheet<SalesPeriod>(
       context: context,
@@ -75,7 +76,7 @@ class _SalesPageState extends State<SalesPage> {
             icon: p == SalesPeriod.allTime
                 ? Icons.all_inclusive_rounded
                 : Icons.calendar_today_rounded,
-            tag: '${sales.where((s) => p.contains(s.dateTime, now)).length}',
+            tag: '${countIn(sales, p, now)}',
           ),
       ],
     );
@@ -116,16 +117,19 @@ class _SalesPageState extends State<SalesPage> {
         child: BlocBuilder<SalesBloc, SalesState>(
           builder: (context, state) {
             final now = _now;
-            final all = state.allSales;
+            final sold = state.queries;
+            // Only the period's sales are read; the rest is counted.
+            final inPeriod = salesIn(sold, _period, now);
             final overview = SalesOverview.compute(
-              sales: all,
+              sales: inPeriod,
               period: _period,
               query: _query,
               method: _method,
               now: now,
+              matchesInAll:
+                  _query.trim().isEmpty ? null : sold.countMatching(_query),
             );
-            final inPeriod =
-                all.where((s) => _period.contains(s.dateTime, now)).toList();
+            final none = sold.isEmpty;
 
             final children = <Widget>[
               const TipCard(
@@ -147,7 +151,7 @@ class _SalesPageState extends State<SalesPage> {
                 child: _CollectedCard(
                   overview: overview,
                   period: _period,
-                  onPickPeriod: () => _pickPeriod(all),
+                  onPickPeriod: () => _pickPeriod(sold),
                 ),
               ),
               if (overview.orders > 0)
@@ -185,7 +189,7 @@ class _SalesPageState extends State<SalesPage> {
               ),
             ];
 
-            if (state.isLoading && all.isEmpty) {
+            if (state.isLoading && none) {
               children.add(const Padding(
                 padding: EdgeInsets.all(40),
                 child: Center(child: CircularProgressIndicator()),
@@ -193,7 +197,7 @@ class _SalesPageState extends State<SalesPage> {
             } else if (overview.days.isEmpty) {
               children.add(Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: SectionCard(child: _empty(all, overview)),
+                child: SectionCard(child: _empty(none, overview)),
               ));
             } else {
               for (final day in overview.days) {
@@ -252,8 +256,8 @@ class _SalesPageState extends State<SalesPage> {
     );
   }
 
-  Widget _empty(List<SaleTransaction> all, SalesOverview overview) {
-    if (all.isEmpty) {
+  Widget _empty(bool none, SalesOverview overview) {
+    if (none) {
       return EmptyState(
         icon: Icons.receipt_long_rounded,
         title: tr('No sales yet'),

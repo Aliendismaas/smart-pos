@@ -1,16 +1,15 @@
-import '../../../../core/data/hive_database.dart';
 import '../../../../core/services/sync_service.dart';
 import '../../../../core/sync/sync_collections.dart';
 import '../../domain/entities/sale_transaction.dart';
 import '../../domain/repositories/sales_repository.dart';
-import '../models/sale_transaction_model.dart';
+import '../../domain/sales_queries.dart';
+import '../app_sales.dart';
 import '../../../safety/activity_log.dart';
 
 class SalesRepositoryImpl implements SalesRepository {
   @override
   Future<void> saveSale(SaleTransaction transaction) async {
-    final model = SaleTransactionModel.fromEntity(transaction);
-    await HiveDatabase.salesBox.put(model.id, model);
+    await AppSales.put(transaction);
 
     await SyncService.record('sales', transaction.id, saleToSync(transaction));
     if (transaction.isReturn) {
@@ -28,7 +27,8 @@ class SalesRepositoryImpl implements SalesRepository {
   }
 
   @override
-  Future<List<SaleTransaction>> getAllSales() async {
-    return HiveDatabase.salesBox.values.toList();
-  }
+  Future<List<SaleTransaction>> getAllSales() async => queries.all();
+
+  @override
+  SalesQueries get queries => AppSales.queries;
 }

@@ -54,8 +54,8 @@ class SaleReturnService {
     if (refundMethod == SaleTransaction.payLater && sale.customerId == null) {
       throw ReturnException(tr('Only a customer\'s sale can come off debt.'));
     }
-    // Read the latest sales so a return made on another phone counts.
-    final all = await _sales.getAllSales();
+    // Read its returns afresh so a return made on another phone counts.
+    final all = _sales.queries.returnsOf(sale.id);
     final record = SaleReturns.build(
       sale: sale,
       quantities: quantities,

@@ -57,6 +57,7 @@ import 'support/memory_expenses.dart';
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 final _now = DateTime(2026, 12, 18, 9);
 final _asha = Customer(
@@ -82,6 +83,10 @@ class _Repo implements SalesRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => [...sales];
+
+  @override
+
+  SalesQueries get queries => ListSales(() => [...sales]);
 
   @override
   Future<void> saveSale(SaleTransaction sale) async => sales.add(sale);

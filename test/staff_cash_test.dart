@@ -44,6 +44,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 final _now = DateTime(2026, 12, 18, 8, 5);
 final _dec = DateTime(2026, 12);
@@ -102,6 +103,10 @@ class _Sales implements SalesRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => sales;
+
+  @override
+
+  SalesQueries get queries => ListSales(() => sales);
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);

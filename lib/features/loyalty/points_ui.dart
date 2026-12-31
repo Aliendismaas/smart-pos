@@ -25,11 +25,12 @@ class PointsBuilder extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: LoyaltyStore.changes,
         builder: (context, _) => BlocBuilder<SalesBloc, SalesState>(
-          buildWhen: (p, c) => p.allSales != c.allSales,
+          buildWhen: (p, c) => p.revision != c.revision,
           builder: (context, state) => builder(
             context,
             LoyaltyStore.rules,
-            LoyaltyStore.balances(state.allSales, LoyaltyStore.entries()),
+            LoyaltyStore.balances(
+                state.queries.withPoints(), LoyaltyStore.entries()),
           ),
         ),
       );

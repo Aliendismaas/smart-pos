@@ -12,7 +12,6 @@ import '../../../desktop/widgets/table_parts.dart';
 import '../../../desktop/widgets/total_card.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
-import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../domain/stock_places.dart';
 import '../inventory_cubit.dart';
 import '../stock_summary.dart';
@@ -20,6 +19,7 @@ import '../widgets/inventory_widgets.dart';
 import 'move_stock_page.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 part 'stock_alerts_desktop.dart';
 
@@ -59,9 +59,12 @@ class StockAlertsPage extends StatelessWidget implements DesktopLayout {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final products = context.select((ProductBloc b) => b.state.products);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final at = now ?? DateTime.now();
+    final sales = context
+        .watchSales()
+        .since(DateTime(at.year, at.month, at.day - 31));
     final s = StockSummary.of(products);
-    final sold = unitsSold(sales, now: now ?? DateTime.now());
+    final sold = unitsSold(sales, now: at);
     final all = [...s.out, ...s.low];
     final bring = context
         .select((InventoryCubit c) => c.state.book)

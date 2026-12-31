@@ -1,0 +1,5 @@
+# Timing tests with a big fake shop (test/load). Slow, so they only run
+# when asked: flutter test test/load --run-skipped -t load
+tags:
+  load:
+    skip: "Timing test; run with --run-skipped -t load"

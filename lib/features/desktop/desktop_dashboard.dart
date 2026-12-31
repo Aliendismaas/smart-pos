@@ -17,11 +17,11 @@ import '../expenses/presentation/bloc/expense_bloc.dart';
 import '../invoices/presentation/invoice_editor_page.dart';
 import '../invoices/presentation/invoices_cubit.dart';
 import '../sales/domain/entities/sale_transaction.dart';
-import '../sales/presentation/bloc/sales_bloc.dart';
 import '../shop/presentation/bloc/shop_bloc.dart';
 import '../staff/staff.dart';
 import '../subscription/subscription_banner.dart';
 import '../workers/pages/my_attendance_page.dart';
+import '../sales/presentation/sales_of.dart';
 
 /// Home on a computer: today at a glance, next to the left menu.
 class DesktopDashboard extends StatelessWidget {
@@ -34,7 +34,10 @@ class DesktopDashboard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final today = now ?? DateTime.now();
-    final sales = context.watch<SalesBloc>().state.allSales;
+    // Enough for the chart (up to a month), this month and last month.
+    final sales = context.watchSales().between(
+        DateTime(today.year, today.month - 2),
+        DateTime(today.year, today.month, today.day + 1));
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
     final payments = context.select((CustomersCubit c) => c.state.payments);
     final moves = AccountStore.entries();

@@ -76,6 +76,7 @@ dependencies:
   # 4.9 and later call an archive method that archive 4.0.9 lacks.
   image: '>=4.8.0 <4.9.0'
   package_info_plus: ^9.0.1
+  sqlite3: ^3.5.2
 
 dev_dependencies:
   flutter_test:

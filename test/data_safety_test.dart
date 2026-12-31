@@ -43,6 +43,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/core/db/sale_table.dart';
 
 const url = 'http://pos.test';
 const email = 'asha@example.com';
@@ -361,13 +362,13 @@ void main() {
       expect(photos.existsSync(), isFalse);
       for (final box in <BoxBase>[
         HiveDatabase.productBox,
-        HiveDatabase.salesBox,
         HiveDatabase.expensesBox,
-        Hive.box(HiveDatabase.customersBoxName),
+        HiveDatabase.box(HiveDatabase.customersBoxName),
         Hive.box(HiveDatabase.safetyBoxName),
       ]) {
         expect(box.isEmpty, isTrue, reason: box.name);
       }
+      expect(SaleTable.isEmpty, isTrue, reason: 'sales');
     });
 
     test('the Excel file holds the right rows', () async {

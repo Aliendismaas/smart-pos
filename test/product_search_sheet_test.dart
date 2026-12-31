@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 /// To also save screenshots (with real fonts) run:
 ///   flutter test test/product_search_sheet_test.dart --dart-define=SCREENSHOT_DIR=<dir>
@@ -34,6 +35,9 @@ class _Catalog implements ProductRepository {
 }
 
 class _NoSales implements SalesRepository {
+  @override
+  SalesQueries get queries => ListSales.empty;
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError(invocation.memberName.toString());

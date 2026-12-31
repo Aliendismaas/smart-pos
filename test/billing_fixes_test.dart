@@ -22,6 +22,7 @@ import 'package:billing_app/features/shop/domain/entities/shop.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hive/hive.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 // ── Fakes ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +40,10 @@ class FakeSalesRepository implements SalesRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => saved;
+
+  @override
+
+  SalesQueries get queries => ListSales(() => saved);
 }
 
 class FakeProductRepository implements ProductRepository {
@@ -316,7 +321,7 @@ void main() {
 
   group('Top products', () {
     test('revenue reflects the discount actually given', () {
-      final state = SalesState(selectedMonth: DateTime(2026), allSales: [
+      final state = SalesState(selectedMonth: DateTime(2026), queries: ListSales(() => [
         SaleTransaction(
           id: 'abcdef12-0000',
           dateTime: DateTime(2026),
@@ -331,7 +336,7 @@ void main() {
           totalAmount: 1800,
           discountAmount: 200,
         ),
-      ]);
+      ]));
       expect(state.topProducts.single.totalRevenue, closeTo(1800, 0.001));
     });
   });

@@ -41,6 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 final _now = DateTime(2026, 12, 18, 10);
 
@@ -984,6 +985,8 @@ Before noon''');
 class _NoSales implements SalesRepository {
   @override
   Future<List<SaleTransaction>> getAllSales() async => const [];
+  @override
+  SalesQueries get queries => ListSales(() => const []);
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

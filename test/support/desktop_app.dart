@@ -33,6 +33,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:billing_app/features/expenses/domain/entities/expense.dart';
 
 import 'memory_expenses.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 /// Products, sales, the shop and the printer, kept in memory.
 class DesktopRepos
@@ -93,6 +94,10 @@ class DesktopRepos
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => [...sales];
+
+  @override
+
+  SalesQueries get queries => ListSales(() => [...sales]);
 
   Shop shop = const Shop(
     name: 'PSN Corner Store',

@@ -216,8 +216,8 @@ class InvoiceService {
     if (invoice.isEstimate || invoice.isCancelled) {
       throw InvoiceException(tr('Only open invoices can be cancelled.'));
     }
-    final all = await _sales.getAllSales();
-    final sale = all.where((s) => s.id == invoice.saleId).firstOrNull;
+    final saleId = invoice.saleId;
+    final sale = saleId == null ? null : _sales.queries.byId(saleId);
     if (sale == null) {
       throw InvoiceException(
           tr('The sale for this invoice isn\'t on this phone yet.'));

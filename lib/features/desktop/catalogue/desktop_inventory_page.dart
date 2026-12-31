@@ -19,11 +19,12 @@ import '../../inventory/presentation/widgets/inventory_widgets.dart';
 import '../../product/domain/entities/product.dart';
 import '../../product/presentation/bloc/product_bloc.dart';
 import '../../product/presentation/widgets/product_thumb.dart';
-import '../../sales/presentation/bloc/sales_bloc.dart';
 import '../../staff/staff.dart';
 import '../widgets/table_parts.dart';
 import '../widgets/total_card.dart';
 import 'desktop_products_page.dart' show StockFilter, matchesStock;
+import '../../sales/presentation/sales_of.dart';
+import '../../sales/domain/entities/sale_transaction.dart';
 
 /// The four views of the inventory page.
 enum InventoryTab { stock, deliveries, counts, history }
@@ -471,7 +472,7 @@ class _StockView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final products = context.select((ProductBloc b) => b.state.products);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales().since(DateTime(now.year, now.month, now.day - 31));
     final s = StockSummary.of(products);
     final sold = unitsSold(sales, now: now);
     final book = expiryBook(context);
@@ -964,15 +965,21 @@ class _EventsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final moves = context.select((InventoryCubit c) => c.state.moves);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sold = context.watchSales();
     final fixed = switch (tab) {
       InventoryTab.deliveries => HistoryFilter.received,
       InventoryTab.counts => HistoryFilter.counted,
       _ => kind,
     };
     final q = search.text.trim().toLowerCase();
-    final all = StockEvent.merge(
-        moves, tab == InventoryTab.history ? sales : const []);
+    // The newest sales are enough for the newest lines; a search looks
+    // through them all.
+    final sales = tab != InventoryTab.history
+        ? const <SaleTransaction>[]
+        : q.isEmpty
+            ? sold.latest(_limit)
+            : sold.withProductNamed(q);
+    final all = StockEvent.merge(moves, sales);
     final shown = all
         .where((e) => matchesHistory(e, fixed))
         .where((e) => q.isEmpty || e.productName.toLowerCase().contains(q))

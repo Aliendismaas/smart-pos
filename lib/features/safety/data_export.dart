@@ -17,6 +17,7 @@ import '../invoices/data/invoice_store.dart';
 import '../workers/pages/work_ui.dart';
 import '../workers/pay_statement.dart';
 import '../workers/work_store.dart';
+import '../sales/data/app_sales.dart';
 
 /// How far back an export goes.
 enum ExportPeriod {
@@ -75,16 +76,20 @@ abstract final class DataExport {
 
     final products = HiveDatabase.productBox.values.toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final allSales = HiveDatabase.salesBox.values.toList();
-    final sales = allSales.where((s) => inside(s.dateTime)).toList()
-      ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    final sold = AppSales.queries;
+    final sales = [
+      ...(from == null && to == null
+          ? sold.all()
+          : sold.between(from ?? DateTime(1970), to ?? DateTime(9999))),
+    ]..sort((a, b) => b.dateTime.compareTo(a.dateTime));
     final customerStore = CustomerStore();
     final customers = customerStore.customers()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final allPayments = customerStore.payments();
     final payments = allPayments.where((p) => inside(p.time)).toList()
       ..sort((a, b) => b.time.compareTo(a.time));
-    final accounts = CustomerAccount.build(customers, allPayments, allSales);
+    final accounts =
+        CustomerAccount.build(customers, allPayments, sold.withCustomer());
     final names = {for (final c in customers) c.id: c.name};
     final expenses = HiveDatabase.expensesBox.values
         .where((e) => inside(e.dateTime))

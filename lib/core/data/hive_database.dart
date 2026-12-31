@@ -10,6 +10,10 @@ import '../../features/shop/data/models/shop_model.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
 import '../../features/sales/data/models/sale_transaction_model.dart';
 import '../../features/expenses/data/models/expense_model.dart';
+import '../db/app_db.dart';
+import '../db/hive_move.dart';
+import '../db/sale_table.dart';
+import '../db/sql_box.dart';
 import '../utils/on_web.dart';
 import 'app_files.dart';
 import 'businesses.dart';
@@ -60,6 +64,7 @@ class HiveDatabase {
 
     await Hive.openBox(businessesBoxName);
     await AppFiles.init();
+    await AppDb.load();
     await openBusiness(Businesses.folderOf(Businesses.currentKey));
   }
 
@@ -97,6 +102,20 @@ class HiveDatabase {
       await dir.create(recursive: true);
       path = dir.path;
     }
+    // The growing data lives in SQLite beside the boxes (in a browser, in
+    // IndexedDB, see db_open_web.dart).
+    if (path != null) {
+      AppDb.openIn(path);
+    } else if (bytes != null) {
+      AppDb.openInMemory();
+    } else if (onWeb) {
+      final where = _webFolder(folder);
+      // The browser's storage has no folders; tests trying the web
+      // version on a computer do.
+      if (!kIsWeb) Directory(where).createSync(recursive: true);
+      AppDb.openIn(where);
+    }
+    _inDb = AppDb.isOpen;
     Future<void> open<T>(String name) =>
         Hive.openBox<T>(_stored(name), path: path, bytes: bytes);
     // Open Boxes in parallel (they are independent files).
@@ -105,23 +124,52 @@ class HiveDatabase {
       open<ShopModel>(shopBoxName),
       // Generic box for simple key-value
       open<dynamic>(settingsBoxName),
-      open<SaleTransactionModel>(salesBoxName),
+      // Sales live in SQLite; the Hive box is only opened to move them.
+      if (!AppDb.isOpen) open<SaleTransactionModel>(salesBoxName),
       open<ExpenseModel>(expensesBoxName),
       // Generic box for queued sync operations
       open<dynamic>(syncQueueBoxName),
-      open<dynamic>(dayBookBoxName),
-      open<dynamic>(customersBoxName),
-      open<dynamic>(inventoryBoxName),
+      for (final name in [
+        dayBookBoxName,
+        customersBoxName,
+        inventoryBoxName,
+        invoicesBoxName,
+      ])
+        if (!_inDb || !sqlBoxNames.contains(name)) open<dynamic>(name),
       open<dynamic>(staffBoxName),
-      open<dynamic>(invoicesBoxName),
       open<dynamic>(safetyBoxName),
     ]);
+    if (_inDb) {
+      for (final name in sqlBoxNames) {
+        if (HiveMove.moved(HiveMove.boxKey(name))) continue;
+        final old =
+            await Hive.openBox(_stored(name), path: path, bytes: bytes);
+        HiveMove.box(name, old);
+        // Kept on disk as it was, as a safety copy; no longer read.
+        await old.close();
+      }
+    }
+    if (AppDb.isOpen && !HiveMove.moved(HiveMove.salesKey)) {
+      final old = await Hive.openBox<SaleTransactionModel>(_stored(salesBoxName),
+          path: path, bytes: bytes);
+      HiveMove.sales(old);
+      // Kept on disk as it was, as a safety copy; no longer read.
+      await old.close();
+    }
   }
 
   /// What the box [name] is called in storage. Browsers keep boxes by name
   /// only and ignore the folder, so there every business after the first
   /// has its own names; otherwise their data would mix.
   static String _stored(String name) => _storedIn(_folder, name);
+
+  /// Where a browser keeps the database of the business in [folder].
+  static String _webFolder(String folder) =>
+      '$webDatabaseRoot/${folder.isEmpty ? 'main' : folder.split('/').last}';
+
+  /// Tests trying the web version on a computer put it in a temp folder.
+  @visibleForTesting
+  static String webDatabaseRoot = '/trezora';
 
   static String _storedIn(String folder, String name) =>
       onWeb && folder.isNotEmpty && _businessBoxes.contains(name)
@@ -130,9 +178,48 @@ class HiveDatabase {
 
   /// The open business's box [name]. Always use this and [isOpen], never
   /// Hive.box: see [_stored].
-  static Box<E> box<E>(String name) => Hive.box<E>(_stored(name));
+  static Box<E> box<E>(String name) => _inDb && sqlBoxNames.contains(name)
+      ? SqlBox.of(name) as Box<E>
+      : Hive.box<E>(_stored(name));
 
-  static bool isOpen(String name) => Hive.isBoxOpen(_stored(name));
+  static bool isOpen(String name) => _inDb && sqlBoxNames.contains(name)
+      ? AppDb.isOpen
+      : Hive.isBoxOpen(_stored(name));
+
+  /// Boxes kept in SQLite (see SqlBox) when the business has a database.
+  static const sqlBoxNames = {
+    inventoryBoxName,
+    invoicesBoxName,
+    customersBoxName,
+    dayBookBoxName,
+  };
+
+  /// Whether the open business keeps [sqlBoxNames] in SQLite.
+  static bool get inDb => _inDb;
+  static bool _inDb = false;
+
+  /// Deletes the Hive copies left on disk by the move to SQLite.
+  static Future<void> deleteHiveCopies() async {
+    if (!_inDb) return;
+    final path = onWeb ? null : (await businessDirectory()).path;
+    for (final name in sqlBoxNames) {
+      if (!Hive.isBoxOpen(_stored(name))) {
+        await Hive.deleteBoxFromDisk(_stored(name), path: path);
+      }
+    }
+  }
+
+  /// Deletes every sale of the open business, with the old Hive copy left
+  /// from the move to SQLite.
+  static Future<void> clearSales() async {
+    if (AppDb.isOpen) SaleTable.clear();
+    if (isOpen(salesBoxName)) {
+      await box<SaleTransactionModel>(salesBoxName).clear();
+    } else {
+      await Hive.deleteBoxFromDisk(_stored(salesBoxName),
+          path: onWeb ? null : (await businessDirectory()).path);
+    }
+  }
 
   /// Removes everything the closed business in [folder] kept here.
   static Future<void> deleteBusiness(String folder) async {
@@ -141,6 +228,7 @@ class HiveDatabase {
       for (final name in _businessBoxes) {
         await Hive.deleteBoxFromDisk(_storedIn(folder, name));
       }
+      AppDb.deleteFile('${_webFolder(folder)}/${AppDb.fileName}');
     }
     await AppFiles.deleteFolder('${(await documents()).path}/$folder');
   }
@@ -154,20 +242,27 @@ class HiveDatabase {
     syncQueueBoxName,
     dayBookBoxName,
     customersBoxName,
+    dayBookBoxName,
     inventoryBoxName,
     staffBoxName,
     invoicesBoxName,
+    customersBoxName,
+    dayBookBoxName,
     safetyBoxName,
   ];
 
   /// Closes the open business's boxes, with everything written.
   static Future<void> closeBusiness() async {
+    _inDb = false;
+    SqlBox.forget();
+    AppDb.close();
+    await AppDb.flush();
     for (final name in _businessBoxes) {
       if (!isOpen(name)) continue;
       await switch (name) {
         productBoxName => productBox.close(),
         shopBoxName => shopBox.close(),
-        salesBoxName => salesBox.close(),
+        salesBoxName => box<SaleTransactionModel>(name).close(),
         expensesBoxName => expensesBox.close(),
         _ => box(name).close(),
       };
@@ -178,8 +273,6 @@ class HiveDatabase {
       box<ProductModel>(productBoxName);
   static Box<ShopModel> get shopBox => box<ShopModel>(shopBoxName);
   static Box get settingsBox => box(settingsBoxName);
-  static Box<SaleTransactionModel> get salesBox =>
-      box<SaleTransactionModel>(salesBoxName);
   static Box<ExpenseModel> get expensesBox =>
       box<ExpenseModel>(expensesBoxName);
   static Box get syncQueueBox => box(syncQueueBoxName);

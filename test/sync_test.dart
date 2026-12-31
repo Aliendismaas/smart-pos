@@ -23,6 +23,7 @@ import 'package:billing_app/features/shop/domain/entities/shop.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sync_harness.dart';
+import 'package:billing_app/core/db/sale_table.dart';
 
 const url = 'http://pos.test';
 
@@ -186,7 +187,7 @@ void main() {
     expect(HiveDatabase.productBox.get('p1')!.stock, 10);
     expect(HiveDatabase.productBox.get('p1')!.imagePath, isNull);
     expect(HiveDatabase.productBox.get('p2'), isNotNull);
-    expect(HiveDatabase.salesBox.get('s1')!.customerName, 'Mama Juma');
+    expect(SaleTable.byId('s1')!.customerName, 'Mama Juma');
     expect(HiveDatabase.expensesBox.get('e1')!.amount, 200000);
     expect(HiveDatabase.shopBox.get(ShopRepositoryImpl.shopKey)!.name,
         'Duka la Asha');

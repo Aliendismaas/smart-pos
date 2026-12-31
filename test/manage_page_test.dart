@@ -31,6 +31,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _Repos
     implements
@@ -38,6 +39,9 @@ class _Repos
         SalesRepository,
         ShopRepository,
         PrinterRepository {
+  @override
+  SalesQueries get queries => ListSales.empty;
+
   @override
   Future<Either<Failure, List<Product>>> getProducts() async => const Right([
         Product(

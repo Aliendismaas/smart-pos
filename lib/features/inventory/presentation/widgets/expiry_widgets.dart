@@ -13,10 +13,11 @@ import '../../../../core/widgets/ui/app_ui.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../sales/domain/entities/sale_transaction.dart';
-import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../domain/expiry.dart';
 import '../../domain/stock_move.dart';
 import '../inventory_cubit.dart';
+import '../../../sales/presentation/sales_of.dart';
+import '../../../sales/domain/sales_queries.dart';
 
 /// How many days before the date this phone starts to warn.
 abstract final class ExpiryWarning {
@@ -39,17 +40,27 @@ abstract final class ExpiryWarning {
 /// The expiry dates on the shelf now. With [listen] the widget rebuilds
 /// when products, stock moves or sales change.
 ExpiryBook expiryBook(BuildContext context, {bool listen = true}) {
+  // Only sales of products with dated stock matter.
+  List<SaleTransaction> dated(SalesQueries sales, List<StockMove> moves) =>
+      sales.withProducts({
+        for (final m in moves)
+          if (m.addsDatedStock) m.productId,
+      });
   if (!listen) {
+    final moves =
+        context.read<InventoryCubit?>()?.state.moves ?? const <StockMove>[];
     return ExpiryBook.of(
       context.read<ProductBloc?>()?.state.products ?? const <Product>[],
-      context.read<InventoryCubit?>()?.state.moves ?? const <StockMove>[],
-      context.read<SalesBloc?>()?.state.allSales ?? const <SaleTransaction>[],
+      moves,
+      dated(context.readSales(), moves),
     );
   }
+  final moves =
+      context.watch<InventoryCubit?>()?.state.moves ?? const <StockMove>[];
   return ExpiryBook.of(
     context.watch<ProductBloc?>()?.state.products ?? const <Product>[],
-    context.watch<InventoryCubit?>()?.state.moves ?? const <StockMove>[],
-    context.watch<SalesBloc?>()?.state.allSales ?? const <SaleTransaction>[],
+    moves,
+    dated(context.watchSales(), moves),
   );
 }
 

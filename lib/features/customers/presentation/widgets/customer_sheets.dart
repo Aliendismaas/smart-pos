@@ -27,8 +27,8 @@ class AccountsBuilder extends StatelessWidget {
       builder: (context, customers) => BlocBuilder<SalesBloc, SalesState>(
         builder: (context, sales) => builder(
           context,
-          CustomerAccount.build(
-              customers.customers, customers.payments, sales.allSales),
+          CustomerAccount.build(customers.customers, customers.payments,
+              sales.queries.withCustomer()),
         ),
       ),
     );

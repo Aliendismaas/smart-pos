@@ -46,8 +46,7 @@ class ReturnPage extends StatelessWidget implements DesktopLayout {
   Widget build(BuildContext context) {
     return BlocBuilder<SalesBloc, SalesState>(
       builder: (context, state) {
-        final found =
-            sale ?? state.allSales.where((s) => s.id == saleId).firstOrNull;
+        final found = sale ?? state.queries.byId(saleId);
         if (found == null || found.isReturn) {
           if (DesktopScope.of(context)) {
             return _ReturnWindow(
@@ -89,7 +88,8 @@ class ReturnPage extends StatelessWidget implements DesktopLayout {
         }
         return _ReturnForm(
           sale: found,
-          all: state.allSales,
+          // Its returns: all the return rules look at.
+          all: state.queries.returnsOf(found.id),
           service: service,
         );
       },

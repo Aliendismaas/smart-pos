@@ -17,7 +17,6 @@ import '../../../desktop/widgets/total_card.dart';
 import '../../../inventory/presentation/inventory_cubit.dart';
 import '../../../inventory/presentation/stock_summary.dart';
 import '../../../inventory/presentation/widgets/inventory_widgets.dart';
-import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../shop/domain/entities/shop.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../staff/staff.dart';
@@ -29,6 +28,7 @@ import '../widgets/add_to_cart.dart';
 import '../widgets/delete_product.dart';
 import '../widgets/print_product_label.dart';
 import '../widgets/product_thumb.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 part 'product_page_desktop.dart';
 
@@ -336,8 +336,8 @@ class _Figures extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = product;
     final profit = p.unitProfit;
-    final sales = context.select((SalesBloc b) => b.state.allSales);
-    final sold = showSales ? ProductSales.of(p.id, sales) : null;
+    final sales = context.watchSales();
+    final sold = showSales ? ProductSales.of(p.id, sales.withProduct(p.id)) : null;
 
     Widget pair(Widget a, Widget b) => IntrinsicHeight(
           child: Row(
@@ -572,10 +572,10 @@ class _History extends StatelessWidget {
   Widget build(BuildContext context) {
     final id = product.id;
     final moves = context.select((InventoryCubit c) => c.state.moves);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales().withProduct(id);
     final events = StockEvent.merge(
       [...moves.where((m) => m.productId == id)],
-      [...sales.where((s) => s.items.any((i) => i.productId == id))],
+      sales,
     ).where((e) => e.productId == id).toList();
 
     return Column(

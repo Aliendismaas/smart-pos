@@ -7,16 +7,22 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:hive/hive.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/data/app_files.dart';
 import '../../core/data/hive_bytes.dart';
 import '../../core/data/hive_database.dart';
+import '../../core/db/app_db.dart';
+import '../../core/db/db_backup.dart';
+import '../../core/db/sale_table.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/utils/on_web.dart';
 import '../expenses/data/models/expense_model.dart';
 import '../product/data/models/product_model.dart';
+import '../sales/data/app_sales.dart';
+import '../sales/data/models/sale_transaction_model.dart';
 import '../billing/data/held_sales_store.dart';
 import '../safety/activity_log.dart';
 import '../staff/staff.dart';
@@ -99,7 +105,14 @@ abstract final class BackupService {
       .replaceFirst(RegExp(r'\d{4}-\d{2}-\d{2}-\d{4}\..*$'), '')
       .replaceFirst(RegExp(r'^(Trezora|Smart-POS)-'), '');
   static const _lockedData = 'data.bin';
-  static const _format = 1;
+  /// 1: every box as a Hive file. 2: what the phone keeps in SQLite is in
+  /// `data/trezora.db` instead (named in the manifest's `in_database`).
+  static const _format = 2;
+  static const _databaseFile = 'data/${AppDb.fileName}';
+
+  /// Off in tests that need a backup as older apps made them.
+  @visibleForTesting
+  static bool databaseInBackups = true;
 
   /// Everything the shop owns. The sync queue isn't included: it is this
   /// phone's link with the online account.
@@ -191,7 +204,9 @@ abstract final class BackupService {
   static Box _box(String name) => switch (name) {
         HiveDatabase.productBoxName => HiveDatabase.productBox,
         HiveDatabase.shopBoxName => HiveDatabase.shopBox,
-        HiveDatabase.salesBoxName => HiveDatabase.salesBox,
+        // Only when SQLite isn't open (some tests).
+        HiveDatabase.salesBoxName =>
+          HiveDatabase.box<SaleTransactionModel>(name),
         HiveDatabase.expensesBoxName => HiveDatabase.expensesBox,
         _ => HiveDatabase.box(name),
       };
@@ -204,7 +219,9 @@ abstract final class BackupService {
     bool includePhotos = true,
     String? password,
   }) async {
-    final boxFiles = await _boxFiles();
+    final inDb = databaseInBackups ? _dbBoxes : const <String>{};
+    final boxFiles = await _boxFiles(skip: inDb);
+    final database = inDb.isEmpty ? null : DbBackup.snapshot();
     final photoPaths = includePhotos ? _photoPaths() : const <String>[];
     // A phone reads its photos while zipping, a few at a time.
     final webPhotos = <String, Uint8List>{
@@ -215,7 +232,9 @@ abstract final class BackupService {
     final inBrowser = onWeb;
     final manifest = <String, dynamic>{
       'app': 'Trezora',
-      'format': _format,
+      // Older apps can still read a backup with no database in it.
+      'format': inDb.isEmpty ? 1 : _format,
+      if (inDb.isNotEmpty) 'in_database': inDb.toList()..sort(),
       'created': now().toUtc().toIso8601String(),
       'shop': shopName,
       'counts': {
@@ -227,6 +246,7 @@ abstract final class BackupService {
     final iterations = kdfIterations;
     return heavy(() => _build(
           boxFiles: boxFiles,
+          database: database,
           photoPaths: photoPaths,
           webPhotos: inBrowser ? webPhotos : null,
           manifest: manifest,
@@ -235,11 +255,32 @@ abstract final class BackupService {
         ));
   }
 
-  static int _count(String box) => HiveDatabase.isOpen(box) ? _box(box).length : 0;
+  static int _count(String box) => _inSqlite(box)
+      ? SaleTable.count
+      : HiveDatabase.isOpen(box)
+          ? _box(box).length
+          : 0;
 
-  /// Each box written as its own Hive file, exactly as the phone keeps it.
-  static Future<Map<String, Uint8List>> _boxFiles() async {
+  /// Sales are kept in SQLite once a business is open (in tests, maybe
+  /// not); a backup then carries them in the database file.
+  static bool _inSqlite(String box) =>
+      box == HiveDatabase.salesBoxName && AppDb.isOpen;
+
+  static bool _has(String box) => _inSqlite(box) || HiveDatabase.isOpen(box);
+
+  /// The boxes this phone keeps in SQLite, which a backup carries as the
+  /// database file.
+  static Set<String> get _dbBoxes => {
+        if (_inSqlite(HiveDatabase.salesBoxName)) HiveDatabase.salesBoxName,
+        if (HiveDatabase.inDb && AppDb.isOpen) ...HiveDatabase.sqlBoxNames,
+      };
+
+  /// Each box written as its own Hive file, exactly as the phone keeps it;
+  /// those in [skip] are left out.
+  static Future<Map<String, Uint8List>> _boxFiles(
+      {Set<String> skip = const {}}) async {
     Map<dynamic, dynamic> entriesOf(String name) {
+      if (_inSqlite(name)) return {for (final s in SaleTable.all()) s.id: s};
       final entries = Map<dynamic, dynamic>.of(_box(name).toMap());
       if (name == HiveDatabase.settingsBoxName) {
         entries.removeWhere((k, _) => keepsOnPhone('$k'));
@@ -250,14 +291,15 @@ abstract final class BackupService {
     if (onWeb) {
       return {
         for (final name in boxes)
-          if (HiveDatabase.isOpen(name)) name: hiveFileBytes(entriesOf(name)),
+          if (_has(name) && !skip.contains(name))
+            name: hiveFileBytes(entriesOf(name)),
       };
     }
     final work = await Directory.systemTemp.createTemp('trezora_backup');
     final out = <String, Uint8List>{};
     try {
       for (final name in boxes) {
-        if (!HiveDatabase.isOpen(name)) continue;
+        if (!_has(name) || skip.contains(name)) continue;
         final entries = entriesOf(name);
         final copyName = 'backup_copy_$name';
         final copy = await Hive.openBox(copyName, path: work.path);
@@ -293,6 +335,7 @@ abstract final class BackupService {
 
   static Future<Uint8List> _build({
     required Map<String, Uint8List> boxFiles,
+    required Uint8List? database,
     required List<String> photoPaths,
     required Map<String, Uint8List>? webPhotos,
     required Map<String, dynamic> manifest,
@@ -302,6 +345,7 @@ abstract final class BackupService {
     final files = <ArchiveFile>[
       for (final e in boxFiles.entries)
         ArchiveFile.bytes('data/${e.key}.hive', e.value),
+      if (database != null) ArchiveFile.bytes(_databaseFile, database),
     ];
     final seen = <String>{};
     for (final path in photoPaths) {
@@ -456,6 +500,11 @@ abstract final class BackupService {
           'then restore.'));
     }
     final files = await heavy(() => _contents(bytes, password));
+    final inDatabase = {
+      for (final name in _manifest(_unzip(bytes))['in_database'] as List? ??
+          const [])
+        '$name',
+    };
 
     // Read everything before touching the shop's data.
     final restored = <String, Map<dynamic, dynamic>>{};
@@ -472,11 +521,48 @@ abstract final class BackupService {
         await copy.close();
       }
     }
-    if (!restored.containsKey(HiveDatabase.productBoxName) &&
-        !restored.containsKey(HiveDatabase.salesBoxName)) {
+    final dbBytes = files[_databaseFile];
+    if (dbBytes == null && inDatabase.isNotEmpty) {
       throw BackupException(tr('This backup file is damaged.'));
     }
+    if (dbBytes != null && _dbBoxes.isEmpty) {
+      throw BackupException(tr('This backup was made by the phone or '
+          'computer app. Restore it there.'));
+    }
+    if (!restored.containsKey(HiveDatabase.productBoxName) &&
+        !restored.containsKey(HiveDatabase.salesBoxName) &&
+        dbBytes == null) {
+      throw BackupException(tr('This backup file is damaged.'));
+    }
+    // What the database in the backup brings; anything else still comes
+    // from its Hive file, as before.
+    final fromDb = inDatabase.intersection(_dbBoxes);
+    DbCopy? database;
+    if (dbBytes != null) {
+      try {
+        database = DbBackup.prepare(dbBytes);
+      } on StateError {
+        throw BackupException(
+            tr('This backup was made by a newer version of Trezora. Update the '
+            'app, then try again.'));
+      } catch (_) {
+        throw BackupException(tr('This backup file is damaged.'));
+      }
+    }
+    try {
+      await _restore(bytes, files, restored, database, fromDb);
+    } finally {
+      database?.dispose();
+    }
+  }
 
+  static Future<void> _restore(
+    Uint8List bytes,
+    Map<String, Uint8List> files,
+    Map<String, Map<dynamic, dynamic>> restored,
+    DbCopy? database,
+    Set<String> fromDb,
+  ) async {
     await saveRestorePoint(beforeRestore: true);
 
     final photoDir = '${(await documents()).path}/product_photos';
@@ -491,8 +577,21 @@ abstract final class BackupService {
       return AppFiles.exists(path) ? path : null;
     }
 
+    if (database != null) {
+      DbBackup.restore(database,
+          sales: fromDb.contains(HiveDatabase.salesBoxName),
+          boxes: fromDb.difference({HiveDatabase.salesBoxName}));
+    }
+    if (_inSqlite(HiveDatabase.salesBoxName) &&
+        !fromDb.contains(HiveDatabase.salesBoxName)) {
+      final sales = (restored[HiveDatabase.salesBoxName] ?? const {})
+          .values
+          .whereType<SaleTransactionModel>()
+          .toList();
+      await AppSales.replaceAll(sales);
+    }
     for (final name in boxes) {
-      if (!HiveDatabase.isOpen(name)) continue;
+      if (!HiveDatabase.isOpen(name) || fromDb.contains(name)) continue;
       final live = _box(name);
       final entries = restored[name] ?? const {};
       switch (name) {
@@ -523,8 +622,9 @@ abstract final class BackupService {
           await live.clear();
           await HiveDatabase.shopBox.putAll(entries.cast());
         case HiveDatabase.salesBoxName:
+          // Only when SQLite isn't open (see _inSqlite).
           await live.clear();
-          await HiveDatabase.salesBox.putAll(entries.cast());
+          await (live as Box<SaleTransactionModel>).putAll(entries.cast());
         case HiveDatabase.safetyBoxName:
           // The activity log only grows: a restore can't hide what was done.
           await live.deleteAll(live.keys

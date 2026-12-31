@@ -28,6 +28,7 @@ import '../widgets/payment_style.dart';
 import '../widgets/send_bill_sheet.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/utils/qty.dart';
+import '../sales_of.dart';
 
 part 'receipt_desktop.dart';
 
@@ -53,7 +54,7 @@ class ReceiptPage extends StatelessWidget implements DesktopLayout {
     if (known != null) return _ReceiptView(sale: known, sendBill: sendBill);
     return BlocBuilder<SalesBloc, SalesState>(
       builder: (context, state) {
-        final found = state.allSales.where((s) => s.id == saleId).firstOrNull;
+        final found = state.queries.byId(saleId);
         if (found != null) {
           return _ReceiptView(sale: found, sendBill: sendBill);
         }
@@ -187,9 +188,8 @@ class _ReceiptViewState extends State<_ReceiptView> {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final sale = widget.sale;
-    // Every sale on the phone, to find this sale's returns.
-    final all = context.watch<SalesBloc?>()?.state.allSales ??
-        const <SaleTransaction>[];
+    // This sale's returns (all the return rules look at).
+    final all = context.watchSales().returnsOf(sale.id);
     final returns = sale.isReturn
         ? const <SaleTransaction>[]
         : SaleReturns.of(sale, all);

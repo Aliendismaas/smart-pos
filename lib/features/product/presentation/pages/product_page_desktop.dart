@@ -619,8 +619,8 @@ class _SalesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
-    final sold = ProductSales.of(product.id, sales);
+    final sold = ProductSales.of(
+        product.id, context.watchSales().withProduct(product.id));
     Widget figure(String key, String label, String value) => Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -669,10 +669,10 @@ class _DesktopHistory extends StatelessWidget {
     final colors = PosColors.of(context);
     final id = product.id;
     final moves = context.select((InventoryCubit c) => c.state.moves);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales().withProduct(id);
     final events = StockEvent.merge(
       [...moves.where((m) => m.productId == id)],
-      [...sales.where((s) => s.items.any((i) => i.productId == id))],
+      sales,
     ).where((e) => e.productId == id).toList();
     return _Panel(
       title: tr('History'),

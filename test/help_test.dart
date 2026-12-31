@@ -40,6 +40,7 @@ import 'support/memory_expenses.dart';
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 const _sugar = Product(
     id: 'p1', name: 'Sukari 1kg', barcode: '6201', price: 5000, stock: 50);
@@ -47,6 +48,8 @@ const _sugar = Product(
 class _Sales implements SalesRepository {
   @override
   Future<List<SaleTransaction>> getAllSales() async => [];
+  @override
+  SalesQueries get queries => ListSales(() => []);
 
   @override
   Future<void> saveSale(SaleTransaction sale) async {}

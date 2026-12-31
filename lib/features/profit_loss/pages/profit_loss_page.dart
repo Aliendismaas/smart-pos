@@ -10,12 +10,12 @@ import '../../../core/widgets/ui/app_ui.dart';
 import '../../expenses/presentation/bloc/expense_bloc.dart';
 import '../../expenses/presentation/expense_types.dart';
 import '../../inventory/presentation/inventory_cubit.dart';
-import '../../sales/presentation/bloc/sales_bloc.dart';
 import '../profit_loss.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../desktop/desktop_frame.dart';
 import '../../desktop/widgets/page_header.dart';
 import '../../desktop/widgets/total_card.dart';
+import '../../sales/presentation/sales_of.dart';
 
 part 'profit_loss_desktop.dart';
 
@@ -145,11 +145,14 @@ class _ProfitLossPageState extends State<ProfitLossPage> {
   Widget build(BuildContext context) {
     if (DesktopScope.of(context)) return _DesktopProfitLoss(this);
     final colors = PosColors.of(context);
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales();
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
     final moves = context.select((InventoryCubit c) => c.state.moves);
     final pl = ProfitLoss.compute(
-        sales: sales, expenses: expenses, month: _month, stockMoves: moves);
+        sales: sales.month(_month),
+        expenses: expenses,
+        month: _month,
+        stockMoves: moves);
     final monthLabel = DateFormat('MMMM y').format(_month);
     final monthKey = DateFormat('yyyy-MM').format(_month);
     final loss = pl.netProfit < -0.5;

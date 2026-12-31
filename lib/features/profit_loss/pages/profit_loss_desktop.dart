@@ -12,11 +12,14 @@ class _DesktopProfitLoss extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
     final p = page;
-    final sales = context.select((SalesBloc b) => b.state.allSales);
+    final sales = context.watchSales();
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
     final moves = context.select((InventoryCubit c) => c.state.moves);
     ProfitLoss of(DateTime month) => ProfitLoss.compute(
-        sales: sales, expenses: expenses, month: month, stockMoves: moves);
+        sales: sales.month(month),
+        expenses: expenses,
+        month: month,
+        stockMoves: moves);
     final pl = of(p._month);
     final monthLabel = DateFormat('MMMM y').format(p._month);
     final monthKey = DateFormat('yyyy-MM').format(p._month);

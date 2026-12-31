@@ -6,6 +6,7 @@ import '../../features/product/data/models/product_model.dart';
 import '../../features/product/domain/entities/food_label.dart';
 import '../../features/product/domain/entities/product.dart';
 import '../../features/sales/data/models/sale_item_model.dart';
+import '../../features/sales/data/app_sales.dart';
 import '../../features/sales/data/models/sale_transaction_model.dart';
 import '../../features/sales/domain/entities/sale_charge.dart';
 import '../../features/sales/domain/entities/sale_points.dart';
@@ -224,15 +225,13 @@ class _SalesSync extends SyncCollection {
   @override
   String get name => 'sales';
 
-  Box<SaleTransactionModel> get _box => HiveDatabase.salesBox;
-
   @override
   Iterable<MapEntry<String, Map<String, dynamic>>> snapshot() =>
-      _box.values.map((s) => MapEntry(s.id, saleToSync(s)));
+      AppSales.queries.all().map((s) => MapEntry(s.id, saleToSync(s)));
 
   @override
   Future<void> apply(String id, Map<String, dynamic>? data) async {
-    if (data == null) return _box.delete(id);
+    if (data == null) return AppSales.delete(id);
     final items = data['items'] is List ? data['items'] as List : const [];
     final customerId = data['customer_id'];
     final customerName = data['customer_name'];
@@ -240,8 +239,7 @@ class _SalesSync extends SyncCollection {
     final servedByName = data['served_by_name'];
     final returnOfId = data['return_of_id'];
     final returnNote = data['return_note'];
-    await _box.put(
-      id,
+    await AppSales.put(
       SaleTransactionModel(
         id: id,
         dateTime: _time(data['date_time']),

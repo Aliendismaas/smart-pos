@@ -35,6 +35,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'support/memory_products.dart';
 import 'support/sync_harness.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 class _MemorySales implements SalesRepository, ShopRepository {
   final List<SaleTransaction> sales = [];
@@ -45,6 +46,10 @@ class _MemorySales implements SalesRepository, ShopRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => List.of(sales);
+
+  @override
+
+  SalesQueries get queries => ListSales(() => List.of(sales));
 
   @override
   Future<Either<Failure, Shop>> getShop() async => const Right(Shop(
@@ -386,7 +391,7 @@ void main() {
       final inv = _draft(InvoiceKind.invoice, customer: _asha)
           .copyWith(saleId: 's1', notes: 'Asante');
       await InvoiceStore().save(inv);
-      expect(Hive.box(HiveDatabase.invoicesBoxName).get('i:${inv.id}'),
+      expect(HiveDatabase.box(HiveDatabase.invoicesBoxName).get('i:${inv.id}'),
           isA<Map>());
       await SyncService.performSync();
       expect(server.row('asha@example.com', 'invoices', inv.id)!['number'],

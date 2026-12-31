@@ -17,7 +17,6 @@ import '../../../desktop/widgets/window_parts.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../product/presentation/widgets/product_thumb.dart';
-import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../shop/presentation/widgets/shop_fields.dart';
 import '../../../staff/staff.dart';
 import '../../domain/purchase_order.dart';
@@ -26,6 +25,7 @@ import '../inventory_cubit.dart';
 import '../stock_summary.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/stock_ui.dart';
+import '../../../sales/presentation/sales_of.dart';
 
 part 'order_editor_desktop.dart';
 
@@ -97,7 +97,9 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     final products = {
       for (final p in context.read<ProductBloc>().state.products) p.id: p,
     };
-    _sold = unitsSold(context.read<SalesBloc>().state.allSales, now: _now);
+    _sold = unitsSold(
+        context.readSales().since(DateTime(_now.year, _now.month, _now.day - 31)),
+        now: _now);
     final old =
         _old = state.orders.where((o) => o.id == widget.orderId).firstOrNull;
     _note = TextEditingController(text: old?.note);

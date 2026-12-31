@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:billing_app/core/data/businesses.dart';
 import 'package:billing_app/core/data/hive_database.dart';
+import 'package:billing_app/core/db/app_db.dart';
 import 'package:billing_app/features/expenses/data/models/expense_model.dart';
 import 'package:billing_app/features/product/data/models/product_model.dart';
 import 'package:billing_app/features/sales/data/models/sale_item_model.dart';
@@ -33,6 +34,8 @@ class TestPhone {
   Future<void> open({bool inMemory = false}) async {
     final bytes = inMemory ? Uint8List(0) : null;
     current = this;
+    await HiveDatabase.closeBusiness();
+    AppDb.close();
     await Hive.close();
     Hive.init(dir.path);
     if (!_adapters) {
@@ -50,6 +53,10 @@ class TestPhone {
   }
 
   Future<void> destroy() async {
+    // Its database file can't be deleted while open.
+    if (AppDb.path?.startsWith(dir.path) ?? false) {
+      await HiveDatabase.closeBusiness();
+    }
     await Hive.close();
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   }

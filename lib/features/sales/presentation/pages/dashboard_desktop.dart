@@ -16,13 +16,13 @@ class _DesktopReports extends StatelessWidget {
       backgroundColor: colors.panel,
       body: BlocBuilder<SalesBloc, SalesState>(
         builder: (context, salesState) {
-          if (salesState.isLoading && salesState.allSales.isEmpty) {
+          if (salesState.isLoading && salesState.queries.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
           return BlocBuilder<ExpenseBloc, ExpenseState>(
             builder: (context, expenseState) {
               final s = DashboardSummary.compute(
-                sales: salesState.allSales,
+                sales: salesState.dashboardSales(),
                 expenses: expenseState.allExpenses,
                 month: salesState.selectedMonth,
                 // Write-offs count against profit, as on Profit & loss.

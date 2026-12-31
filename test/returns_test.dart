@@ -41,6 +41,7 @@ import 'package:hive/hive.dart';
 
 import 'support/memory_products.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 /// Sales kept in a list, in place of the Hive box.
 class _MemorySales implements SalesRepository, ShopRepository {
@@ -54,6 +55,10 @@ class _MemorySales implements SalesRepository, ShopRepository {
 
   @override
   Future<List<SaleTransaction>> getAllSales() async => List.of(sales);
+
+  @override
+
+  SalesQueries get queries => ListSales(() => List.of(sales));
 
   @override
   Future<Either<Failure, Shop>> getShop() async =>

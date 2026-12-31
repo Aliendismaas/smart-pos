@@ -23,6 +23,7 @@ import 'package:http/testing.dart';
 
 import 'support/desktop_app.dart';
 import 'support/ui_harness.dart';
+import 'package:billing_app/features/sales/domain/sales_queries.dart';
 
 const _products = [
   Product(
@@ -118,7 +119,7 @@ void main() {
               time: day,
               method: 'Cash'),
         ],
-        sales: sales,
+        sales: ListSales(() => sales),
         expenses: expenses,
         moves: const [],
         products: _products,

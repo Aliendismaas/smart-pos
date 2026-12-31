@@ -203,7 +203,8 @@ class _EndOfDayPageState extends State<EndOfDayPage> {
     final expenses = context.select((ExpenseBloc b) => b.state.allExpenses);
     return BlocBuilder<SalesBloc, SalesState>(
       builder: (context, state) {
-        final summary = EndOfDaySummary.compute(state.allSales, _record.day,
+        final summary = EndOfDaySummary.compute(
+            state.queries.day(_record.day), _record.day,
             debtPayments: debtPayments,
             expenses: expenses,
             moves: AccountStore.entries());

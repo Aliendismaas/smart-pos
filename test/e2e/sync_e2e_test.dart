@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import '../support/sync_harness.dart';
+import 'package:billing_app/core/db/sale_table.dart';
 
 const serverUrl = String.fromEnvironment('SYNC_E2E_URL');
 
@@ -105,7 +106,7 @@ void main() {
     await a.open();
     expect((await SyncService.performSync()).success, isTrue);
     expect(HiveDatabase.productBox.get('e2e-sugar')!.stock, 15);
-    final sale = HiveDatabase.salesBox.get('e2e-sale-b')!;
+    final sale = SaleTable.byId('e2e-sale-b')!;
     expect(sale.customerName, 'Juma');
     expect(sale.servedByName, 'Neema');
     expect(sale.servedById, neema.id);
