@@ -57,6 +57,8 @@ class SyncCollections {
     const _MapSync('invoices', HiveDatabase.invoicesBoxName, 'i:'),
     const _MapSync('trash', HiveDatabase.safetyBoxName, 't:'),
     const _MapSync('activity', HiveDatabase.safetyBoxName, 'a:'),
+    // Trezora AI chats (History), kept with the day book.
+    const _MapSync('ai_chats', HiveDatabase.dayBookBoxName, 'q:'),
   ];
 
   static SyncCollection? byName(String name) {

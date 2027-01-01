@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:billing_app/core/data/day_box.dart';
 import 'package:billing_app/core/data/hive_database.dart';
 import 'package:billing_app/core/l10n/l10n.dart';
 import 'package:billing_app/core/services/sync_service.dart';
+import 'package:billing_app/core/sync/sync_collections.dart';
 import 'package:billing_app/core/utils/on_web.dart';
+import 'package:billing_app/core/widgets/ui/app_ui.dart';
 import 'package:billing_app/features/ai/ai_answers.dart';
 import 'package:billing_app/features/ai/ai_chat.dart';
+import 'package:billing_app/features/ai/ai_history.dart';
 import 'package:billing_app/features/ai/ai_server.dart';
 import 'package:billing_app/features/customers/domain/customer.dart';
 import 'package:billing_app/features/expenses/domain/entities/expense.dart';
@@ -178,6 +182,148 @@ void main() {
     });
   });
 
+  group('History', () {
+    setUp(DayBox.clearMemory);
+
+    const owes = AiAnswer(
+      topic: AiTopic.owes,
+      text: '1 customer owes you TZS 30,000 in total.',
+      rows: [
+        AiRow('Asha',
+            subtitle: 'Owing since 2 Dec',
+            value: 'TZS 30,000',
+            warn: true,
+            route: '/customers/a1'),
+      ],
+      moreLabel: 'Open customers',
+      moreRoute: '/customers',
+    );
+
+    test('a chat comes back as it was saved', () async {
+      final started = DateTime(2027, 1, 1, 8, 13);
+      await AiHistory.save(
+        'c1',
+        [
+          const AiMessage.question('Who owes me money?'),
+          AiMessage.answer(owes),
+          const AiMessage.question('Which day sells best?'),
+          AiMessage.answer(const AiAnswer(
+              text: 'Saturday.', suggestions: ['Which day is slowest?'])),
+          const AiMessage.needsServer('No internet connection.'),
+          const AiMessage.working('Thinking…'),
+        ],
+        started: started,
+        now: started.add(const Duration(minutes: 1)),
+      );
+      final chat = AiHistory.byId('c1')!;
+      expect(chat.title, 'Who owes me money?');
+      expect(chat.started, started);
+      expect(chat.updated, started.add(const Duration(minutes: 1)));
+      expect(chat.messages, hasLength(5), reason: 'not the one still working');
+      expect(chat.messages.first.mine, isTrue);
+      final a = chat.messages[1].answer!;
+      expect(a.topic, AiTopic.owes);
+      expect(a.followUps, isNotEmpty);
+      expect(a.rows.single.title, 'Asha');
+      expect(a.rows.single.subtitle, 'Owing since 2 Dec');
+      expect(a.rows.single.warn, isTrue);
+      expect(a.rows.single.route, '/customers/a1');
+      expect((a.moreLabel, a.moreRoute), ('Open customers', '/customers'));
+      expect(chat.messages[3].answer!.suggestions, ['Which day is slowest?']);
+      expect(chat.messages[3].answer!.topic, isNull);
+      expect(chat.messages[4].needsServer, isTrue);
+    });
+
+    test('links from another device are checked again', () async {
+      await DayBox.put('q:c2', {
+        'id': 'c2',
+        'started': '2027-01-01T08:00:00Z',
+        'messages': [
+          {'text': 'Hi', 'mine': true},
+          {
+            'text': 'Look',
+            'answer': {
+              'rows': [
+                {'title': 'Elsewhere', 'route': 'https://evil.example'},
+              ],
+              'more': {'label': 'Go', 'route': '/../settings'},
+            },
+          },
+          {'mine': true},
+          'not a message',
+        ],
+      });
+      final chat = AiHistory.byId('c2')!;
+      expect(chat.title, 'Hi', reason: 'no title: the first question');
+      expect(chat.messages, hasLength(2));
+      expect(chat.messages.last.answer!.rows.single.route, isNull);
+      expect(chat.messages.last.answer!.moreRoute, isNull);
+      await DayBox.put('q:c3', {'id': 'c3', 'messages': 'x'});
+      expect(AiHistory.byId('c3'), isNull);
+      expect(AiHistory.all().map((c) => c.id), ['c2']);
+    });
+
+    test('a long chat keeps its newest messages, within the server limit',
+        () async {
+      final long = 'Habari ya duka/bei — ${'x' * 1400}';
+      await AiHistory.save(
+        'big',
+        [
+          for (var i = 0; i < 60; i++)
+            i.isEven
+                ? AiMessage.question('Q$i $long')
+                : AiMessage.answer(AiAnswer(text: 'A$i $long')),
+        ],
+        started: DateTime(2027),
+      );
+      final saved = DayBox.get('q:big')!;
+      expect(AiHistory.serverSize(saved), lessThanOrEqualTo(64000));
+      final chat = AiHistory.byId('big')!;
+      expect(chat.messages.length, lessThan(60));
+      expect(chat.messages.last.text, startsWith('A59 '));
+      expect(chat.messages.first.mine, isTrue);
+    });
+
+    test('the newest 50 chats are kept', () async {
+      for (var i = 0; i < 52; i++) {
+        await AiHistory.save('c$i', [AiMessage.question('Q$i')],
+            started: DateTime(2027), now: DateTime(2027, 1, 1, 0, i));
+      }
+      final chats = AiHistory.all();
+      expect(chats, hasLength(AiHistory.keep));
+      expect(chats.first.id, 'c51');
+      expect(AiHistory.byId('c0'), isNull);
+      expect(AiHistory.byId('c1'), isNull);
+    });
+
+    test('chats sync as ai_chats', () {
+      expect(SyncCollections.byName('ai_chats'), isNotNull);
+      expect(SyncCollections.forBoxKey(HiveDatabase.dayBookBoxName, 'q:c1'),
+          ('ai_chats', 'c1'));
+    });
+
+    test('an answer saves the chat; New chat starts another', () async {
+      AiChat.reset();
+      AiChat.thinking = Duration.zero;
+      final chat = AiChat.current;
+      chat.ask('Who owes me money?', (_) => owes,
+          topic: AiTopic.owes, offline: '');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final first = chat.id!;
+      expect(AiHistory.byId(first)!.messages, hasLength(2));
+      chat.clear();
+      expect(chat.id, isNull);
+      chat.ask('Who owes me money?', (_) => owes,
+          topic: AiTopic.owes, offline: '');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(chat.id, isNot(first));
+      expect(AiHistory.all(), hasLength(2));
+      chat.open(AiHistory.byId(first)!);
+      expect(chat.id, first);
+      expect(chat.messages, hasLength(2));
+    });
+  });
+
   group('screens', () {
     late Directory hiveDir;
 
@@ -201,6 +347,7 @@ void main() {
 
     setUp(() {
       AiChat.reset();
+      DayBox.clearMemory();
       AiChat.thinking = const Duration(milliseconds: 300);
       StaffSession.instance.reset();
     });
@@ -332,12 +479,113 @@ void main() {
         expect(_key('ai-welcome'), findsOneWidget);
         expect(AiChat.current.isEmpty, isTrue);
 
+        // History keeps it: it opens again from there.
+        if (computer) {
+          await tester.tap(_key('ai-history-button'));
+        } else {
+          await tester.tap(_key('ai-more'));
+          await tester.pumpAndSettle();
+          await tester.tap(_key('ai-history-open'));
+        }
+        await tester.pumpAndSettle();
+        final saved = AiHistory.all().single;
+        expect(saved.title, 'Profit this month?');
+        expect(_key('ai-history-${saved.id}'), findsOneWidget);
+        expect(
+            find.descendant(
+                of: _key('ai-history'), matching: find.text('Today')),
+            findsOneWidget);
+        expectNoOverflow(tester, 'history $name');
+        await screenshot(tester, app.shot, 'ai_history_$name');
+        await tester.tap(_key('ai-history-${saved.id}'));
+        await tester.pumpAndSettle();
+        expect(_key('ai-history'), findsNothing);
+        expect(AiChat.current.id, saved.id);
+        expect(find.textContaining('Your profit in'), findsOneWidget);
+        expect(find.textContaining('Turn on your online account'), findsOneWidget);
+
         // Esc goes back.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
         expect(app.router.state.uri.path, '/home');
       });
     }
+
+    testWidgets('deleting chats from History', (tester) async {
+      onWindows = false;
+      setScreen(tester, const Size(390, 844), 1);
+      await HiveDatabase.settingsBox.put('dark_mode', true);
+      final app = await pumpDesktopApp(tester,
+          products: _products,
+          sales: sales,
+          expenses: expenses,
+          initialLocation: '/ai');
+      await tester.pumpAndSettle();
+
+      Future<void> suggest(String topic) async {
+        await tester.ensureVisible(_key('ai-suggest-$topic'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('ai-suggest-$topic'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openHistory() async {
+        await tester.tap(_key('ai-more'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('ai-history-open'));
+        await tester.pumpAndSettle();
+      }
+
+      // Nothing yet.
+      await openHistory();
+      expect(_key('ai-history-empty'), findsOneWidget);
+      await tester.tap(find.byType(SheetCloseButton));
+      await tester.pumpAndSettle();
+
+      await suggest('profit');
+      await tester.tap(_key('ai-new-chat'));
+      await tester.pumpAndSettle();
+      await suggest('low');
+      final open = AiChat.current.id!;
+      final chats = AiHistory.all();
+      expect(chats.map((c) => c.id).first, open, reason: 'newest first');
+      final other = chats.last.id;
+
+      await openHistory();
+      expectNoOverflow(tester, 'history two chats');
+      await screenshot(tester, app.shot, 'ai_history_two_chats');
+      await tester.tap(_key('ai-history-delete-$other'));
+      await tester.pumpAndSettle();
+      expect(AiHistory.byId(other), isNull);
+      expect(_key('ai-history-$other'), findsNothing);
+      expect(AiChat.current.id, open, reason: 'the open chat stays');
+
+      // Deleting the open chat clears the screen.
+      await tester.tap(_key('ai-history-delete-$open'));
+      await tester.pumpAndSettle();
+      expect(AiChat.current.isEmpty, isTrue);
+      expect(_key('ai-history-empty'), findsOneWidget);
+      await tester.tap(find.byType(SheetCloseButton));
+      await tester.pumpAndSettle();
+
+      // Clear all asks first.
+      await suggest('best');
+      await openHistory();
+      await tester.tap(_key('ai-history-clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete all chats?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(AppButton, 'Keep'));
+      await tester.pumpAndSettle();
+      expect(AiHistory.all(), hasLength(1));
+      await tester.tap(_key('ai-history-clear'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppButton, 'Clear all'));
+      await tester.pumpAndSettle();
+      expect(AiHistory.all(), isEmpty);
+      expect(_key('ai-history-empty'), findsOneWidget);
+      expect(AiChat.current.isEmpty, isTrue);
+    });
 
     group('online', () {
       final sent = <Map>[];

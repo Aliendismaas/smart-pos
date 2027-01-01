@@ -15,6 +15,7 @@ import '../inventory/presentation/inventory_cubit.dart';
 import '../product/presentation/bloc/product_bloc.dart';
 import 'ai_answers.dart';
 import 'ai_chat.dart';
+import 'ai_history_sheet.dart';
 import 'ai_server.dart';
 import '../sales/presentation/sales_of.dart';
 
@@ -100,6 +101,8 @@ class _AiPageState extends State<AiPage> {
     _chat.clear();
     _focus.requestFocus();
   }
+
+  void _history() => showAiHistory(context, _chat, now: widget.now);
 
   String get _greeting {
     final h = _now.hour;
@@ -219,7 +222,10 @@ class _AiPageState extends State<AiPage> {
               onTap: _chat.isEmpty ? null : _newChat,
             ),
             const SizedBox(width: 10),
-            const _MoreMenu(child: _RoundButton(icon: AppIcons.moreVertical)),
+            _MoreMenu(
+              onHistory: _history,
+              child: const _RoundButton(icon: AppIcons.moreVertical),
+            ),
           ],
         ),
       );
@@ -237,6 +243,20 @@ class _AiPageState extends State<AiPage> {
                     color: colors.textPrimary)),
             const Spacer(),
             TextButton.icon(
+              key: const ValueKey('ai-history-button'),
+              onPressed: _history,
+              icon: const Icon(AppIcons.history, size: 18),
+              label: Text(tr('History')),
+              style: TextButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                textStyle: const TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 4),
+            TextButton.icon(
               key: const ValueKey('ai-new-chat'),
               onPressed: _chat.isEmpty ? null : _newChat,
               icon: const Icon(AppIcons.add, size: 18),
@@ -253,6 +273,7 @@ class _AiPageState extends State<AiPage> {
             ),
             const SizedBox(width: 4),
             _MoreMenu(
+              onHistory: _history,
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Icon(AppIcons.moreVertical,
@@ -756,11 +777,12 @@ class _InputBar extends StatelessWidget {
   }
 }
 
-/// ⋮: plans and help. AI credits join here once they are decided.
+/// ⋮: History, plans and help. AI credits join here once they are decided.
 class _MoreMenu extends StatelessWidget {
   final Widget child;
+  final VoidCallback onHistory;
 
-  const _MoreMenu({required this.child});
+  const _MoreMenu({required this.child, required this.onHistory});
 
   @override
   Widget build(BuildContext context) {
@@ -775,11 +797,14 @@ class _MoreMenu extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: colors.border),
       ),
-      onSelected: (route) => route == '/subscription'
-          ? context.go(route)
-          : context.push(route),
+      onSelected: (route) => route == 'history'
+          ? onHistory()
+          : route == '/subscription'
+              ? context.go(route)
+              : context.push(route),
       itemBuilder: (context) => [
         for (final (key, icon, label, route) in [
+          ('ai-history-open', AppIcons.history, tr('History'), 'history'),
           ('ai-plans', AppIcons.crown, tr('See plans'), '/subscription'),
           ('ai-help', AppIcons.help, tr('Help & support'), '/help'),
         ])

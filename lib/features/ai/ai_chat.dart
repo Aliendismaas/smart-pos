@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/data/businesses.dart';
 import 'ai_answers.dart';
+import 'ai_history.dart';
 import 'ai_server.dart';
 
 /// One message in a Trezora AI chat.
@@ -44,9 +45,10 @@ class AiMessage {
         needsServer = true;
 }
 
-/// The open chat of one business. It stays while the app is open, until
-/// New chat. Typed questions go to the server when the online account is
-/// on; the suggested questions are answered on this device.
+/// The open chat of one business. Each answer saves it to [AiHistory];
+/// New chat starts another. Typed questions go to the server when the
+/// online account is on; the suggested questions are answered on this
+/// device.
 class AiChat extends ChangeNotifier {
   AiChat._();
 
@@ -68,6 +70,10 @@ class AiChat extends ChangeNotifier {
 
   /// Bumped by [clear], so a late server answer is not added to a new chat.
   int _round = 0;
+
+  /// Where this chat is kept in History; null until its first answer.
+  String? id;
+  DateTime? _started;
 
   bool get busy => _waiting || (_timer?.isActive ?? false);
   bool get isEmpty => messages.isEmpty;
@@ -127,13 +133,43 @@ class AiChat extends ChangeNotifier {
     if (messages.isNotEmpty && messages.last.working) messages.removeLast();
     messages.add(message);
     notifyListeners();
+    unawaited(_save());
   }
 
+  Future<void> _save() async {
+    final chatId = id ??= AiHistory.newId();
+    _started ??= DateTime.now();
+    try {
+      await AiHistory.save(chatId, messages, started: _started!);
+    } catch (e) {
+      debugPrint('Trezora AI: chat not saved ($e)');
+    }
+  }
+
+  /// Shows [chat] from History; asking goes on where it stopped. A
+  /// question still waiting for its answer is dropped.
+  void open(AiSavedChat chat) {
+    _stop();
+    messages
+      ..clear()
+      ..addAll(chat.messages);
+    id = chat.id;
+    _started = chat.started;
+    notifyListeners();
+  }
+
+  /// Starts over; the chat stays in History.
   void clear() {
+    _stop();
+    messages.clear();
+    id = null;
+    _started = null;
+    notifyListeners();
+  }
+
+  void _stop() {
     _timer?.cancel();
     _waiting = false;
     _round++;
-    messages.clear();
-    notifyListeners();
   }
 }

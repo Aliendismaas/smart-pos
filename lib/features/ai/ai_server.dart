@@ -96,6 +96,13 @@ abstract final class AiServer {
     }
   }
 
+  /// [v] when it is a page the app may open from an answer, else null.
+  static String? safeRoute(Object? v) {
+    var r = v is String ? v.trim() : '';
+    if (r.length > 200) r = r.substring(0, 200);
+    return _route.hasMatch(r) && !r.contains('..') ? r : null;
+  }
+
   static Map? _json(String body) {
     try {
       final v = jsonDecode(body);
@@ -112,11 +119,6 @@ abstract final class AiServer {
       return s.length > max ? s.substring(0, max) : s;
     }
 
-    String? route(Object? v) {
-      final r = str(v, 200);
-      return _route.hasMatch(r) && !r.contains('..') ? r : null;
-    }
-
     final text = str(body['text']);
     if (text.isEmpty) return null;
     final more = body['more'];
@@ -130,14 +132,14 @@ abstract final class AiServer {
               subtitle: str(r['subtitle'], 120),
               value: str(r['value'], 40),
               warn: r['warn'] == true,
-              route: route(r['route']),
+              route: safeRoute(r['route']),
             ),
       ].take(10).toList(),
       steps: body['steps'] == true,
-      moreLabel: more is Map && route(more['route']) != null
+      moreLabel: more is Map && safeRoute(more['route']) != null
           ? str(more['label'], 40)
           : null,
-      moreRoute: more is Map ? route(more['route']) : null,
+      moreRoute: more is Map ? safeRoute(more['route']) : null,
       suggestions: [
         for (final q in (body['follow_ups'] is List
             ? body['follow_ups'] as List

@@ -3404,4 +3404,12 @@ const swahili = <String, String>{
   "Google sign-in isn't set up in this copy of Trezora.": "Kuingia kwa Google hakujawekwa kwenye nakala hii ya Trezora.",
   'This backup was made by the phone or computer app. Restore it there.':
       'Nakala hii imetengenezwa na programu ya simu au kompyuta. Irejeshe huko.',
+  // Trezora AI History
+  'Earlier': 'Awali',
+  'Clear all': 'Futa zote',
+  'Delete all chats?': 'Futa mazungumzo yote?',
+  'Every saved chat is deleted, on all your devices.':
+      'Mazungumzo yote yaliyohifadhiwa yatafutwa, kwenye vifaa vyako vyote.',
+  'No chats yet. Your questions and answers will show here.':
+      'Bado hakuna mazungumzo. Maswali na majibu yako yataonekana hapa.',
 };
