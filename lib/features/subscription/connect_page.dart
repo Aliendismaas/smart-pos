@@ -27,7 +27,6 @@ class ConnectAccountPage extends StatefulWidget {
 }
 
 class _ConnectAccountPageState extends State<ConnectAccountPage> {
-  String _server = SyncService.serverUrl;
   bool _working = false;
   String? _error;
 
@@ -43,7 +42,6 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
     final phone = shop is ShopLoaded ? shop.shop.phoneNumber.trim() : '';
     final result = await continueWithGoogle(
       context,
-      serverUrl: _server,
       businessName: name.isEmpty ? null : name,
       phone: phone.isEmpty ? null : phone,
     );
@@ -201,10 +199,6 @@ class _ConnectAccountPageState extends State<ConnectAccountPage> {
                               fontSize: 15, fontWeight: FontWeight.w600),
                         ),
                       ),
-                    ServerAddressRow(
-                      value: _server,
-                      onChanged: (v) => setState(() => _server = v),
-                    ),
                     const SizedBox(height: 16),
                   ],
                 ),

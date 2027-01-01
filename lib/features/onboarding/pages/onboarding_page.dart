@@ -44,7 +44,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
   final _vrn = TextEditingController();
   bool _saving = false;
   bool _shopSaved = false;
-  String _server = SyncService.serverUrl;
   String? _accountError;
 
   @override
@@ -100,7 +99,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
     final result = await continueWithGoogle(
       context,
-      serverUrl: _server,
       businessName: _name.text.trim(),
       phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
     );
@@ -210,10 +208,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       vrn: _vrn,
                       onChanged: (v) => setState(() => _vat = v),
                     ),
-                    _AccountStep(
-                      server: _server,
-                      onServer: (v) => setState(() => _server = v),
-                    ),
+                    const _AccountStep(),
                   ],
                 ),
               ),
@@ -631,10 +626,7 @@ class _PayStep extends StatelessWidget {
 
 /// Last step: the online account. Google sign-in starts the free trial.
 class _AccountStep extends StatelessWidget {
-  final String server;
-  final ValueChanged<String> onServer;
-
-  const _AccountStep({required this.server, required this.onServer});
+  const _AccountStep();
 
   @override
   Widget build(BuildContext context) {
@@ -648,11 +640,6 @@ class _AccountStep extends StatelessWidget {
             : tr('Your shop is kept safe in an online account. Create one '
                 'to start your free trial.')),
         const AccountBenefits(),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ServerAddressRow(value: server, onChanged: onServer),
-        ),
       ],
     );
   }

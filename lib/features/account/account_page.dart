@@ -48,9 +48,7 @@ class _AccountPageState extends State<AccountPage> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  final _server = TextEditingController(text: SyncService.serverUrl);
   bool _showPassword = false;
-  bool _showServer = false;
   bool _working = false;
   bool _googleWorking = false;
   String? _error;
@@ -63,14 +61,14 @@ class _AccountPageState extends State<AccountPage> {
     if (shop is ShopLoaded && shop.shop.name != 'My Shop') {
       _business.text = shop.shop.name;
     }
-    for (final c in [_business, _name, _email, _password, _server]) {
+    for (final c in [_business, _name, _email, _password]) {
       c.addListener(() => setState(() => _error = null));
     }
   }
 
   @override
   void dispose() {
-    for (final c in [_business, _name, _email, _phone, _password, _server]) {
+    for (final c in [_business, _name, _email, _phone, _password]) {
       c.dispose();
     }
     super.dispose();
@@ -81,8 +79,7 @@ class _AccountPageState extends State<AccountPage> {
         ? _email.text.trim().isNotEmpty
         : RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
     final base = emailOk &&
-        _password.text.length >= (_mode == _Mode.create ? 6 : 1) &&
-        _server.text.trim().isNotEmpty;
+        _password.text.length >= (_mode == _Mode.create ? 6 : 1);
     if (_mode == _Mode.signIn) return base;
     return base &&
         _business.text.trim().isNotEmpty &&
@@ -97,7 +94,6 @@ class _AccountPageState extends State<AccountPage> {
     });
     SyncResult? result = _mode == _Mode.create
         ? await SyncService.register(
-            serverUrl: _server.text,
             businessName: _business.text,
             name: _name.text,
             email: _email.text,
@@ -105,7 +101,6 @@ class _AccountPageState extends State<AccountPage> {
             password: _password.text,
           )
         : await SyncService.connect(
-            serverUrl: _server.text,
             email: _email.text,
             password: _password.text,
           );
@@ -114,7 +109,6 @@ class _AccountPageState extends State<AccountPage> {
       context,
       result,
       (id) => SyncService.connect(
-        serverUrl: _server.text,
         email: _email.text,
         password: _password.text,
         businessId: id,
@@ -150,7 +144,6 @@ class _AccountPageState extends State<AccountPage> {
     }
     final creating = _mode == _Mode.create;
     var result = await SyncService.signInWithGoogle(
-      serverUrl: _server.text,
       idToken: idToken,
       businessName: creating ? _business.text : null,
       phone: creating ? _phone.text : null,
@@ -174,7 +167,6 @@ class _AccountPageState extends State<AccountPage> {
         return;
       }
       result = await SyncService.signInWithGoogle(
-        serverUrl: _server.text,
         idToken: idToken,
         businessName: business,
       );
@@ -184,7 +176,7 @@ class _AccountPageState extends State<AccountPage> {
       context,
       result,
       (id) => SyncService.signInWithGoogle(
-          serverUrl: _server.text, idToken: idToken!, businessId: id),
+          idToken: idToken!, businessId: id),
     );
     if (!mounted) return;
     if (chosen == null) {
@@ -510,34 +502,6 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        MenuGroup(children: [
-          MenuTile(
-            icon: Icons.dns_outlined,
-            title: tr('Server'),
-            subtitle: _server.text.trim().isEmpty ? tr('Not set') : _server.text,
-            showChevron: false,
-            trailing: Icon(
-              _showServer
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
-              color: colors.textSecondary,
-            ),
-            onTap: () => setState(() => _showServer = !_showServer),
-          ),
-          if (_showServer)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: TextField(
-                key: const ValueKey('account-server'),
-                controller: _server,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                decoration: shopField(
-                    context, tr('Server address'), tr('e.g. http://192.168.1.20:8000')),
-              ),
-            ),
-        ]),
     ];
   }
 }
@@ -656,12 +620,6 @@ class _SignedIn extends StatelessWidget {
                 showChevron: false,
                 iconColor: pending == 0 ? null : colors.warning,
                 iconBackground: pending == 0 ? null : colors.warningSoft,
-              ),
-              MenuTile(
-                icon: Icons.dns_outlined,
-                title: tr('Server'),
-                subtitle: SyncService.serverUrl,
-                showChevron: false,
               ),
             ]),
             Reveal(

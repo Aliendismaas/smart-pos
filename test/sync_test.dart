@@ -142,6 +142,15 @@ void main() {
     expect(server.requests, isEmpty);
   });
 
+  test('the online server is used, never an address saved by older builds',
+      () async {
+    expect(SyncService.defaultServerUrl, SyncService.onlineServer);
+    expect(SyncService.onlineServer, 'https://api.trezorapos.co.tz');
+    await HiveDatabase.settingsBox
+        .put('sync_server_url', 'http://192.168.1.20:8000');
+    expect(SyncService.serverUrl, SyncService.onlineServer);
+  });
+
   test('creating an account uploads everything on the phone', () async {
     await fillPhoneA();
     await register();

@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:uuid/uuid.dart';
 
-import '../utils/on_web.dart';
 import '../data/businesses.dart';
 import '../data/hive_database.dart';
 import '../sync/photo_sync.dart';
@@ -122,7 +121,11 @@ class SignedInPhone {
 ///   uploads whatever it has that the account doesn't.
 class SyncService {
   // Settings keys.
-  static const serverUrlKey = 'sync_server_url';
+  /// The server this business signed in to. Builds before the online
+  /// server kept a typed-in address under 'sync_server_url'; that one is
+  /// ignored, so a sign-in to an old test server ends (the online server
+  /// refuses its pass) and the person signs in again online.
+  static const serverUrlKey = 'sync_server';
   static const _kUrl = serverUrlKey;
   static const _kToken = 'sync_auth_token';
   static const _kUserName = 'sync_user_name';
@@ -157,19 +160,15 @@ class SyncService {
   /// shows offline (lock screen).
   static const photoKey = 'sync_user_photo';
 
-  /// Set when building for shops (--dart-define=TREZORA_SERVER=https://…),
-  /// so they connect to the online server without typing its address.
+  /// Trezora's online server. Shops never see or change it.
+  static const onlineServer = 'https://api.trezorapos.co.tz';
+
+  /// Only for trying the app against a server on a developer's computer:
+  /// --dart-define=TREZORA_SERVER=http://… (never in builds for shops).
   static const _builtInServer = String.fromEnvironment('TREZORA_SERVER');
 
-  /// The built-in server; else in a browser, the computer the page came
-  /// from; on Windows, this one.
-  static final String defaultServerUrl = _builtInServer.isNotEmpty
-      ? _builtInServer
-      : onWeb && Uri.base.host.isNotEmpty
-          ? 'http://${Uri.base.host}:8000'
-          : onWindows
-              ? 'http://127.0.0.1:8000'
-              : 'http://10.0.2.2:8000';
+  static const String defaultServerUrl =
+      _builtInServer == '' ? onlineServer : _builtInServer;
 
   /// Without timeouts a dead network leaves the request (and the "Syncing…"
   /// spinner) hanging forever.
@@ -386,9 +385,10 @@ class SyncService {
     return '$fallback (${response.statusCode})';
   }
 
-  /// Signs in to an existing shop account.
+  /// Signs in to an existing shop account. [serverUrl] is only for tests;
+  /// the app always uses [defaultServerUrl].
   static Future<SyncResult> connect({
-    required String serverUrl,
+    String serverUrl = defaultServerUrl,
     required String email,
     required String password,
     String? businessId,
@@ -407,7 +407,7 @@ class SyncService {
 
   /// Creates a new shop account and signs this phone in.
   static Future<SyncResult> register({
-    required String serverUrl,
+    String serverUrl = defaultServerUrl,
     required String businessName,
     required String name,
     required String email,
@@ -426,7 +426,7 @@ class SyncService {
   /// account also needs [businessName]; without one the result has
   /// `needsBusinessName` and nothing is created.
   static Future<SyncResult> signInWithGoogle({
-    required String serverUrl,
+    String serverUrl = defaultServerUrl,
     required String idToken,
     String? businessName,
     String? phone,
@@ -460,8 +460,8 @@ class SyncService {
     } catch (_) {
       return SyncResult(
           success: false,
-          message: tr("Can't reach the server. Check the internet and the "
-              'server address.'));
+          message: tr("Can't reach the server. Connect to the internet and try "
+              'again.'));
     }
 
     if (response.statusCode != 200 && response.statusCode != 201) {
@@ -982,8 +982,8 @@ class SyncService {
     } catch (_) {
       return SyncResult(
           success: false,
-          message: tr("Can't reach the server. Check the internet and the "
-              'server address.'));
+          message: tr("Can't reach the server. Connect to the internet and try "
+              'again.'));
     }
   }
 

@@ -257,7 +257,6 @@ void main() {
         'sync_last_synced': DateTime.now()
             .subtract(const Duration(minutes: 5))
             .toIso8601String(),
-        SyncService.serverUrlKey: 'http://192.168.1.20:8000',
       });
       SyncService.client = MockClient((request) async {
         if (request.url.path.endsWith('/devices')) {

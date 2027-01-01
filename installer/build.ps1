@@ -3,7 +3,8 @@
 # C++ build):
 #   cd C:\Users\Emafunda\trezora
 #   .\installer\build.ps1
-#   .\installer\build.ps1 -Server https://api.example.com   # built-in server address
+#   .\installer\build.ps1 -Server http://127.0.0.1:8000   # only to try a test server;
+#   without it the app uses the online server (api.trezorapos.co.tz)
 param(
   [string]$Server = ""
 )

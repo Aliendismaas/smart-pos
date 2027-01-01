@@ -227,11 +227,6 @@ class _DesktopSignedIn extends StatelessWidget {
 
   const _DesktopSignedIn({super.key, required this.page});
 
-  static String _server(String url) {
-    final uri = Uri.tryParse(url);
-    return uri == null || uri.authority.isEmpty ? url : uri.authority;
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = PosColors.of(context);
@@ -347,13 +342,6 @@ class _DesktopSignedIn extends StatelessWidget {
             title: tr('Waiting to send'),
             value: pending == 0 ? tr('Nothing') : '$pending',
             color: pending == 0 ? colors.success : colors.warning,
-          ),
-          TotalCard(
-            key: const ValueKey('account-server'),
-            icon: Icons.dns_outlined,
-            title: tr('Server'),
-            value: _server(SyncService.serverUrl),
-            color: colors.textSecondary,
           ),
         ]);
         final left = Column(

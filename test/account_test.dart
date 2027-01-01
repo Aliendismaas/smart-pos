@@ -177,15 +177,13 @@ void main() {
       expectNoOverflow(tester, 'create form');
       await screenshot(tester, shot, 'account_create_${c.name}');
 
-      // The server address can be changed.
-      await _tap(tester, find.text('Server'));
-      await _type(tester, 'server', 'pos.test:8000/');
-      await tester.pumpAndSettle();
-      expectNoOverflow(tester, 'server field');
+      // No server address to type or see: it is always the online one.
+      expect(find.text('Server'), findsNothing);
+      expect(find.byKey(const ValueKey('account-server')), findsNothing);
 
       await _tap(tester, find.widgetWithText(AppButton, 'Create account'));
       expect(SyncService.isConnected, isTrue);
-      expect(SyncService.serverUrl, 'http://pos.test:8000');
+      expect(SyncService.serverUrl, SyncService.onlineServer);
       expect(server.accounts['asha@example.com']!['business'], 'Duka la Asha');
 
       // Signed in.
